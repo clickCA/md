@@ -1,0 +1,17 @@
+# Nightly bench budgets (milliseconds) for `make bench` on the md-ci container.
+#
+# Key   = the BENCH key emitted by `vault-cli bench`.
+# Value = hard ceiling; exceeding it fails `make bench-check` (nightly).
+#
+# Budgets are deliberately generous: shared CI runner, container overhead,
+# cold caches, noisy neighbours. Tighten only with a recorded nightly run to
+# justify the new number. The first nightly run records the real baseline in
+# its log artifact; compare against it before changing anything here.
+write=120000
+initial_sync=120000
+note_list=5000
+note_snapshot=30000
+search_cold=15000
+search_warm=5000
+search_exact=5000
+edit_sync=15000

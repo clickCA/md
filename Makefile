@@ -27,8 +27,8 @@ BENCH_WORDS ?= 120
 
 .PHONY: help setup dev dev-landing lint lint-js lint-rust \
         format format-js format-rust format-check format-check-js format-check-rust \
-        typecheck test test-js test-rust build build-js build-landing build-rust \
-        docker-ci android android-log pacman-publish bench check clean
+        typecheck test test-js test-rust test-property build build-js build-landing build-rust \
+        docker-ci android android-log pacman-publish bench bench-check check clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -98,6 +98,15 @@ bench: ## Large-workspace perf snapshot (release; NOT part of make test)
 	$(CARGO) run --release -q -p vault-core --bin vault-cli -- init-remote $(BENCH_DIR)/remote.git
 	$(CARGO) run --release -q -p vault-core --bin vault-cli -- init $(BENCH_DIR)/vault $(BENCH_DIR)/remote.git
 	$(CARGO) run --release -q -p vault-core --bin vault-cli -- bench $(BENCH_DIR)/vault $(BENCH_NOTES) $(BENCH_WORDS)
+
+PROP_CASES ?= 600
+
+test-property: ## Property-based sync convergence sweep (PROP_CASES scales it)
+	PROPTEST_CASES=$(PROP_CASES) $(CARGO) test -p vault-core --test property_tests
+
+bench-check: ## Nightly perf gate: every bench phase must stay within bench/budget.txt
+	$(MAKE) bench | tee $(BENCH_DIR)/bench.txt
+	@awk 'BEGIN { while ((getline l < "bench/budget.txt") > 0) { sub(/#.*/, "", l); if (l !~ /[^ ]/) continue; split(l, p, "="); budget[p[1]] = p[2] + 0 } } /^BENCH / { split($$2, kv, "="); k = kv[1]; ms = kv[2] + 0; if (!(k in budget)) { printf "missing budget for %s (%d ms)\n", k, ms; bad = 1 } else if (ms > budget[k]) { printf "REGRESSION %s: %d ms > %d ms budget\n", k, ms, budget[k]; bad = 1 } else printf "ok  %-14s %5d ms  (budget %d ms)\n", k, ms, budget[k] } END { if (bad) { print "bench gate failed"; exit 1 } }' $(BENCH_DIR)/bench.txt
 
 pacman-publish: ## Refresh pacman repo (md-repo) from the latest release
 	packaging/arch/publish.sh $(TAG)
