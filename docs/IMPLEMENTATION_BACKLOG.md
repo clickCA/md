@@ -101,7 +101,8 @@ Gap: fault injection exists only in-test; nothing runs the expensive tiers regul
   search→sync; 100 app-restart cycles (open vault, read, close) asserting journal
   sanity.
 - Mobile: terminate the app during a pending 700 ms autosave and during sync
-  (Android instrumentation later — engine-level equivalent first via kill tests).
+  (engine-level equivalent first via kill tests; the real-app Android e2e gate
+  from ADR 2026-12-07 can drive the device side once the emulator suite grows).
 - **DoD:** scripted in the nightly tier; targets recorded, not guessed.
 
 ## E9 — Docs debt (small, do with any touching commit)

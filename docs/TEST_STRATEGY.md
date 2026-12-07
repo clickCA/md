@@ -12,6 +12,7 @@ gap where none exist. Gap closure is ordered in `docs/IMPLEMENTATION_BACKLOG.md`
 | Crash injection | `VAULT_SPIKE_ABORT_STATE` abort hook (`lib.rs`), driven via `vault-cli` subprocesses | aborts at `fetching/merging/committing/pushing` (sync) and `writing` (note save) |
 | Rust unit | in-src (`exclude`, `links`, `gix_backend`) + `md-app/src-tauri` (argv/parsing pins) | |
 | Browser component tests | `md-app/src/**/*.test.tsx` (40 files, ~277 tests) | Vitest in Playwright Chromium; Tauri boundary mocked once (`src/test/setup.ts`) |
+| Real-app Android e2e | `md-app/e2e/android/*.test.mjs` | `make android-e2e` on a booted emulator: debug APK, no mocks, Playwright over CDP into the real WebView driving the real Rust backend; disk state asserted through `adb run-as` |
 | Performance snapshot | `make bench` (2k notes), `bench_tests.rs` | release-build only, never part of `make test` |
 
 ## Guarantee → proof map
@@ -30,7 +31,7 @@ gap where none exist. Gap closure is ordered in `docs/IMPLEMENTATION_BACKLOG.md`
 | REL-10 | Honest status | sync journal records state+outcome; typed errors (`api.md` error model) | no test asserting partial cycles never report success |
 | REL-11 | Path safety | `path-escape` rejections (command layer) | — |
 | REL-12 | Vault lifetime | clone cases incl. empty remote (`sync_tests.rs`), branch round-trips (`branch_tests.rs`) | kill-during-clone |
-| cross-platform | Same contract per platform | CI runs Linux tests; releases build Win/macOS/Linux/Android | no Windows/macOS/Android test execution of the Rust suite; mobile lifecycle (kill during save/sync) untested |
+| cross-platform | Same contract per platform | CI runs Linux tests; releases build Win/macOS/Linux/Android; Android e2e runs the real app on an emulator (`android-e2e` workflow) | no Windows/macOS test execution; mobile kill-during-save/sync lifecycle still untested |
 | soak/perf | Long-run behavior | `make bench` snapshot | no repeated-cycle soak (100 syncs), no 10k+ file run in CI |
 
 ## Deliberate design choices (not gaps)
