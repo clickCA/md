@@ -16,10 +16,8 @@ pub use vault::Vault;
 /// persistence state about to complete. Production never sets the variable,
 /// so this compiles down to one env read per write.
 pub(crate) fn abort_point(state: &str) {
-    if let Ok(s) = std::env::var("VAULT_SPIKE_ABORT_STATE") {
-        if s == state {
-            eprintln!("VAULT_SPIKE_ABORT_STATE={state}: aborting");
-            std::process::abort();
-        }
+    if std::env::var("VAULT_SPIKE_ABORT_STATE").as_deref() == Ok(state) {
+        eprintln!("VAULT_SPIKE_ABORT_STATE={state}: aborting");
+        std::process::abort();
     }
 }

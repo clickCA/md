@@ -204,27 +204,6 @@ impl Db {
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
     }
 
-    /// Replace the whole search index in one transaction.
-    /// Full rebuild on drift — simple, always converges, and cheap at vault
-    /// sizes where searching still feels instant (well under 10k notes).
-    pub fn search_rebuild(&self, docs: &[(String, String, i64, i64)]) -> Result<()> {
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute("DELETE FROM search_index", [])?;
-        tx.execute("DELETE FROM search_state", [])?;
-        {
-            let mut ins_state =
-                tx.prepare("INSERT INTO search_state (path, mtime, size) VALUES (?1, ?2, ?3)")?;
-            let mut ins_doc =
-                tx.prepare("INSERT INTO search_index (path, content) VALUES (?1, ?2)")?;
-            for (path, content, mtime, size) in docs {
-                ins_state.execute(rusqlite::params![path, mtime, size])?;
-                ins_doc.execute(rusqlite::params![path, content])?;
-            }
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
     /// Incremental index maintenance: upsert only the drifted files and drop
     /// the deleted ones, in one transaction. Keeps the first search after an
     /// edit O(1 note) instead of O(all notes) — a save bumps one mtime, so

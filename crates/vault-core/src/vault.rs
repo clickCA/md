@@ -79,31 +79,28 @@ impl Vault {
         Ok(())
     }
 
+    fn at(root: &Path, git: GixBackend) -> Result<Self> {
+        Ok(Self {
+            root: root.to_path_buf(),
+            git,
+            db: Db::open(root)?,
+        })
+    }
+
     pub fn create(root: &Path, remote: Option<&str>) -> Result<Self> {
         fs::create_dir_all(root)?;
         let mut git = GixBackend::init(root)?;
         if let Some(url) = remote {
             git.set_remote("origin", url)?;
         }
-        let db = Db::open(root)?;
-        Ok(Self {
-            root: root.to_path_buf(),
-            git,
-            db,
-        })
+        Self::at(root, git)
     }
 
     pub fn open(root: &Path) -> Result<Self> {
         if !root.join(".git").exists() {
             return Err(anyhow!("not a vault: {}", root.display()));
         }
-        let git = GixBackend::open(root)?;
-        let db = Db::open(root)?;
-        Ok(Self {
-            root: root.to_path_buf(),
-            git,
-            db,
-        })
+        Self::at(root, GixBackend::open(root)?)
     }
 
     pub fn write_note(&self, rel: &str, content: &str) -> Result<()> {
@@ -133,8 +130,8 @@ impl Vault {
         Ok(files
             .into_iter()
             .map(|rel| {
-                let rel2 = rel.clone();
-                (rel, self.root.join(rel2))
+                let path = self.root.join(&rel);
+                (rel, path)
             })
             .collect())
     }
@@ -145,11 +142,11 @@ impl Vault {
     /// history are unaffected either way.
     pub fn visible_files(&self) -> Result<Vec<(String, PathBuf)>> {
         let exclusions = crate::exclude::Exclusions::load(&self.root);
+        let files = self.fs_files()?;
         if exclusions.is_empty() {
-            return self.fs_files();
+            return Ok(files);
         }
-        Ok(self
-            .fs_files()?
+        Ok(files
             .into_iter()
             .filter(|(rel, _)| !exclusions.is_excluded(rel))
             .collect())
@@ -221,22 +218,18 @@ impl Vault {
             .collect();
 
         // --- freshness check: stat everything, diff against the signature ---
-        let mut current: std::collections::BTreeMap<String, (i64, i64)> =
-            std::collections::BTreeMap::new();
-        for (rel, path) in &files {
-            let mtime = mtime_secs(path);
-            let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
-            current.insert(rel.clone(), (mtime, size));
-        }
         let indexed: std::collections::BTreeMap<String, (i64, i64)> = self
             .db
             .search_signature()?
             .into_iter()
             .map(|(path, mtime, size)| (path, (mtime, size)))
             .collect();
+        let mut current = std::collections::BTreeSet::new();
         let mut changed = Vec::new();
         for (rel, path) in &files {
-            let (mtime, size) = current[rel];
+            let mtime = mtime_secs(path);
+            let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
+            current.insert(rel.clone());
             if indexed.get(rel) != Some(&(mtime, size)) {
                 let content = fs::read_to_string(path).unwrap_or_default();
                 changed.push((rel.clone(), content, mtime, size));
@@ -244,7 +237,7 @@ impl Vault {
         }
         let removed: Vec<String> = indexed
             .keys()
-            .filter(|rel| !current.contains_key(*rel))
+            .filter(|rel| !current.contains(*rel))
             .cloned()
             .collect();
         if !changed.is_empty() || !removed.is_empty() {
@@ -258,17 +251,11 @@ impl Vault {
                 Ok(rows) if !rows.is_empty() || !non_ascii => {
                     let mut hits = Vec::new();
                     for (path, _) in rows {
-                        let content = match fs::read_to_string(self.root.join(&path)) {
-                            Ok(c) => c,
-                            Err(_) => continue, // deleted between index and query
-                        };
-                        let matches = matching_lines(&content, &terms);
-                        if matches.is_empty() {
-                            continue;
-                        }
-                        hits.push(SearchHit { path, matches });
-                        if hits.len() >= limit {
-                            break;
+                        if let Some(hit) = read_hit(&self.root.join(&path), &path, &terms) {
+                            hits.push(hit);
+                            if hits.len() >= limit {
+                                break;
+                            }
                         }
                     }
                     return Ok(hits);
@@ -291,16 +278,8 @@ impl Vault {
     ) -> Result<Vec<SearchHit>> {
         let mut hits = Vec::new();
         for (rel, path) in files {
-            let content = match fs::read_to_string(path) {
-                Ok(c) => c,
-                Err(_) => continue,
-            };
-            let matches = matching_lines(&content, terms);
-            if !matches.is_empty() {
-                hits.push(SearchHit {
-                    path: rel.clone(),
-                    matches,
-                });
+            if let Some(hit) = read_hit(path, rel, terms) {
+                hits.push(hit);
                 if hits.len() >= limit {
                     break;
                 }
@@ -308,6 +287,18 @@ impl Vault {
         }
         Ok(hits)
     }
+}
+
+/// One search hit for `rel` if `path` is readable and contains every term.
+/// Unreadable files are skipped (deleted between index and query, or
+/// vanished mid-scan).
+fn read_hit(path: &Path, rel: &str, terms: &[String]) -> Option<SearchHit> {
+    let content = fs::read_to_string(path).ok()?;
+    let matches = matching_lines(&content, terms);
+    (!matches.is_empty()).then(|| SearchHit {
+        path: rel.to_string(),
+        matches,
+    })
 }
 
 /// Quote each term for FTS5 MATCH. Internal double quotes are stripped;
@@ -503,16 +494,17 @@ impl Vault {
     /// and untracked notes are covered by the same refusal.
     pub fn switch_branch(&self, name: &str) -> Result<()> {
         Self::validate_branch_name(name)?;
-        let target_tip = if self.git.branch_oid(name)?.is_some() {
-            self.git.branch_oid(name)?.expect("checked above")
-        } else {
-            let remote_tip = self
-                .git
-                .remote_branch_oid(name)?
-                .ok_or_else(|| anyhow!("no such branch: {name}"))?;
-            // Create the local branch at the remote tip (no switch yet).
-            self.git.create_branch(name, Some(&remote_tip))?;
-            remote_tip
+        let target_tip = match self.git.branch_oid(name)? {
+            Some(tip) => tip,
+            None => {
+                let remote_tip = self
+                    .git
+                    .remote_branch_oid(name)?
+                    .ok_or_else(|| anyhow!("no such branch: {name}"))?;
+                // Create the local branch at the remote tip (no switch yet).
+                self.git.create_branch(name, Some(&remote_tip))?;
+                remote_tip
+            }
         };
 
         // Clean-tree guard, mirroring commit_pending's pending check — in
@@ -543,29 +535,20 @@ impl Vault {
         let skip = if self.sync_excluded_files() {
             None
         } else {
-            let exclusions = crate::exclude::Exclusions::load(&self.root);
-            if exclusions.is_empty() {
-                None
-            } else {
-                Some(exclusions)
-            }
+            Some(crate::exclude::Exclusions::load(&self.root))
         };
         let desired: std::collections::BTreeSet<String> = blobs.keys().cloned().collect();
         for (rel, path) in self.fs_files()? {
-            if let Some(exclusions) = &skip {
-                if exclusions.is_excluded(&rel) {
-                    continue;
-                }
+            if skip.as_ref().is_some_and(|e| e.is_excluded(&rel)) {
+                continue;
             }
             if !desired.contains(&rel) {
                 fs::remove_file(&path)?;
             }
         }
         for (rel, oid) in blobs {
-            if let Some(exclusions) = &skip {
-                if exclusions.is_excluded(rel) {
-                    continue;
-                }
+            if skip.as_ref().is_some_and(|e| e.is_excluded(rel)) {
+                continue;
             }
             let data = self.git.read_blob(oid)?;
             let path = self.root.join(rel);

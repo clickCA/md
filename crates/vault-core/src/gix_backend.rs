@@ -299,12 +299,7 @@ impl GixBackend {
         creds: Option<&Credentials>,
         force: bool,
     ) -> Result<()> {
-        let workdir = self
-            .repo
-            .workdir()
-            .ok_or_else(|| anyhow!("push requires a worktree repository"))?
-            .to_path_buf();
-        let repo = git2::Repository::open(&workdir)?;
+        let repo = self.git2_repo()?;
         // libgit2's OpenSSL on Android is built without stdio, so it cannot read
         // CA files — feed the system trust store in as X509 objects instead.
         #[cfg(target_os = "android")]
@@ -380,15 +375,48 @@ impl GixBackend {
 }
 
 impl GixBackend {
+    /// The worktree directory (every libgit2 operation below needs it).
+    fn workdir(&self) -> Result<&Path> {
+        self.repo
+            .workdir()
+            .ok_or_else(|| anyhow!("requires a worktree repository"))
+    }
+
+    /// A libgit2 handle on the same repository, for the operations gix does
+    /// not expose (remote management, status, credential helpers, push).
+    fn git2_repo(&self) -> Result<git2::Repository> {
+        Ok(git2::Repository::open(self.workdir()?)?)
+    }
+
     /// Reopen the repository after raw config mutations.
-    fn reopen(&mut self, open_path: Option<std::path::PathBuf>) -> Result<()> {
-        let open_path = open_path.or_else(|| self.repo.workdir().map(|p| p.to_path_buf()));
-        let path = open_path.unwrap_or_else(|| self.repo.git_dir().to_path_buf());
+    fn reopen(&mut self) -> Result<()> {
+        let path = self
+            .repo
+            .workdir()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| self.repo.git_dir().to_path_buf());
         self.repo = gix::open_opts(path, gix::open::Options::isolated())?;
         self.repo
             .committer_or_set_generic_fallback()
             .context("reopen repository")?;
         Ok(())
+    }
+
+    /// Point a ref at `target` (create or move), used by branch operations.
+    fn edit_ref(&self, name: &str, target: Target, message: &str) -> Result<()> {
+        let edit = gix::refs::transaction::RefEdit::update(
+            name.try_into()?,
+            target,
+            PreviousValue::Any,
+            message,
+        );
+        self.repo.edit_reference(edit)?;
+        Ok(())
+    }
+
+    /// One commit object by oid (history and tree queries all start here).
+    fn commit_of(&self, oid: &Oid) -> Result<gix::Commit<'_>> {
+        Ok(self.repo.find_object(from_hex(oid)?)?.try_into_commit()?)
     }
 
     fn prepare(repo: gix::Repository) -> Result<Self> {
@@ -416,7 +444,6 @@ impl GitBackend for GixBackend {
     }
 
     fn set_remote(&mut self, name: &str, url: &str) -> Result<()> {
-        let open_path = self.repo.workdir().map(|p| p.to_path_buf());
         let config_path = self.repo.git_dir().join("config");
         let mut file = self.repo.config_file_mut(&config_path)?;
         file.set_raw_value_by(
@@ -434,7 +461,7 @@ impl GitBackend for GixBackend {
                 .as_bstr(),
         )?;
         file.commit()?;
-        self.reopen(open_path)?;
+        self.reopen()?;
         Ok(())
     }
 
@@ -451,12 +478,7 @@ impl GitBackend for GixBackend {
     }
 
     fn list_remotes(&self) -> Result<Vec<(String, String)>> {
-        let workdir = self
-            .repo
-            .workdir()
-            .ok_or_else(|| anyhow!("requires a worktree repository"))?
-            .to_path_buf();
-        let repo = git2::Repository::open(&workdir)?;
+        let repo = self.git2_repo()?;
         let mut out = Vec::new();
         for entry in repo.remotes()?.iter() {
             // git2 yields Result<Option<&str>> per entry — skip oddities.
@@ -473,30 +495,16 @@ impl GitBackend for GixBackend {
     }
 
     fn add_remote(&mut self, name: &str, url: &str) -> Result<()> {
-        let open_path = self.repo.workdir().map(|p| p.to_path_buf());
-        let workdir = self
-            .repo
-            .workdir()
-            .ok_or_else(|| anyhow!("requires a worktree repository"))?
-            .to_path_buf();
-        let repo = git2::Repository::open(&workdir)?;
-        repo.remote(name, url).context("add remote")?;
-        drop(repo);
-        self.reopen(open_path)?;
+        self.git2_repo()?.remote(name, url).context("add remote")?;
+        self.reopen()?;
         Ok(())
     }
 
     fn remove_remote(&mut self, name: &str) -> Result<()> {
-        let open_path = self.repo.workdir().map(|p| p.to_path_buf());
-        let workdir = self
-            .repo
-            .workdir()
-            .ok_or_else(|| anyhow!("requires a worktree repository"))?
-            .to_path_buf();
-        let repo = git2::Repository::open(&workdir)?;
-        repo.remote_delete(name).context("remove remote")?;
-        drop(repo);
-        self.reopen(open_path)?;
+        self.git2_repo()?
+            .remote_delete(name)
+            .context("remove remote")?;
+        self.reopen()?;
         // A removed remote can't stay primary.
         if self.primary_remote()? == name {
             self.set_primary_remote("origin")?;
@@ -505,16 +513,10 @@ impl GitBackend for GixBackend {
     }
 
     fn rename_remote(&mut self, old: &str, new: &str) -> Result<()> {
-        let open_path = self.repo.workdir().map(|p| p.to_path_buf());
-        let workdir = self
-            .repo
-            .workdir()
-            .ok_or_else(|| anyhow!("requires a worktree repository"))?
-            .to_path_buf();
-        let repo = git2::Repository::open(&workdir)?;
-        repo.remote_rename(old, new).context("rename remote")?;
-        drop(repo);
-        self.reopen(open_path)?;
+        self.git2_repo()?
+            .remote_rename(old, new)
+            .context("rename remote")?;
+        self.reopen()?;
         // Keep the primary designation attached through the rename.
         if self.primary_remote()? == old {
             self.set_primary_remote(new)?;
@@ -523,17 +525,11 @@ impl GitBackend for GixBackend {
     }
 
     fn primary_remote(&self) -> Result<String> {
-        let workdir = self
-            .repo
-            .workdir()
-            .ok_or_else(|| anyhow!("requires a worktree repository"))?
-            .to_path_buf();
-        let repo = git2::Repository::open(&workdir)?;
-        let stored = repo
+        let stored = self
+            .git2_repo()?
             .config()
             .and_then(|c| c.get_string("quire.primaryRemote"))
             .ok();
-        drop(repo);
         let primary = stored.unwrap_or_else(|| "origin".to_string());
         // A primary that no longer exists falls back to the first remote.
         let remotes = self.list_remotes()?;
@@ -550,14 +546,8 @@ impl GitBackend for GixBackend {
         if !self.list_remotes()?.iter().any(|(n, _)| n == name) {
             anyhow::bail!("no such remote: {name}");
         }
-        let workdir = self
-            .repo
-            .workdir()
-            .ok_or_else(|| anyhow!("requires a worktree repository"))?
-            .to_path_buf();
-        let repo = git2::Repository::open(&workdir)?;
-        let mut cfg = repo.config()?;
-        cfg.set_str("quire.primaryRemote", name)?;
+        let repo = self.git2_repo()?;
+        repo.config()?.set_str("quire.primaryRemote", name)?;
         Ok(())
     }
 
@@ -601,25 +591,19 @@ impl GitBackend for GixBackend {
                 .head_oid()?
                 .ok_or_else(|| anyhow!("cannot create a branch before the first commit"))?,
         };
-        let edit = gix::refs::transaction::RefEdit::update(
-            gix::refs::FullName::try_from(format!("refs/heads/{branch}"))?,
+        self.edit_ref(
+            &format!("refs/heads/{branch}"),
             Target::Object(from_hex(&at)?),
-            PreviousValue::Any,
             "md: create branch",
-        );
-        self.repo.edit_reference(edit)?;
-        Ok(())
+        )
     }
 
     fn set_head_branch(&self, branch: &str) -> Result<()> {
-        let edit = gix::refs::transaction::RefEdit::update(
-            "HEAD".try_into()?,
+        self.edit_ref(
+            "HEAD",
             Target::Symbolic(format!("refs/heads/{branch}").try_into()?),
-            PreviousValue::Any,
             "md: switch branch",
-        );
-        self.repo.edit_reference(edit)?;
-        Ok(())
+        )
     }
 
     fn remote_branch_oid(&self, branch: &str) -> Result<Option<Oid>> {
@@ -730,15 +714,6 @@ impl GitBackend for GixBackend {
         self.push_refspec(&primary, expected_local, creds, false)
     }
 
-    fn push_to(
-        &self,
-        remote: &str,
-        expected_local: &Oid,
-        creds: Option<&Credentials>,
-    ) -> Result<()> {
-        self.push_refspec(remote, expected_local, creds, false)
-    }
-
     fn force_push_current(&self, expected_local: &Oid, creds: Option<&Credentials>) -> Result<()> {
         let primary = self.primary_remote()?;
         self.push_refspec(&primary, expected_local, creds, true)
@@ -752,20 +727,15 @@ impl GitBackend for GixBackend {
     }
 
     fn commit_tree_of(&self, commit: &Oid) -> Result<Oid> {
-        let obj = self.repo.find_object(from_hex(commit)?)?;
-        let commit = obj.try_into_commit()?;
-        Ok(to_hex(commit.tree_id()?.detach()))
+        Ok(to_hex(self.commit_of(commit)?.tree_id()?.detach()))
     }
 
     fn commit_time(&self, commit: &Oid) -> Result<i64> {
-        let obj = self.repo.find_object(from_hex(commit)?)?;
-        let commit = obj.try_into_commit()?;
-        Ok(commit.time()?.seconds)
+        Ok(self.commit_of(commit)?.time()?.seconds)
     }
 
     fn commit_info(&self, commit: &Oid) -> Result<CommitMeta> {
-        let obj = self.repo.find_object(from_hex(commit)?)?;
-        let c = obj.try_into_commit()?;
+        let c = self.commit_of(commit)?;
         let author = c.author()?;
         Ok(CommitMeta {
             oid: commit.clone(),
@@ -776,9 +746,11 @@ impl GitBackend for GixBackend {
     }
 
     fn read_commit_parents(&self, commit: &Oid) -> Result<Vec<Oid>> {
-        let obj = self.repo.find_object(from_hex(commit)?)?;
-        let commit = obj.try_into_commit()?;
-        Ok(commit.parent_ids().map(|id| to_hex(id.detach())).collect())
+        Ok(self
+            .commit_of(commit)?
+            .parent_ids()
+            .map(|id| to_hex(id.detach()))
+            .collect())
     }
 
     fn tree_of(&self, tree_oid: &Oid) -> Result<Tree> {
@@ -834,14 +806,11 @@ impl GitBackend for GixBackend {
 
     fn update_branch(&self, commit: &Oid) -> Result<()> {
         let branch = self.current_branch()?;
-        let edit = gix::refs::transaction::RefEdit::update(
-            format!("refs/heads/{branch}").try_into()?,
+        self.edit_ref(
+            &format!("refs/heads/{branch}"),
             Target::Object(from_hex(commit)?),
-            PreviousValue::Any,
             "md-sync",
-        );
-        self.repo.edit_reference(edit)?;
-        Ok(())
+        )
     }
 
     fn head_tree(&self) -> Result<Tree> {
@@ -855,12 +824,8 @@ impl GitBackend for GixBackend {
     }
 
     fn list_worktree_files(&self) -> Result<Vec<String>> {
-        let workdir = self
-            .repo
-            .workdir()
-            .ok_or_else(|| anyhow!("requires a worktree repository"))?
-            .to_path_buf();
-        let repo = git2::Repository::open(&workdir)?;
+        let workdir = self.workdir()?;
+        let repo = self.git2_repo()?;
         let mut opts = git2::StatusOptions::new();
         opts.include_untracked(true)
             .include_unmodified(true)
