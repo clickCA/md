@@ -282,14 +282,27 @@ impl Vault {
             .filter(|rel| !current.contains_key(*rel))
             .cloned()
             .collect();
-        if !changed.is_empty() || !removed.is_empty() {
-            self.db.search_update(&changed, &removed)?;
+        if (!changed.is_empty() || !removed.is_empty())
+            && self.db.search_update(&changed, &removed).is_err()
+        {
+            // The incremental path hit a damaged index: rebuild whole.
+            let _ = self.rebuild_search_index(&files);
         }
 
         // --- ranked FTS query, then per-note line extraction ---
         if let Some(fts_query) = build_fts_query(&terms) {
             let non_ascii = terms.iter().any(|t| !t.is_ascii());
-            match self.db.search_query(&fts_query, limit) {
+            let mut attempt = self.db.search_query(&fts_query, limit);
+            if attempt.is_err() {
+                // Corrupt or schema-stale index: rebuild it from the
+                // filesystem (the source of truth) and retry once. If the
+                // rebuild itself fails, fall through to the scan below —
+                // search never breaks because the index is damaged.
+                if self.rebuild_search_index(&files).is_ok() {
+                    attempt = self.db.search_query(&fts_query, limit);
+                }
+            }
+            match attempt {
                 Ok(rows) if !rows.is_empty() || !non_ascii => {
                     let mut hits = Vec::new();
                     for (path, _) in rows {
@@ -303,11 +316,29 @@ impl Vault {
                     return Ok(hits);
                 }
                 Ok(_) => {}  // empty + non-ASCII terms → scan fallback below
-                Err(_) => {} // malformed/corrupt index → scan fallback below
+                Err(_) => {} // rebuild failed too → scan fallback below
             }
         }
 
         self.search_scan(&files, &terms, limit)
+    }
+
+    /// Repopulate the search index from the filesystem.
+    fn rebuild_search_index(&self, files: &[(String, PathBuf)]) -> Result<()> {
+        let docs: Vec<(String, String, i64, i64)> = files
+            .iter()
+            .map(|(rel, path)| {
+                let mtime = mtime_secs(path);
+                let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
+                (
+                    rel.clone(),
+                    fs::read_to_string(path).unwrap_or_default(),
+                    mtime,
+                    size,
+                )
+            })
+            .collect();
+        self.db.search_rebuild(&docs)
     }
 
     /// Original line-scan search — always correct, O(all notes). Used as the

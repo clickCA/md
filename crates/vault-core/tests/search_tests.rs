@@ -145,3 +145,86 @@ fn long_thai_line_does_not_panic_on_snippet() {
     // snippet is char-truncated, never panics mid-UTF-8
     assert!(hits[0].matches[0].snippet.chars().count() <= 121);
 }
+
+/// Open the raw SQLite journal to damage it behind the engine's back.
+fn raw_db(v: &Vault) -> rusqlite::Connection {
+    rusqlite::Connection::open(v.root.join("index.db")).expect("open index.db")
+}
+
+fn integrity_ok(v: &Vault) -> bool {
+    let conn = raw_db(v);
+    let check: String = conn
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .expect("integrity_check");
+    check == "ok"
+}
+
+#[test]
+fn corrupted_fts_index_is_rebuilt_on_the_next_query() {
+    let (_tmp, v) = setup();
+    v.write_note("a.md", "needle in the haystack\n").unwrap();
+    assert_eq!(v.search("needle", 10).expect("warm search").len(), 1);
+
+    // Corrupt the FTS table behind the engine's back.
+    raw_db(&v)
+        .execute_batch("DROP TABLE search_index;")
+        .expect("drop fts table");
+
+    // The next query still answers (rebuild + retry)...
+    assert_eq!(
+        v.search("needle", 10)
+            .expect("search after corruption")
+            .len(),
+        1
+    );
+    // ...and the index is healthy again: the incremental path works.
+    v.write_note("b.md", "another needle note\n").unwrap();
+    assert_eq!(v.search("needle", 10).expect("search after heal").len(), 2);
+    assert!(
+        integrity_ok(&v),
+        "integrity_check must be clean after rebuild"
+    );
+}
+
+#[test]
+fn schema_version_mismatch_drops_the_index_on_open() {
+    let (tmp, v) = setup();
+    v.write_note("a.md", "needle\n").unwrap();
+    assert_eq!(v.search("needle", 10).expect("warm").len(), 1);
+
+    raw_db(&v)
+        .execute_batch("PRAGMA user_version = 999;")
+        .expect("bump version");
+    drop(v);
+
+    // Reopen: the stale index is dropped; the next query repopulates it
+    // from the Markdown files (which are never touched).
+    let v = Vault::open(&tmp.path().join("v")).expect("reopen");
+    assert_eq!(
+        v.search("needle", 10)
+            .expect("search after version reset")
+            .len(),
+        1
+    );
+    let version: i64 = raw_db(&v)
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .expect("user_version");
+    assert_eq!(version, 1, "rebuild stamps the current schema version");
+}
+
+#[test]
+fn corrupt_update_path_also_recovers() {
+    let (_tmp, v) = setup();
+    v.write_note("a.md", "needle\n").unwrap();
+    assert_eq!(v.search("needle", 10).expect("warm").len(), 1);
+
+    // Damage the index AND create drift, so the incremental update path is
+    // the one that hits corruption first.
+    raw_db(&v)
+        .execute_batch("DROP TABLE search_index;")
+        .expect("drop fts table");
+    v.write_note("b.md", "second needle\n").unwrap();
+
+    assert_eq!(v.search("needle", 10).expect("search recovers").len(), 2);
+    assert!(integrity_ok(&v));
+}
