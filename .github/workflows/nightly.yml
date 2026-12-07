@@ -52,6 +52,9 @@ jobs:
       - name: Bench gate
         run: make bench-check
 
+      - name: Soak targets (100 cycles · 10k notes · 100 restarts)
+        run: make soak
+
   frontend:
     name: Browser suite
     runs-on: ubuntu-latest

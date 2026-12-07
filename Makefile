@@ -27,7 +27,7 @@ BENCH_WORDS ?= 120
 
 .PHONY: help setup dev dev-landing lint lint-js lint-rust \
         format format-js format-rust format-check format-check-js format-check-rust \
-        typecheck test test-js test-rust test-property build build-js build-landing build-rust \
+        typecheck test test-js test-rust test-property soak build build-js build-landing build-rust \
         docker-ci android android-log pacman-publish bench bench-check check clean
 
 help: ## Show available targets
@@ -103,6 +103,9 @@ PROP_CASES ?= 600
 
 test-property: ## Property-based sync convergence sweep (PROP_CASES scales it)
 	PROPTEST_CASES=$(PROP_CASES) $(CARGO) test -p vault-core --test property_tests
+
+soak: ## Long-duration reliability targets (release; SOAK-gated, not part of make test)
+	SOAK=1 $(CARGO) test --release -p vault-core --test soak_tests -- --nocapture --test-threads=1
 
 bench-check: ## Nightly perf gate: every bench phase must stay within bench/budget.txt
 	$(MAKE) bench | tee $(BENCH_DIR)/bench.txt
