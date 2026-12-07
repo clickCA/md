@@ -78,6 +78,35 @@
    `gh`, `makepkg`, `repo-add`, and a `wrangler login`); publish.sh commits the
    `packaging/arch/PKGBUILD` bump to `main` when run there directly.
 
+## Pre-release reliability scorecard
+
+Fill this in before promoting `main` → `release` (and attach it to the release
+PR). Guarantees and their proof map live in `docs/PRODUCT_REQUIREMENTS.md`
+(REL-1..12) and `docs/TEST_STRATEGY.md`. **Any ❌ blocks the release** unless it
+carries a written disposition here.
+
+| Gate | Command | Threshold | Result |
+| --- | --- | --- | --- |
+| Full gates | `make check` | all green | |
+| Data-loss scenarios | `cargo test --workspace` (write, kill, sync, branch suites) | 0 known failures | |
+| Git recovery + interop | `cargo test -p vault-core --test kill_tests --test interop_tests` | 100% pass | |
+| Property sweep | `make test-property PROP_CASES=600` | pass | |
+| Index rebuild | `cargo test -p vault-core --test search_tests` | 100% pass | |
+| Unhandled sync transitions | journal assertions in `kill_tests` | 0 | |
+| Bench regression | `make bench-check` | within `bench/budget.txt` | |
+| Secret scanning | GitGuardian check on the release PR | pass | |
+| Supported-platform build | Release workflow (Win, macOS, Linux, Android) | 100% | |
+
+Dispositions (fill only when something is ❌):
+
+| Gate | Why it ships anyway | Owner |
+| --- | --- | --- |
+| | | |
+
+**Count success and failure separately**: a sync that silently skips files is
+a failure, never a success. A green CI badge does not by itself satisfy this
+scorecard.
+
 ## Version convention
 
 - **Artifacts carry numeric semver** (`0.1.0`) — deb/rpm versions cannot
