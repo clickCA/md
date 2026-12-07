@@ -5,7 +5,7 @@
 use std::fs;
 use std::process::Command;
 use tempfile::TempDir;
-use vault_core::vault::{atomic_write, Vault};
+use vault_core::vault::{atomic_write, StaleBase, Vault};
 
 fn init_vault() -> (TempDir, Vault) {
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -94,4 +94,54 @@ fn atomic_write_to_a_bad_target_fails_without_touching_the_original() {
     let bogus = v.root.join("a.md").join("nested.md");
     assert!(atomic_write(&bogus, b"x").is_err());
     assert_eq!(note(&v, "a.md"), "keep\n");
+}
+
+#[test]
+fn checked_write_accepts_a_matching_base_and_refuses_a_stale_one() {
+    let (_tmp, v) = init_vault();
+    v.write_note("notes/a.md", "disk v1\n").expect("seed");
+
+    // Matching base: normal save.
+    v.write_note_checked("notes/a.md", "v2\n", "disk v1\n")
+        .expect("save with fresh base");
+    assert_eq!(note(&v, "notes/a.md"), "v2\n");
+
+    // The disk moves underneath (external editor / another clone).
+    v.write_note("notes/a.md", "external edit\n")
+        .expect("external");
+
+    // A stale buffer must be refused, disk untouched (REL-7).
+    let err = v
+        .write_note_checked("notes/a.md", "stale buffer\n", "v2\n")
+        .expect_err("stale base must refuse");
+    let stale = err
+        .downcast_ref::<StaleBase>()
+        .expect("refusal is typed StaleBase");
+    assert_eq!(stale.path, "notes/a.md");
+    assert_eq!(
+        note(&v, "notes/a.md"),
+        "external edit\n",
+        "refused write must leave the disk byte-identical"
+    );
+
+    // Reconciled base: the overwrite is deliberate and lands.
+    v.write_note_checked("notes/a.md", "mine\n", "external edit\n")
+        .expect("save with reconciled base");
+    assert_eq!(note(&v, "notes/a.md"), "mine\n");
+}
+
+#[test]
+fn checked_write_refuses_a_note_deleted_externally() {
+    let (_tmp, v) = init_vault();
+    v.write_note("notes/a.md", "v1\n").expect("seed");
+    v.delete_note("notes/a.md").expect("external delete");
+
+    let err = v
+        .write_note_checked("notes/a.md", "resurrect\n", "v1\n")
+        .expect_err("deleted note must refuse");
+    assert!(err.downcast_ref::<StaleBase>().is_some());
+    assert!(
+        !v.root.join("notes/a.md").exists(),
+        "refusal must not write"
+    );
 }

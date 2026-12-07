@@ -6,7 +6,8 @@
  * accepted so every call site can use one error pipeline.
  */
 
-export type AppErrorCode = "auth" | "vault" | "path-escape" | "invalid-input" | "io" | "internal";
+export type AppErrorCode =
+  "auth" | "vault" | "path-escape" | "invalid-input" | "io" | "internal" | "stale";
 
 export type AppErrorPayload = { code: AppErrorCode; message: string };
 
@@ -27,6 +28,12 @@ export function errorMessage(e: unknown): string {
   if (typeof e === "string") return e;
   if (e instanceof Error) return e.message;
   return String(e);
+}
+
+/** The note changed on disk since the editor loaded it — the save was
+    refused instead of clobbering external edits (REL-7). */
+export function isStale(e: unknown): boolean {
+  return isAppError(e) && e.code === "stale";
 }
 
 /**
