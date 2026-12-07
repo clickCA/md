@@ -21,6 +21,7 @@ reqwest = { version = "0.13", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+proptest = "1"
 tempfile = { workspace = true }
 
 # Android: libgit2's OpenSSL is built with `no-stdio` (openssl-src hardcodes it
