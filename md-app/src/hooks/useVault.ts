@@ -12,7 +12,7 @@ import type {
   Status,
   SyncResult,
 } from "../types";
-import { errorMessage, isAuthError } from "../lib/ipc";
+import { errorMessage, isAuthError, isStale } from "../lib/ipc";
 import { type VaultFile, fileName } from "../lib/vault";
 
 export type SyncPhase = "idle" | "pulling" | "pushing" | "syncing";
@@ -51,6 +51,11 @@ export function useVault(dir: string) {
   const syncingRef = useRef(false);
   /** Notes with in-memory edits that may not be on disk yet. */
   const dirtyRef = useRef<Set<string>>(new Set());
+  /** Last-known disk content per note — the `base` a guarded save checks
+      against so a stale buffer refuses instead of clobbering (REL-7). */
+  const diskRef = useRef<Map<string, string>>(new Map());
+  /** Notes whose save was refused because the disk moved under the buffer. */
+  const [staleNotes, setStaleNotes] = useState<ReadonlySet<string>>(new Set());
   /** Mirror of `files` for async merges — avoids stale closures. */
   const filesRef = useRef(files);
   useEffect(() => {
@@ -112,6 +117,12 @@ export function useVault(dir: string) {
         }
         return { path, content, committed };
       });
+      // Track last-known disk content for guarded saves; a note with an
+      // in-flight buffer keeps its previous known disk state.
+      const disk = diskRef.current;
+      for (const { path, content } of notes) {
+        if (!dirty.has(path)) disk.set(path, content);
+      }
       setFiles(loaded);
       setStatus(s);
       setGitState(gs);
@@ -123,6 +134,8 @@ export function useVault(dir: string) {
   useEffect(() => {
     setActive(null);
     dirtyRef.current.clear();
+    diskRef.current.clear();
+    setStaleNotes(new Set());
     if (!dir) return;
     void run("open", () => refresh(dir));
     // oxlint-disable-next-line react/exhaustive-deps
@@ -215,11 +228,61 @@ export function useVault(dir: string) {
   const writeNote = useCallback(
     async (path: string, content: string) =>
       run("write", async () => {
-        await invoke("note_write", { dir, path, content });
+        const base = diskRef.current.get(path);
+        try {
+          await invoke(
+            "note_write",
+            base === undefined ? { dir, path, content } : { dir, path, content, base },
+          );
+        } catch (e) {
+          if (isStale(e)) {
+            // The disk moved under this buffer (external editor, another
+            // clone): keep the user's text dirty and surface the conflict —
+            // never clobber, and never nag the global error box (REL-7).
+            dirtyRef.current.add(path);
+            setStaleNotes((prev) => new Set(prev).add(path));
+            return;
+          }
+          throw e;
+        }
+        diskRef.current.set(path, content);
         dirtyRef.current.delete(path);
+        setStaleNotes((prev) => {
+          if (!prev.has(path)) return prev;
+          const next = new Set(prev);
+          next.delete(path);
+          return next;
+        });
         scheduleAutoSync();
       }),
     [dir, run, scheduleAutoSync],
+  );
+
+  /** Resolve a refused save: keep the user's buffer (deliberate overwrite,
+      sent without `base`) or adopt the disk version (drop the buffer).
+      `buffer` is the freshest editor text for keep-mine; falls back to the
+      last content React state saw. */
+  const resolveStale = useCallback(
+    (path: string, keepMine: boolean, buffer?: string) =>
+      run("write", async () => {
+        if (keepMine) {
+          const content = buffer ?? filesRef.current.find((f) => f.path === path)?.content;
+          if (content === undefined) return;
+          await invoke("note_write", { dir, path, content });
+          diskRef.current.set(path, content);
+          dirtyRef.current.delete(path);
+          scheduleAutoSync();
+        } else {
+          dirtyRef.current.delete(path);
+          await refreshRef.current(dir);
+        }
+        setStaleNotes((prev) => {
+          const next = new Set(prev);
+          next.delete(path);
+          return next;
+        });
+      }),
+    [dir, run, refreshRef, scheduleAutoSync],
   );
 
   const createNote = useCallback(
@@ -586,6 +649,8 @@ export function useVault(dir: string) {
     open,
     setContent,
     writeNote,
+    resolveStale,
+    staleNotes,
     createNote,
     createFolder,
     deleteNote,

@@ -9,6 +9,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Monotonic suffix so concurrent writers never share a temp name.
 static WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
 
+/// Typed refusal for [`Vault::write_note_checked`]: the note on disk no
+/// longer matches the content the caller last saw, so the caller's buffer
+/// is stale and writing would clobber newer external changes.
+#[derive(Debug)]
+pub struct StaleBase {
+    pub path: String,
+}
+
+impl std::fmt::Display for StaleBase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "note changed on disk since it was loaded: {}", self.path)
+    }
+}
+
+impl std::error::Error for StaleBase {}
+
 /// Replace `path` atomically: bytes go to a dot-prefixed temp sibling, are
 /// fsynced, then rename(2) swaps it into place — so an interrupted write
 /// leaves the previous complete content, never a partial file (REL-2 in
@@ -115,6 +131,25 @@ impl Vault {
         Ok(())
     }
 
+    /// Save `content` only if the note on disk still matches `base` — the
+    /// content the caller last saw. A mismatch (or a vanished file) refuses
+    /// with [`StaleBase`] and leaves the disk byte-identical (REL-7 in
+    /// docs/PRODUCT_REQUIREMENTS.md): a stale editor buffer must never
+    /// clobber newer external changes; the caller reconciles instead.
+    pub fn write_note_checked(&self, rel: &str, content: &str, base: &str) -> Result<()> {
+        let path = self.root.join(rel);
+        let disk = fs::read_to_string(&path).map_err(|_| StaleBase {
+            path: rel.to_string(),
+        })?;
+        if disk != base {
+            return Err(StaleBase {
+                path: rel.to_string(),
+            }
+            .into());
+        }
+        self.write_note(rel, content)
+    }
+
     pub fn delete_note(&self, rel: &str) -> Result<()> {
         let path = self.root.join(rel);
         if path.exists() {
@@ -133,8 +168,8 @@ impl Vault {
         Ok(files
             .into_iter()
             .map(|rel| {
-                let rel2 = rel.clone();
-                (rel, self.root.join(rel2))
+                let path = self.root.join(&rel);
+                (rel, path)
             })
             .collect())
     }
@@ -145,11 +180,11 @@ impl Vault {
     /// history are unaffected either way.
     pub fn visible_files(&self) -> Result<Vec<(String, PathBuf)>> {
         let exclusions = crate::exclude::Exclusions::load(&self.root);
+        let files = self.fs_files()?;
         if exclusions.is_empty() {
-            return self.fs_files();
+            return Ok(files);
         }
-        Ok(self
-            .fs_files()?
+        Ok(files
             .into_iter()
             .filter(|(rel, _)| !exclusions.is_excluded(rel))
             .collect())
@@ -258,17 +293,11 @@ impl Vault {
                 Ok(rows) if !rows.is_empty() || !non_ascii => {
                     let mut hits = Vec::new();
                     for (path, _) in rows {
-                        let content = match fs::read_to_string(self.root.join(&path)) {
-                            Ok(c) => c,
-                            Err(_) => continue, // deleted between index and query
-                        };
-                        let matches = matching_lines(&content, &terms);
-                        if matches.is_empty() {
-                            continue;
-                        }
-                        hits.push(SearchHit { path, matches });
-                        if hits.len() >= limit {
-                            break;
+                        if let Some(hit) = read_hit(&self.root.join(&path), &path, &terms) {
+                            hits.push(hit);
+                            if hits.len() >= limit {
+                                break;
+                            }
                         }
                     }
                     return Ok(hits);
@@ -291,16 +320,8 @@ impl Vault {
     ) -> Result<Vec<SearchHit>> {
         let mut hits = Vec::new();
         for (rel, path) in files {
-            let content = match fs::read_to_string(path) {
-                Ok(c) => c,
-                Err(_) => continue,
-            };
-            let matches = matching_lines(&content, terms);
-            if !matches.is_empty() {
-                hits.push(SearchHit {
-                    path: rel.clone(),
-                    matches,
-                });
+            if let Some(hit) = read_hit(path, rel, terms) {
+                hits.push(hit);
                 if hits.len() >= limit {
                     break;
                 }
@@ -308,6 +329,18 @@ impl Vault {
         }
         Ok(hits)
     }
+}
+
+/// One search hit for `rel` if `path` is readable and contains every term.
+/// Unreadable files are skipped (deleted between index and query, or
+/// vanished mid-scan).
+fn read_hit(path: &Path, rel: &str, terms: &[String]) -> Option<SearchHit> {
+    let content = fs::read_to_string(path).ok()?;
+    let matches = matching_lines(&content, terms);
+    (!matches.is_empty()).then(|| SearchHit {
+        path: rel.to_string(),
+        matches,
+    })
 }
 
 /// Quote each term for FTS5 MATCH. Internal double quotes are stripped;
@@ -503,16 +536,17 @@ impl Vault {
     /// and untracked notes are covered by the same refusal.
     pub fn switch_branch(&self, name: &str) -> Result<()> {
         Self::validate_branch_name(name)?;
-        let target_tip = if self.git.branch_oid(name)?.is_some() {
-            self.git.branch_oid(name)?.expect("checked above")
-        } else {
-            let remote_tip = self
-                .git
-                .remote_branch_oid(name)?
-                .ok_or_else(|| anyhow!("no such branch: {name}"))?;
-            // Create the local branch at the remote tip (no switch yet).
-            self.git.create_branch(name, Some(&remote_tip))?;
-            remote_tip
+        let target_tip = match self.git.branch_oid(name)? {
+            Some(tip) => tip,
+            None => {
+                let remote_tip = self
+                    .git
+                    .remote_branch_oid(name)?
+                    .ok_or_else(|| anyhow!("no such branch: {name}"))?;
+                // Create the local branch at the remote tip (no switch yet).
+                self.git.create_branch(name, Some(&remote_tip))?;
+                remote_tip
+            }
         };
 
         // Clean-tree guard, mirroring commit_pending's pending check — in
@@ -543,29 +577,20 @@ impl Vault {
         let skip = if self.sync_excluded_files() {
             None
         } else {
-            let exclusions = crate::exclude::Exclusions::load(&self.root);
-            if exclusions.is_empty() {
-                None
-            } else {
-                Some(exclusions)
-            }
+            Some(crate::exclude::Exclusions::load(&self.root))
         };
         let desired: std::collections::BTreeSet<String> = blobs.keys().cloned().collect();
         for (rel, path) in self.fs_files()? {
-            if let Some(exclusions) = &skip {
-                if exclusions.is_excluded(&rel) {
-                    continue;
-                }
+            if skip.as_ref().is_some_and(|e| e.is_excluded(&rel)) {
+                continue;
             }
             if !desired.contains(&rel) {
                 fs::remove_file(&path)?;
             }
         }
         for (rel, oid) in blobs {
-            if let Some(exclusions) = &skip {
-                if exclusions.is_excluded(rel) {
-                    continue;
-                }
+            if skip.as_ref().is_some_and(|e| e.is_excluded(rel)) {
+                continue;
             }
             let data = self.git.read_blob(oid)?;
             let path = self.root.join(rel);
