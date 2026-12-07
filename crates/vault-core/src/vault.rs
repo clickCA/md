@@ -9,6 +9,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Monotonic suffix so concurrent writers never share a temp name.
 static WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
 
+/// Typed refusal for [`Vault::write_note_checked`]: the note on disk no
+/// longer matches the content the caller last saw, so the caller's buffer
+/// is stale and writing would clobber newer external changes.
+#[derive(Debug)]
+pub struct StaleBase {
+    pub path: String,
+}
+
+impl std::fmt::Display for StaleBase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "note changed on disk since it was loaded: {}", self.path)
+    }
+}
+
+impl std::error::Error for StaleBase {}
+
 /// Replace `path` atomically: bytes go to a dot-prefixed temp sibling, are
 /// fsynced, then rename(2) swaps it into place — so an interrupted write
 /// leaves the previous complete content, never a partial file (REL-2 in
@@ -110,6 +126,25 @@ impl Vault {
         }
         atomic_write(&path, content.as_bytes())?;
         Ok(())
+    }
+
+    /// Save `content` only if the note on disk still matches `base` — the
+    /// content the caller last saw. A mismatch (or a vanished file) refuses
+    /// with [`StaleBase`] and leaves the disk byte-identical (REL-7 in
+    /// docs/PRODUCT_REQUIREMENTS.md): a stale editor buffer must never
+    /// clobber newer external changes; the caller reconciles instead.
+    pub fn write_note_checked(&self, rel: &str, content: &str, base: &str) -> Result<()> {
+        let path = self.root.join(rel);
+        let disk = fs::read_to_string(&path).map_err(|_| StaleBase {
+            path: rel.to_string(),
+        })?;
+        if disk != base {
+            return Err(StaleBase {
+                path: rel.to_string(),
+            }
+            .into());
+        }
+        self.write_note(rel, content)
     }
 
     pub fn delete_note(&self, rel: &str) -> Result<()> {
@@ -240,14 +275,27 @@ impl Vault {
             .filter(|rel| !current.contains(*rel))
             .cloned()
             .collect();
-        if !changed.is_empty() || !removed.is_empty() {
-            self.db.search_update(&changed, &removed)?;
+        if (!changed.is_empty() || !removed.is_empty())
+            && self.db.search_update(&changed, &removed).is_err()
+        {
+            // The incremental path hit a damaged index: rebuild whole.
+            let _ = self.rebuild_search_index(&files);
         }
 
         // --- ranked FTS query, then per-note line extraction ---
         if let Some(fts_query) = build_fts_query(&terms) {
             let non_ascii = terms.iter().any(|t| !t.is_ascii());
-            match self.db.search_query(&fts_query, limit) {
+            let mut attempt = self.db.search_query(&fts_query, limit);
+            if attempt.is_err() {
+                // Corrupt or schema-stale index: rebuild it from the
+                // filesystem (the source of truth) and retry once. If the
+                // rebuild itself fails, fall through to the scan below —
+                // search never breaks because the index is damaged.
+                if self.rebuild_search_index(&files).is_ok() {
+                    attempt = self.db.search_query(&fts_query, limit);
+                }
+            }
+            match attempt {
                 Ok(rows) if !rows.is_empty() || !non_ascii => {
                     let mut hits = Vec::new();
                     for (path, _) in rows {
@@ -261,11 +309,29 @@ impl Vault {
                     return Ok(hits);
                 }
                 Ok(_) => {}  // empty + non-ASCII terms → scan fallback below
-                Err(_) => {} // malformed/corrupt index → scan fallback below
+                Err(_) => {} // rebuild failed too → scan fallback below
             }
         }
 
         self.search_scan(&files, &terms, limit)
+    }
+
+    /// Repopulate the search index from the filesystem.
+    fn rebuild_search_index(&self, files: &[(String, PathBuf)]) -> Result<()> {
+        let docs: Vec<(String, String, i64, i64)> = files
+            .iter()
+            .map(|(rel, path)| {
+                let mtime = mtime_secs(path);
+                let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
+                (
+                    rel.clone(),
+                    fs::read_to_string(path).unwrap_or_default(),
+                    mtime,
+                    size,
+                )
+            })
+            .collect();
+        self.db.search_rebuild(&docs)
     }
 
     /// Original line-scan search — always correct, O(all notes). Used as the

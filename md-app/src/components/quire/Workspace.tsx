@@ -64,6 +64,8 @@ export function Workspace({
     open,
     setContent,
     writeNote,
+    resolveStale,
+    staleNotes,
     createNote,
     createFolder,
     deleteNote,
@@ -630,6 +632,39 @@ export function Workspace({
           agentOpen={agentOpen}
           onToggleAgent={() => setAgentOpen((o) => !o)}
         />
+
+        {activeFile && staleNotes.has(activeFile.path) && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-2 border-b border-border bg-destructive/5 px-4 py-2 text-xs"
+          >
+            <span className="min-w-0 flex-1 text-destructive">
+              This note changed on disk since it was loaded. Your save was refused so the external
+              edits are not lost.
+            </span>
+            <button
+              onClick={() => {
+                const p = pending.current;
+                void resolveStale(
+                  activeFile.path,
+                  true,
+                  p?.path === activeFile.path ? p.content : undefined,
+                );
+              }}
+              className="rounded-md border border-border px-2 py-0.5 hover:bg-accent"
+              title="overwrite the disk version with your editor text"
+            >
+              Keep my version
+            </button>
+            <button
+              onClick={() => void resolveStale(activeFile.path, false)}
+              className="rounded-md border border-border px-2 py-0.5 hover:bg-accent"
+              title="discard your unsaved buffer and load the disk version"
+            >
+              Load disk version
+            </button>
+          </div>
+        )}
 
         <div className="flex min-h-0 flex-1">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">

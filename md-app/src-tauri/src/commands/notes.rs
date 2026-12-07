@@ -36,11 +36,26 @@ pub async fn note_read(dir: String, path: String) -> Result<String, AppError> {
 }
 
 #[tauri::command]
-#[tracing::instrument(level = "debug", err, skip(content))]
-pub async fn note_write(dir: String, path: String, content: String) -> Result<(), AppError> {
+#[tracing::instrument(level = "debug", err, skip(content, base))]
+pub async fn note_write(
+    dir: String,
+    path: String,
+    content: String,
+    base: Option<String>,
+) -> Result<(), AppError> {
     blocking(move || {
         let vault = open_vault(&dir)?;
-        vault.write_note(&path, &content)?;
+        let result = match &base {
+            // Guarded save: refuse when the disk moved under the editor.
+            Some(b) => vault.write_note_checked(&path, &content, b),
+            None => vault.write_note(&path, &content),
+        };
+        if let Err(e) = result {
+            if let Some(s) = e.downcast_ref::<vault_core::vault::StaleBase>() {
+                return Err(AppError::Stale(s.path.clone()));
+            }
+            return Err(e.into());
+        }
         Ok(())
     })
     .await

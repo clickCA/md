@@ -27,6 +27,11 @@ pub enum AppError {
     /// Everything else — bugs and unexpected states.
     #[error("{0}")]
     Internal(String),
+    /// The note on disk changed since the editor loaded it; the save was
+    /// refused so external edits are not clobbered (REL-7). The UI keeps
+    /// the user's buffer and reconciles.
+    #[error("note changed on disk since it was loaded: {0}")]
+    Stale(String),
 }
 
 impl AppError {
@@ -39,6 +44,7 @@ impl AppError {
             AppError::InvalidInput(_) => "invalid-input",
             AppError::Io(_) => "io",
             AppError::Internal(_) => "internal",
+            AppError::Stale(_) => "stale",
         }
     }
 }
