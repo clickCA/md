@@ -380,11 +380,28 @@ impl GixBackend {
 }
 
 impl GixBackend {
+    /// Open a repository with an object-database index slotmap sized by the
+    /// packs on disk. gix defaults to a fixed 32 slots (resource cap) and a
+    /// syncing vault gains a pack on every fetch, so a long-lived vault
+    /// eventually fails with "the object database has too few index slots"
+    /// (caught by the 100-cycle soak). The slotmap is fixed at open, so the
+    /// minimum covers a long session and the multiplier covers vaults that
+    /// already accumulated packs across many sessions.
+    fn open_repo(path: impl Into<std::path::PathBuf>) -> Result<gix::Repository> {
+        let opts = gix::open::Options::isolated().object_store_slots(
+            gix::odb::store::init::Slots::AsNeededByDiskState {
+                multiplier: 2.0,
+                minimum: 1024,
+            },
+        );
+        Ok(gix::open_opts(path, opts)?)
+    }
+
     /// Reopen the repository after raw config mutations.
     fn reopen(&mut self, open_path: Option<std::path::PathBuf>) -> Result<()> {
         let open_path = open_path.or_else(|| self.repo.workdir().map(|p| p.to_path_buf()));
         let path = open_path.unwrap_or_else(|| self.repo.git_dir().to_path_buf());
-        self.repo = gix::open_opts(path, gix::open::Options::isolated())?;
+        self.repo = Self::open_repo(path)?;
         self.repo
             .committer_or_set_generic_fallback()
             .context("reopen repository")?;
@@ -411,7 +428,7 @@ impl GitBackend for GixBackend {
     }
 
     fn open(path: &Path) -> Result<Self> {
-        let repo = gix::open_opts(path, gix::open::Options::isolated())?;
+        let repo = Self::open_repo(path)?;
         Self::prepare(repo)
     }
 

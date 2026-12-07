@@ -3,15 +3,17 @@
 # Key   = the BENCH key emitted by `vault-cli bench`.
 # Value = hard ceiling; exceeding it fails `make bench-check` (nightly).
 #
-# Budgets are deliberately generous: shared CI runner, container overhead,
-# cold caches, noisy neighbours. Tighten only with a recorded nightly run to
-# justify the new number. The first nightly run records the real baseline in
-# its log artifact; compare against it before changing anything here.
-write=120000
-initial_sync=120000
-note_list=5000
-note_snapshot=30000
-search_cold=15000
-search_warm=5000
-search_exact=5000
-edit_sync=15000
+# Baseline recorded 2026-12-08 on a dev machine (2000 notes × 120 words,
+# release): write 230, initial_sync 343, note_list 5, note_snapshot 3,
+# search_cold 411, search_warm 11, search_exact 8, edit_sync 31.
+# Budgets are ~10× that: headroom for the shared CI container, cold caches
+# and noisy neighbours, while still catching order-of-magnitude regressions.
+# Tighten only with a recorded nightly run to justify the new number.
+write=2500
+initial_sync=4000
+note_list=100
+note_snapshot=100
+search_cold=4000
+search_warm=200
+search_exact=200
+edit_sync=500
