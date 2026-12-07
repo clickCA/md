@@ -23,11 +23,67 @@ pub mod vault;
 
 use std::path::PathBuf;
 use std::process::{Child, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use vault_core::vault::Vault;
 
 use crate::error::AppError;
+
+/// Validate a directory argument for a command that operates on one.
+pub(crate) fn require_dir(dir: &str) -> Result<PathBuf, AppError> {
+    let path = PathBuf::from(dir);
+    if path.is_dir() {
+        Ok(path)
+    } else {
+        Err(AppError::InvalidInput(format!("not a directory: {dir}")))
+    }
+}
+
+/// Watch a running child process: kill it when `cancel` is set or `deadline`
+/// passes, and exit by itself once the child is gone. Returns the stop flag;
+/// set it once both output pipes are drained so the watcher exits promptly.
+pub(crate) fn watch_child(
+    child: Arc<Mutex<Option<Child>>>,
+    cancel: Arc<AtomicBool>,
+    deadline: Option<Instant>,
+) -> Arc<AtomicBool> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop2 = stop.clone();
+    thread::spawn(move || {
+        loop {
+            if stop2.load(Ordering::SeqCst) {
+                return;
+            }
+            if cancel.load(Ordering::SeqCst) || deadline.is_some_and(|d| Instant::now() >= d) {
+                if let Some(c) = child.lock().unwrap().as_mut() {
+                    let _ = c.kill();
+                }
+                return;
+            }
+            let exited = child
+                .lock()
+                .unwrap()
+                .as_mut()
+                .and_then(|c| c.try_wait().ok().flatten())
+                .is_some();
+            if exited {
+                return;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+    });
+    stop
+}
+
+/// Kill (if still running) and reap the child, returning its exit status.
+pub(crate) fn kill_and_wait(slot: &Mutex<Option<Child>>) -> Option<std::process::ExitStatus> {
+    let mut guard = slot.lock().unwrap();
+    let child = guard.as_mut()?;
+    let _ = child.kill();
+    child.wait().ok()
+}
 
 /// Open a vault, mapping engine failures onto structured [`AppError`]s.
 pub(crate) fn open_vault(dir: &str) -> Result<Vault, AppError> {

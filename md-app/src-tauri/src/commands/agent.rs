@@ -137,11 +137,7 @@ pub fn build_args(provider: AgentProvider, prompt: &str, opts: &AgentRunOptions)
             AgentProvider::Codex => args.push("--continue".into()),
         }
     } else if opts.continue_session {
-        match provider {
-            AgentProvider::Claude | AgentProvider::Opencode | AgentProvider::Codex => {
-                args.push("--continue".into());
-            }
-        }
+        args.push("--continue".into());
     }
 
     if opts.auto_approve {
@@ -161,18 +157,15 @@ pub fn build_args(provider: AgentProvider, prompt: &str, opts: &AgentRunOptions)
         args.push("acceptEdits".into());
     }
 
-    match provider {
-        AgentProvider::Claude => {
-            // stream-json emits one JSON event per line to stdout, so the UI
-            // gets tokens as they arrive instead of one blob at the end.
-            // --verbose is required by `-p --output-format stream-json`
-            // (without it the CLI exits with an error before running).
-            args.push("--output-format".into());
-            args.push("stream-json".into());
-            args.push("--verbose".into());
-            args.push("--include-partial-messages".into());
-        }
-        AgentProvider::Opencode | AgentProvider::Codex => {}
+    if provider == AgentProvider::Claude {
+        // stream-json emits one JSON event per line to stdout, so the UI
+        // gets tokens as they arrive instead of one blob at the end.
+        // --verbose is required by `-p --output-format stream-json`
+        // (without it the CLI exits with an error before running).
+        args.push("--output-format".into());
+        args.push("stream-json".into());
+        args.push("--verbose".into());
+        args.push("--include-partial-messages".into());
     }
 
     args.push(prompt.trim().to_string());
@@ -278,19 +271,24 @@ pub enum ClaudeLine {
     },
 }
 
+/// Parse a JSONL line, ignoring anything that is not a complete JSON object
+/// (the CLIs interleave plain-text noise with their structured events).
+fn json_object(line: &str) -> Option<serde_json::Value> {
+    let line = line.trim();
+    if !line.starts_with('{') || !line.ends_with('}') {
+        return None;
+    }
+    serde_json::from_str(line).ok()
+}
+
 /// Parse one stdout line from Claude Code's `stream-json` output into
 /// everything the transcript can show — one assistant message can carry
 /// text *and* tool calls, hence the vec. Non-text lines (system init, tool
 /// results Claude handled on its own, garbage) return an empty vec instead
 /// of leaking raw JSON into the panel.
 pub fn parse_claude_line(line: &str) -> Vec<ClaudeLine> {
-    let line = line.trim();
-    if !line.starts_with('{') || !line.ends_with('}') {
+    let Some(v) = json_object(line) else {
         return Vec::new();
-    }
-    let v: serde_json::Value = match serde_json::from_str(line) {
-        Ok(v) => v,
-        Err(_) => return Vec::new(),
     };
     match v.get("type").and_then(|t| t.as_str()) {
         Some("assistant") => {
@@ -384,13 +382,8 @@ fn strip_tool_prefix<'a>(name: &str, title: &'a str) -> &'a str {
 /// Unknown event types (`step_start`, `reasoning`, …) and garbage yield no
 /// semantic entries; the session id is still harvested when present.
 pub fn parse_opencode_line(line: &str) -> Vec<OpencodeLine> {
-    let line = line.trim();
-    if !line.starts_with('{') || !line.ends_with('}') {
+    let Some(v) = json_object(line) else {
         return Vec::new();
-    }
-    let v: serde_json::Value = match serde_json::from_str(line) {
-        Ok(v) => v,
-        Err(_) => return Vec::new(),
     };
     let mut out = Vec::new();
     if let Some(id) = v
@@ -468,12 +461,14 @@ fn result_summary(v: &serde_json::Value) -> Option<String> {
     let duration = v.get("duration_ms").and_then(|n| n.as_u64());
     let secs = duration.map(|ms| ms as f64 / 1000.0);
 
-    let mut parts: Vec<String> = Vec::new();
-    if is_error {
-        parts.push("ended with an error".to_string());
-    } else {
-        parts.push("finished".to_string());
-    }
+    let mut parts: Vec<String> = vec![
+        if is_error {
+            "ended with an error"
+        } else {
+            "finished"
+        }
+        .to_string(),
+    ];
     if let Some(s) = secs {
         parts.push(format!("in {s:.1}s"));
     }
@@ -483,11 +478,7 @@ fn result_summary(v: &serde_json::Value) -> Option<String> {
             if f == 1 { "" } else { "s" }
         ));
     }
-    parts.push(format!(
-        "+{added}/−{removed} lines",
-        added = added,
-        removed = removed
-    ));
+    parts.push(format!("+{added}/−{removed} lines"));
     Some(parts.join(" · "))
 }
 
@@ -520,11 +511,7 @@ pub fn parse_git_status(output: &str) -> Vec<String> {
             } else {
                 target.to_string()
             };
-            if unquoted.is_empty() {
-                None
-            } else {
-                Some(unquoted)
-            }
+            (!unquoted.is_empty()).then_some(unquoted)
         })
         .collect()
 }
@@ -634,10 +621,7 @@ pub async fn agent_run(
     if prompt.trim().is_empty() {
         return Err(AppError::InvalidInput("prompt is empty".into()));
     }
-    let dir_p = PathBuf::from(&dir);
-    if !dir_p.is_dir() {
-        return Err(AppError::InvalidInput(format!("not a directory: {dir}")));
-    }
+    let dir_p = super::require_dir(&dir)?;
     let binary = resolve_binary(provider.binary()).ok_or_else(|| {
         AppError::InvalidInput(format!(
             "{} is not on PATH — {}",
@@ -730,33 +714,7 @@ fn run_agent_impl(
 
     // Monitor thread: kill on cancel (promptly, from outside the reader
     // threads), and exit on its own once the child is gone.
-    let monitor_child = child_slot.clone();
-    let monitor_cancel = cancel.clone();
-    let monitor_stop = Arc::new(AtomicBool::new(false));
-    let monitor_stop2 = monitor_stop.clone();
-    thread::spawn(move || {
-        loop {
-            if monitor_stop2.load(Ordering::SeqCst) {
-                return;
-            }
-            if monitor_cancel.load(Ordering::SeqCst) {
-                if let Some(c) = monitor_child.lock().unwrap().as_mut() {
-                    let _ = c.kill();
-                }
-                return;
-            }
-            let exited = monitor_child
-                .lock()
-                .unwrap()
-                .as_mut()
-                .and_then(|c| c.try_wait().ok().flatten())
-                .is_some();
-            if exited {
-                return;
-            }
-            thread::sleep(Duration::from_millis(25));
-        }
-    });
+    let monitor_stop = super::watch_child(child_slot.clone(), cancel.clone(), None);
 
     // Completion signal between the two readers and this thread.
     let (done_tx, done_rx) = std::sync::mpsc::channel::<&'static str>();
