@@ -59,7 +59,9 @@ at `error` level with the span context. Verbosity is controlled by `RUST_LOG` (d
 - `Conflict = { path, conflictCopy, winner, at }`
 - `Journal = { id, startedAt, finishedAt?, outcome?, events: [state, at][] }`
 - `vault_sync` runs one idempotent cycle: commit pending → fetch → merge → push.
-  It is **user-triggered**; there is no background auto-sync (deliberate, see ADR).
+  The **engine** has no background scheduler: a cycle only runs when invoked.
+  The UI invokes it on the user's sync button *and* automatically (debounced
+  after edits, on refocus) per `docs/adr/2026-10-30-auto-sync.md`.
 - `vault_clone` is create-with-remote + one clone cycle (fetch → materialize) into
   `<app data>/vaults/<name>`. `name` is optional — the backend derives a slug from
   the URL (`owner/repo.git` → `owner-repo`, sanitized). SSH remotes are rejected
