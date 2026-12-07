@@ -1,0 +1,100 @@
+name: Nightly reliability
+
+# The expensive tiers that are too slow for every PR: the full suites again,
+# a high-case property sweep, and the bench gate against bench/budget.txt.
+# Failures open an issue with the run link — never silent red, and a nightly
+# failure is never a reason to merge a known failure (see AGENTS.md).
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  reliability:
+    name: Rust suites · high-case proptest · bench gate
+    runs-on: ubuntu-latest
+    # Same baked builder image as ci.yml (Tauri Linux deps); the container is
+    # private, so packages read must be granted here explicitly.
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/clickca/md-ci:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Rust gate (fmt · clippy · full tests)
+        run: |
+          make format-check-rust
+          make lint-rust
+          make test-rust
+
+      - name: High-case property sweep
+        run: make test-property PROP_CASES=600
+
+      - name: Bench gate
+        run: make bench-check
+
+  frontend:
+    name: Browser suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter md-app exec playwright install --with-deps chromium
+
+      - name: Tests
+        run: make test-js
+
+  alert:
+    name: File an issue on failure
+    needs: [reliability, frontend]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const run = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Nightly reliability failed (${new Date().toISOString().slice(0, 10)})`,
+              body: [
+                `Nightly run failed: ${run}`,
+                "",
+                "Either fix the failure or record why it is acceptable before",
+                "merging anything known-failing (AGENTS.md).",
+              ].join("\n"),
+              labels: ["bug"],
+            });
