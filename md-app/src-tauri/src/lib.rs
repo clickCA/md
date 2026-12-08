@@ -32,6 +32,8 @@ pub fn run() {
         // live in tauri.conf.json (plugins.updater).
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // Native vibration waveforms on Android/iOS; a no-op on desktop.
+        .plugin(tauri_plugin_haptics::init())
         .manage(commands::agent::AgentState::default())
         .setup(|app| {
             // macOS routes Cmd+C/X/V/A into the webview through the responder

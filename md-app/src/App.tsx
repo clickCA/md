@@ -6,6 +6,7 @@ import type { Creds, Probe, VaultInfo } from "./types";
 import { DEFAULT_DIR, resolveDefaultDir, sanitizeVaultName } from "./lib/vault";
 import { isAuthError } from "./lib/ipc";
 import { isMobile, persistLastVault, readLastVault } from "./lib/platform";
+import { selection } from "./lib/haptics";
 import { useVault } from "./hooks/useVault";
 import { useTypography } from "./hooks/useTypography";
 import { useUpdate } from "./hooks/useUpdate";
@@ -52,6 +53,12 @@ export default function App() {
     setAddMode(mode);
     setAddSeq((s) => s + 1);
     setAddOpen(true);
+  };
+
+  /** Discrete switch: a selection tick grounds the change on touch devices. */
+  const toggleTheme = () => {
+    void selection();
+    setIsLight((v) => !v);
   };
 
   const vault = useVault(dir);
@@ -244,7 +251,7 @@ export default function App() {
             vault={vault}
             dark={!isLight}
             onCheckUpdates={() => void updater.checkNow()}
-            onToggleTheme={() => setIsLight((v) => !v)}
+            onToggleTheme={toggleTheme}
             onOpenFolder={() => (isMobile ? setListOpen(true) : void pickVault())}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenTypography={() => setTypographyOpen(true)}
@@ -258,7 +265,7 @@ export default function App() {
           defaultDir={dir}
           vaultsHome={vaultsHome}
           vaultCount={vaultList.length}
-          onToggleTheme={() => setIsLight((v) => !v)}
+          onToggleTheme={toggleTheme}
           onOpenFolder={() => void pickVault()}
           onCreateVault={() => void connectVault(dir, null)}
           onCreateRequested={() => openAdd("create")}

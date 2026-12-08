@@ -20,6 +20,34 @@
   }
   body {
     @apply bg-background text-foreground font-sans;
+    /* Android WebView defaults that make an app feel like a web page: the
+       grey tap flash and the long-press callout on links/buttons. Content
+       surfaces (editor, preview) keep native selection and callouts. */
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* First tap acts: no 300 ms double-tap-zoom wait on any control. */
+  button,
+  a,
+  input,
+  textarea,
+  select,
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"] {
+    touch-action: manipulation;
+  }
+  /* Chrome is not selectable (long-press / swipe must not highlight labels);
+     text surfaces stay selectable because they are not matched here. */
+  button,
+  a,
+  label,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
   /* While dragging the sidebar edge: lock the cursor and kill text selection
      app-wide so fast drags over the editor never select text or flicker. */
