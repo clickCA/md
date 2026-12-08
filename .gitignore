@@ -2,5 +2,5 @@
 node_modules/
 **/*.rs.bk
 *.pdb
-index.db
-index.db-
+index.db*
+

@@ -49,6 +49,38 @@ jobs:
       - name: Build
         run: make build-js
 
+      # Startup chunk + per-chunk budgets: an accidental eager import of a
+      # heavy panel fails here instead of quietly bloating every launch.
+      - name: Bundle budget
+        run: make bundle-check
+
+  supply-chain:
+    name: Supply chain (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Policy lives in deny.toml (advisories, licenses, bans, sources).
+      # Runs on the host runner: it needs no Tauri system libraries.
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
+  dependency-review:
+    name: Dependency review (PR only)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      # Fails a PR that adds a dependency with a known vulnerability or a
+      # disallowed license, before it ever reaches main.
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: moderate
+
   landing:
     name: Landing (build · dist in sync)
     runs-on: ubuntu-latest

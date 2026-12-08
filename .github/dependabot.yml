@@ -1,0 +1,38 @@
+# Automated dependency PRs. The manual bump procedure (AGENTS.md:
+# `pnpm up --latest -r` + `cargo update`) still works; this just makes drift
+# visible without remembering to run it.
+#
+# Cooldowns mirror the supply-chain hold-back policy (pnpm's
+# minimumReleaseAge and deny.toml): never propose a release the day it lands.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      rust-dependencies:
+        patterns: ["*"]
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      js-dependencies:
+        patterns: ["*"]
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 3

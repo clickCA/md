@@ -20,6 +20,9 @@ CARGO ?= cargo
 # artifacts use that default; opt into debug only for local iteration:
 #   make android ANDROID_BUILD_FLAGS=--debug
 ANDROID_BUILD_FLAGS ?=
+# Shipping APKs are arm64; the emulator e2e needs x86_64 (see android-debug).
+ANDROID_TARGET ?= aarch64
+ANDROID_E2E_APK ?= md-app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 
 BENCH_DIR   ?= /tmp/quire-bench
 BENCH_NOTES ?= 2000
@@ -28,7 +31,7 @@ BENCH_WORDS ?= 120
 .PHONY: help setup dev dev-landing lint lint-js lint-rust \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust build build-js build-landing build-rust \
-        docker-ci android android-log pacman-publish bench check clean
+        bundle-check supply-chain docker-ci android android-debug android-e2e android-log pacman-publish bench check clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -90,6 +93,12 @@ build-landing: ## Build the landing page (static site in landing/dist)
 build-rust: ## Compile the Rust workspace
 	$(CARGO) build --workspace
 
+bundle-check: ## Enforce the frontend bundle budget (run after make build-js)
+	node scripts/check-bundle-size.mjs
+
+supply-chain: ## Rust supply-chain policy (cargo-deny: advisories, licenses, bans, sources) — needs cargo-deny
+	$(CARGO) deny check
+
 docker-ci: ## Build the CI builder image (baked Tauri Linux deps) — used by ci.yml / release.yml
 	docker build -t ghcr.io/clickca/md-ci:latest ./docker/ci
 
@@ -119,12 +128,19 @@ android: ## Build signed release APK (arm64) — needs Android SDK/NDK + keystor
 	PATH="$$SHIMS:$$PATH" \
 	CC_aarch64_linux_android="$$SHIMS/aarch64-linux-android-clang" \
 	AR_aarch64_linux_android="$$SHIMS/aarch64-linux-android-ar" \
-	$(PNPM) --filter md-app exec tauri android build $(ANDROID_BUILD_FLAGS) --apk --target aarch64
+	$(PNPM) --filter md-app exec tauri android build $(ANDROID_BUILD_FLAGS) --apk --target $(ANDROID_TARGET)
+
+android-debug: ## Debug APK for the emulator (x86_64) + e2e harness
+	$(MAKE) android ANDROID_TARGET=x86_64 ANDROID_BUILD_FLAGS=--debug
+
+android-e2e: ## Run the Android e2e suite on a booted emulator/device (installs the debug APK)
+	adb install -r "$(ANDROID_E2E_APK)"
+	$(PNPM) --filter md-app test:android-e2e
 
 android-log: ## Follow the app's logcat output for a connected device
 	$(HOME)/Android/Sdk/platform-tools/adb logcat --pid=$$($(HOME)/Android/Sdk/platform-tools/adb shell pidof -s com.clickca.md)
 
-check: lint format-check typecheck test build build-landing ## Full verification suite (mirrors CI)
+check: lint format-check typecheck test build build-landing bundle-check ## Full verification suite (mirrors CI)
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
