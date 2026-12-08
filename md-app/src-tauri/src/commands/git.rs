@@ -194,6 +194,7 @@ pub async fn note_restore(
 ) -> Result<(), AppError> {
     super::blocking(move || {
         let vault = open_vault(&dir)?;
+        super::contained_path(&vault.root, &path)?;
         let rev = revision_from(&path, &oid, &change)?;
         history::restore_revision(&vault, &path, &rev)?;
         Ok(())
