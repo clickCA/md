@@ -80,7 +80,7 @@ jobs:
       - uses: actions/checkout@v7
       # Fails a PR that adds a dependency with a known vulnerability or a
       # disallowed license, before it ever reaches main.
-      - uses: actions/dependency-review-action@v4
+      - uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: moderate
 
@@ -135,7 +135,7 @@ jobs:
       # exactly that (with the tools the gates need) instead of latest-stable,
       # which never compiles anything here — the old setup downloaded both.
       # Bump this ref in the same commit as a rust-toolchain.toml pin change.
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.120.0
         with:
           components: rustfmt, clippy
 
