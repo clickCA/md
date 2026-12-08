@@ -68,7 +68,10 @@ jobs:
 
   dependency-review:
     name: Dependency review (PR only)
-    if: github.event_name == 'pull_request'
+    # The action needs Settings → Code security → Dependency graph. Set the
+    # repository variable DEPENDENCY_REVIEW_ENABLED=true once it is on;
+    # without the setting the action cannot run (and fails every PR).
+    if: github.event_name == 'pull_request' && vars.DEPENDENCY_REVIEW_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
