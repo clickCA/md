@@ -25,6 +25,14 @@ pub struct RunRow {
 impl Db {
     pub fn open(root: &Path) -> Result<Self> {
         let conn = Connection::open(root.join("index.db"))?;
+        // Every Tauri command opens its own connection to this file, so
+        // writers and readers genuinely overlap (sync journaling, search
+        // indexing, blob cache). WAL lets readers proceed during a write and
+        // the busy timeout turns a momentary writer collision into a wait
+        // instead of an immediate SQLITE_BUSY error. The index is rebuildable
+        // bookkeeping, so relaxed synchronous is the right durability trade.
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS sync_journal (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -204,6 +212,23 @@ impl Db {
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
     }
 
+    /// Drop and recreate the search index (corruption recovery). The FTS
+    /// table and its shadow tables may be damaged in ways DELETE cannot
+    /// repair, so the only safe reset is a full recreate. The index is a
+    /// rebuildable optimization: no user data lives here.
+    pub fn search_reset(&self) -> Result<()> {
+        self.conn.execute_batch(
+            "DROP TABLE IF EXISTS search_index;
+             DELETE FROM search_state;
+             CREATE VIRTUAL TABLE search_index USING fts5(
+                path UNINDEXED,
+                content,
+                tokenize = 'unicode61 remove_diacritics 2'
+             );",
+        )?;
+        Ok(())
+    }
+
     /// Replace the whole search index in one transaction.
     /// Full rebuild on drift — simple, always converges, and cheap at vault
     /// sizes where searching still feels instant (well under 10k notes).
@@ -261,15 +286,38 @@ impl Db {
     /// order. The snippet is plain text — the UI re-derives highlighted lines
     /// from the file itself, so no markup crosses this boundary.
     pub fn search_query(&self, fts_query: &str, limit: usize) -> Result<Vec<(String, String)>> {
-        let sql = format!(
+        let mut stmt = self.conn.prepare(
             "SELECT path, snippet(search_index, 1, '', '', '…', 18) \
              FROM search_index WHERE search_index MATCH ?1 \
-             ORDER BY bm25(search_index) LIMIT {limit}"
-        );
-        let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map([fts_query], |r| {
+             ORDER BY bm25(search_index) LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(rusqlite::params![fts_query, limit as i64], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
         })?;
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every command opens its own connection, so concurrent writers are
+    /// normal: WAL keeps readers unblocked and the busy timeout makes a
+    /// momentary writer collision wait instead of failing.
+    #[test]
+    fn opens_in_wal_mode_with_a_busy_timeout() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let db = Db::open(tmp.path()).expect("open");
+        let mode: String = db
+            .conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .expect("journal_mode");
+        assert_eq!(mode.to_lowercase(), "wal");
+        let timeout: i64 = db
+            .conn
+            .query_row("PRAGMA busy_timeout", [], |r| r.get(0))
+            .expect("busy_timeout");
+        assert_eq!(timeout, 5000);
     }
 }

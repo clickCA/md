@@ -11,6 +11,7 @@ git2 = { workspace = true }
 imara-diff = { workspace = true }
 rusqlite = { workspace = true }
 anyhow = { workspace = true }
+unicode-normalization = { workspace = true }
 # Only used on Android: builds the HTTP client from the on-device PEM trust
 # store (see `android_tls` in gix_backend.rs) — reqwest's default rustls
 # path selects `rustls-platform-verifier`, which needs a Gradle/JNI bridge
@@ -22,6 +23,7 @@ reqwest = { version = "0.13", default-features = false, features = [
 
 [dev-dependencies]
 tempfile = { workspace = true }
+proptest = "1"
 
 # Android: libgit2's OpenSSL is built with `no-stdio` (openssl-src hardcodes it
 # for this target), so it cannot read CA files — certs must be added in memory

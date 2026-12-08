@@ -45,8 +45,8 @@ git am /path/to/quire-patch/0001-*.patch \
 
 ```bash
 make setup      # pnpm install + cargo fetch
-make check      # full gate: lint, format, typecheck, 34 frontend tests,
-                # 18 Rust tests, frontend build, Rust build — should all pass
+make check      # full gate: lint, format, typecheck, ~300 frontend tests,
+                # 70 Rust integration tests, frontend build, Rust build — should all pass
 make dev        # → the Quire window opens (Tauri + Vite hot reload)
 make bench      # large-workspace perf snapshot (release; 2k notes by
                 # default — override with BENCH_NOTES/BENCH_WORDS); not
@@ -78,7 +78,7 @@ pnpm --filter md-app tauri build    # installer/bundle under md-app/src-tauri/ta
 | Sidebar → source control                                | Local-ahead/remote-ahead status, recent sync journal, push/pull/sync buttons |
 | Create a `.quireignore` with `private/` in the vault    | Those notes vanish from the file tree and search — but stay on disk, tracked, and synced like any other note |
 | Set a remote + edit for ~5 s                            | Auto-sync fires by itself; failures show quietly inside the panel   |
-| Edit the same note on another clone, sync both          | Non-overlapping edits merge; overlapping edits keep both (`.conflict-<ts>.md`) |
+| Edit the same note on another clone, sync both          | Non-overlapping edits merge; overlapping edits keep both (`.conflict-<ts>-<oid>.md`) |
 | Right-click in the editor, preview or any input         | Cut · Copy · Paste · Select All — the same menu on macOS, Windows and Linux; `Cmd`/`Ctrl+C` `X` `V` work in the editor everywhere |
 | Open the same folder in any other editor                | Plain Markdown + plain Git — everything keeps working; Quire's search picks up the change on its next query |
 | `Ctrl Shift A` (or the ✨ button)                        | AI agent panel: pick opencode / Claude Code / codex, prompt it, watch it edit your vault live, open what it changed, sync normally |

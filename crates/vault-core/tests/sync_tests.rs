@@ -25,6 +25,22 @@ fn note(v: &Vault, path: &str) -> String {
         .unwrap_or_else(|e| panic!("read note {path} in {}: {e}", v.root.display()))
 }
 
+/// Inspect fixtures with the real git CLI (never used by the engine itself).
+fn git_in(dir: &std::path::Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .expect("spawn git");
+    assert!(
+        out.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
 fn conflicts(v: &Vault) -> Vec<String> {
     v.db.conflicts()
         .expect("conflicts")
@@ -123,11 +139,40 @@ fn concurrent_overlapping_edits_produce_conflict_copy() {
     );
 
     sync::sync(&e.a).expect("a catches up");
-    assert!(fs::read_dir(&e.a.root).unwrap().any(|d| d
-        .ok()
-        .map(|e| e.file_name().to_string_lossy().starts_with("doc.conflict-"))
-        .unwrap_or(false)));
+    assert!(fs::read_dir(&e.a.root).unwrap().any(|d| {
+        d.ok()
+            .map(|e| e.file_name().to_string_lossy().starts_with("doc.conflict-"))
+            .unwrap_or(false)
+    }));
     assert!(!conflicts(&e.b).is_empty(), "conflict recorded in db");
+}
+
+/// A conflict copy of a non-Markdown file keeps the original extension: a
+/// losing image must stay an image, not become a `.md` note full of binary.
+#[test]
+fn binary_conflict_copy_keeps_its_extension() {
+    let e = setup();
+
+    e.a.write_note("photo.png", "base\n").unwrap();
+    sync::sync(&e.a).expect("a push");
+    sync::sync(&e.b).expect("b pull");
+
+    e.a.write_note("photo.png", "ours-changed\n").unwrap();
+    sync::sync(&e.a).expect("a pushes");
+    e.b.write_note("photo.png", "theirs-changed\n").unwrap();
+    let out = sync::sync(&e.b).expect("b merges");
+    assert_eq!(out.conflicts.len(), 1, "same-line binary clash conflicts");
+
+    let copies: Vec<String> = fs::read_dir(&e.b.root)
+        .unwrap()
+        .filter_map(|d| d.ok().map(|e| e.file_name().to_string_lossy().to_string()))
+        .filter(|n| n.starts_with("photo.conflict-"))
+        .collect();
+    assert_eq!(copies.len(), 1, "exactly one conflict copy: {copies:?}");
+    assert!(
+        copies[0].ends_with(".png"),
+        "conflict copy keeps the original extension: {copies:?}"
+    );
 }
 
 #[test]
@@ -271,6 +316,125 @@ fn line_merge_unit_cases() {
     assert!(added_vs_added.is_none());
 }
 
+/// REL-10: a sync that cannot push must report `error` in the journal (never
+/// `ok`), keep the local commit and note intact, and converge on retry.
+#[test]
+fn failed_push_reports_error_and_next_sync_converges() {
+    let e = setup();
+
+    e.a.write_note("doc.md", "base\n").unwrap();
+    sync::sync(&e.a).expect("a push");
+    sync::sync(&e.b).expect("b pull");
+
+    // Simulate the network dying only for the push leg: fetch still reads the
+    // real remote, push targets a path that does not exist.
+    let missing = e._tmp.path().join("gone.git");
+    let status = std::process::Command::new("git")
+        .args([
+            "-C",
+            &e.a.root.to_string_lossy(),
+            "config",
+            "remote.origin.pushurl",
+        ])
+        .arg(&missing)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    e.a.write_note("doc.md", "base\nedit\n").unwrap();
+    let err = sync::sync(&e.a).expect_err("rejected push must surface as an error");
+    let msg = format!("{err:#}");
+    assert!(!msg.is_empty());
+
+    assert_eq!(note(&e.a, "doc.md"), "base\nedit\n", "local edit intact");
+    assert!(e.a.git.head_oid().unwrap().is_some(), "local commit kept");
+    let run = e.a.db.last_run().unwrap().expect("journal run");
+    assert_eq!(
+        run.outcome.as_deref(),
+        Some("error"),
+        "a failed push is never reported as success"
+    );
+
+    let status = std::process::Command::new("git")
+        .args([
+            "-C",
+            &e.a.root.to_string_lossy(),
+            "config",
+            "--unset",
+            "remote.origin.pushurl",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    sync::sync(&e.a).expect("retry pushes");
+    sync::sync(&e.b).expect("b pulls");
+    assert_eq!(note(&e.b, "doc.md"), "base\nedit\n");
+}
+
+/// REL-3: sync merges divergent histories (remote commits stay ancestors);
+/// only the explicit user actions rewrite history (`force-publish`) or adopt
+/// the remote (`take-remote`).
+#[test]
+fn sync_merges_instead_of_force_pushing() {
+    let e = setup();
+
+    e.a.write_note("doc.md", "base\n").unwrap();
+    sync::sync(&e.a).expect("a push");
+    sync::sync(&e.b).expect("b pull");
+
+    e.b.write_note("doc.md", "base\nb\n").unwrap();
+    sync::sync(&e.b).expect("b pushes");
+    let b_tip = e.b.git.head_oid().unwrap().unwrap();
+
+    e.a.write_note("doc.md", "base\na\n").unwrap();
+    let out = sync::sync(&e.a).expect("a merges");
+    assert_eq!(out.action, "merge");
+
+    let remote = e.a.git.remote_branch_oid("main").unwrap().unwrap();
+    assert_eq!(
+        e.a.git.merge_base(&b_tip, &remote).unwrap(),
+        Some(b_tip),
+        "b's commit must remain an ancestor: no automatic force-push"
+    );
+}
+
+#[test]
+fn explicit_force_publish_rewrites_and_take_remote_adopts() {
+    let e = setup();
+
+    e.a.write_note("doc.md", "base\n").unwrap();
+    sync::sync(&e.a).expect("a push");
+    sync::sync(&e.b).expect("b pull");
+
+    e.b.write_note("doc.md", "base\nb\n").unwrap();
+    sync::sync(&e.b).expect("b pushes");
+    let b_tip = e.b.git.head_oid().unwrap().unwrap();
+
+    // a has not fetched; force-publish is explicit and may rewrite the remote.
+    sync::force_publish(&e.a, None).expect("force publish");
+    let remote_dir = e._tmp.path().join("remote.git");
+    let remote_tip = git_in(&remote_dir, &["rev-parse", "refs/heads/main"]);
+    assert_eq!(
+        remote_tip,
+        e.a.git.head_oid().unwrap().unwrap(),
+        "force-publish made the remote match local"
+    );
+    assert_eq!(
+        git_in(&remote_dir, &["rev-list", "--count", "refs/heads/main"]),
+        "1",
+        "b's commit was dropped by the explicit rewrite"
+    );
+    assert_ne!(remote_tip, b_tip);
+
+    // take-remote is the opposite resolution: adopt the remote verbatim.
+    e.b.write_note("doc.md", "base\nb2\n").unwrap();
+    sync::sync(&e.b).expect("b pushes again");
+    let b2_tip = e.b.git.head_oid().unwrap().unwrap();
+    sync::take_remote(&e.a, None).expect("take remote");
+    assert_eq!(e.a.git.head_oid().unwrap(), Some(b2_tip));
+    assert_eq!(note(&e.a, "doc.md"), "base\nb2\n");
+}
+
 /// Regression (2026-10-31 vault incident): a remote branch literally named
 /// `HEAD` is mapped by the fetch refspec onto `refs/remotes/origin/HEAD`,
 /// which used to shadow the real `main` tip in `remote_main_oid()`. Every
@@ -383,4 +547,55 @@ fn clone_propagates_transport_failure_instead_of_empty_remote() {
         c.git.head_oid().unwrap().is_none(),
         "nothing may be committed on a failed clone"
     );
+}
+
+/// REL-4/REL-10: a merge that cannot materialize (disk/permission failure)
+/// leaves the vault valid, reports `error` in the journal, and the next sync
+/// converges once the obstacle is gone.
+#[cfg(unix)]
+#[test]
+fn materialize_failure_keeps_vault_valid_and_retry_converges() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let e = setup();
+    e.a.write_note("sub/doc.md", "one\ntwo\n").unwrap();
+    sync::sync(&e.a).expect("a push");
+    sync::sync(&e.b).expect("b pull");
+
+    e.a.write_note("sub/doc.md", "one\nA\n").unwrap();
+    sync::sync(&e.a).expect("a pushes");
+
+    e.b.write_note("sub/doc.md", "one\nB\n").unwrap();
+
+    let sub = e.b.root.join("sub");
+    fs::set_permissions(&sub, fs::Permissions::from_mode(0o555)).unwrap();
+    // Root ignores directory permissions; only assert where the fault is real.
+    let probe = sub.join("probe");
+    if fs::write(&probe, "x").is_ok() {
+        let _ = fs::remove_file(&probe);
+        fs::set_permissions(&sub, fs::Permissions::from_mode(0o755)).unwrap();
+        eprintln!("SKIP materialize-failure test: running as root");
+        return;
+    }
+
+    sync::sync(&e.b).expect_err("materialize must fail on a read-only dir");
+    assert_eq!(note(&e.b, "sub/doc.md"), "one\nB\n", "local content intact");
+    let run = e.b.db.last_run().unwrap().expect("journal run");
+    assert_eq!(
+        run.outcome.as_deref(),
+        Some("error"),
+        "a failed materialize is never reported as success"
+    );
+
+    fs::set_permissions(&sub, fs::Permissions::from_mode(0o755)).unwrap();
+    sync::sync(&e.b).expect("retry converges");
+    sync::sync(&e.a).expect("a catches up");
+    assert_eq!(note(&e.a, "sub/doc.md"), note(&e.b, "sub/doc.md"));
+
+    let copies = fs::read_dir(&sub)
+        .unwrap()
+        .filter_map(|d| d.ok().map(|e| e.file_name().to_string_lossy().to_string()))
+        .filter(|n| n.starts_with("doc.conflict-"))
+        .count();
+    assert_eq!(copies, 1, "conflict copy materialized after recovery");
 }

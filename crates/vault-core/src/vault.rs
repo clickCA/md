@@ -1,7 +1,7 @@
 use crate::db::Db;
 use crate::git_backend::{GitBackend, Oid, Tree, TreeEntry};
 use crate::gix_backend::GixBackend;
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -49,6 +49,9 @@ pub fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
         return Err(e);
     }
     // Self-heal: drop strays from earlier interrupted writes of this target.
+    // Not cached per process: a *child* process can crash and strand a temp
+    // while this one keeps running (the crash tests do exactly that), and the
+    // directory read is negligible next to the fsync above.
     if let Ok(entries) = fs::read_dir(dir) {
         let prefix = format!(".{name}.");
         for entry in entries.flatten() {
@@ -79,31 +82,28 @@ impl Vault {
         Ok(())
     }
 
+    fn at(root: &Path, git: GixBackend) -> Result<Self> {
+        Ok(Self {
+            root: root.to_path_buf(),
+            git,
+            db: Db::open(root)?,
+        })
+    }
+
     pub fn create(root: &Path, remote: Option<&str>) -> Result<Self> {
         fs::create_dir_all(root)?;
         let mut git = GixBackend::init(root)?;
         if let Some(url) = remote {
             git.set_remote("origin", url)?;
         }
-        let db = Db::open(root)?;
-        Ok(Self {
-            root: root.to_path_buf(),
-            git,
-            db,
-        })
+        Self::at(root, git)
     }
 
     pub fn open(root: &Path) -> Result<Self> {
         if !root.join(".git").exists() {
             return Err(anyhow!("not a vault: {}", root.display()));
         }
-        let git = GixBackend::open(root)?;
-        let db = Db::open(root)?;
-        Ok(Self {
-            root: root.to_path_buf(),
-            git,
-            db,
-        })
+        Self::at(root, GixBackend::open(root)?)
     }
 
     pub fn write_note(&self, rel: &str, content: &str) -> Result<()> {
@@ -120,10 +120,10 @@ impl Vault {
         if path.exists() {
             fs::remove_file(&path)?;
         }
-        if let Some(parent) = path.parent() {
-            if parent != self.root {
-                let _ = fs::remove_dir(parent);
-            }
+        if let Some(parent) = path.parent()
+            && parent != self.root
+        {
+            let _ = fs::remove_dir(parent);
         }
         Ok(())
     }
@@ -164,11 +164,12 @@ impl Vault {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_nanos() as i64)
                 .unwrap_or(0);
-            if let Some((size, mt, oid)) = self.db.cached_blob(&rel) {
-                if size == meta.len() as i64 && mt == mtime {
-                    tree.insert(rel, TreeEntry { oid, is_dir: false });
-                    continue;
-                }
+            if let Some((size, mt, oid)) = self.db.cached_blob(&rel)
+                && size == meta.len() as i64
+                && mt == mtime
+            {
+                tree.insert(rel, TreeEntry { oid, is_dir: false });
+                continue;
             }
             let data = fs::read(&path)?;
             let oid = self.git.write_blob(&data)?;
@@ -221,22 +222,18 @@ impl Vault {
             .collect();
 
         // --- freshness check: stat everything, diff against the signature ---
-        let mut current: std::collections::BTreeMap<String, (i64, i64)> =
-            std::collections::BTreeMap::new();
-        for (rel, path) in &files {
-            let mtime = mtime_secs(path);
-            let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
-            current.insert(rel.clone(), (mtime, size));
-        }
         let indexed: std::collections::BTreeMap<String, (i64, i64)> = self
             .db
             .search_signature()?
             .into_iter()
             .map(|(path, mtime, size)| (path, (mtime, size)))
             .collect();
+        let mut current = std::collections::BTreeSet::new();
         let mut changed = Vec::new();
         for (rel, path) in &files {
-            let (mtime, size) = current[rel];
+            let mtime = mtime_nanos(path);
+            let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
+            current.insert(rel.clone());
             if indexed.get(rel) != Some(&(mtime, size)) {
                 let content = fs::read_to_string(path).unwrap_or_default();
                 changed.push((rel.clone(), content, mtime, size));
@@ -244,18 +241,34 @@ impl Vault {
         }
         let removed: Vec<String> = indexed
             .keys()
-            .filter(|rel| !current.contains_key(*rel))
+            .filter(|rel| !current.contains(*rel))
             .cloned()
             .collect();
-        if !changed.is_empty() || !removed.is_empty() {
-            self.db.search_update(&changed, &removed)?;
+        if (!changed.is_empty() || !removed.is_empty())
+            && self.db.search_update(&changed, &removed).is_err()
+        {
+            // Corrupt index on write: rebuild from the files on disk.
+            self.rebuild_search_index(&files)?;
         }
 
         // --- ranked FTS query, then per-note line extraction ---
         if let Some(fts_query) = build_fts_query(&terms) {
             let non_ascii = terms.iter().any(|t| !t.is_ascii());
-            match self.db.search_query(&fts_query, limit) {
-                Ok(rows) if !rows.is_empty() || !non_ascii => {
+            // FTS tokenization is not substring matching: punctuation is
+            // dropped from the query ("foo-bar" → "foobar") and diacritics
+            // are folded. When cleaning changed the terms, an empty FTS
+            // result is not proof of absence.
+            let lossy = cleaned_terms(&terms) != terms;
+            let mut rows = self.db.search_query(&fts_query, limit);
+            if rows.is_err() {
+                // Corrupt index on read: rebuild once, retry, then fall back
+                // to the always-correct line scan.
+                if self.rebuild_search_index(&files).is_ok() {
+                    rows = self.db.search_query(&fts_query, limit);
+                }
+            }
+            match rows {
+                Ok(rows) if !rows.is_empty() => {
                     let mut hits = Vec::new();
                     for (path, _) in rows {
                         let content = match fs::read_to_string(self.root.join(&path)) {
@@ -271,14 +284,36 @@ impl Vault {
                             break;
                         }
                     }
-                    return Ok(hits);
+                    // Rows matched in FTS but none survived literal
+                    // extraction: the two matchers disagree (tokenization),
+                    // so fall through to the scan as the source of truth.
+                    if !hits.is_empty() {
+                        return Ok(hits);
+                    }
                 }
-                Ok(_) => {}  // empty + non-ASCII terms → scan fallback below
+                Ok(_) if !lossy && !non_ascii => return Ok(Vec::new()),
+                Ok(_) => {}  // empty + lossy/non-ASCII terms → scan below
                 Err(_) => {} // malformed/corrupt index → scan fallback below
             }
         }
 
         self.search_scan(&files, &terms, limit)
+    }
+
+    /// Recreate the FTS index from the visible files on disk. Called only
+    /// when the index reports corruption; user data is untouched (the index
+    /// is disposable by contract, REL-6).
+    fn rebuild_search_index(&self, files: &[(String, PathBuf)]) -> Result<()> {
+        self.db.search_reset()?;
+        let docs: Vec<(String, String, i64, i64)> = files
+            .iter()
+            .map(|(rel, path)| {
+                let content = fs::read_to_string(path).unwrap_or_default();
+                let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
+                (rel.clone(), content, mtime_nanos(path), size)
+            })
+            .collect();
+        self.db.search_rebuild(&docs)
     }
 
     /// Original line-scan search — always correct, O(all notes). Used as the
@@ -310,21 +345,29 @@ impl Vault {
     }
 }
 
-/// Quote each term for FTS5 MATCH. Internal double quotes are stripped;
-/// terms that end up empty are dropped; `None` when nothing remains.
+/// Terms as FTS5 sees them: punctuation that the tokenizer splits on is
+/// stripped, empty results are dropped. Compared against the raw terms to
+/// detect when the FTS query no longer represents what the user typed.
+fn cleaned_terms(terms: &[String]) -> Vec<String> {
+    terms
+        .iter()
+        .filter_map(|t| {
+            let cleaned: String = t
+                .chars()
+                .filter(|c| c.is_alphanumeric() || *c == '_' || !c.is_ascii())
+                .collect();
+            let cleaned = cleaned.trim().to_string();
+            (!cleaned.is_empty()).then_some(cleaned)
+        })
+        .collect()
+}
+
+/// Quote each term for FTS5 MATCH; `None` when nothing remains.
 fn build_fts_query(terms: &[String]) -> Option<String> {
-    let mut parts = Vec::new();
-    for t in terms {
-        let cleaned: String = t
-            .chars()
-            .filter(|c| c.is_alphanumeric() || *c == '_' || !c.is_ascii())
-            .collect();
-        let cleaned = cleaned.trim().to_string();
-        if cleaned.is_empty() {
-            continue;
-        }
-        parts.push(format!("\"{cleaned}\""));
-    }
+    let parts: Vec<String> = cleaned_terms(terms)
+        .iter()
+        .map(|t| format!("\"{t}\""))
+        .collect();
     if parts.is_empty() {
         None
     } else {
@@ -332,12 +375,25 @@ fn build_fts_query(terms: &[String]) -> Option<String> {
     }
 }
 
+/// Fold text the way the FTS tokenizer compares it: Unicode-decompose, drop
+/// combining marks (`remove_diacritics 2`), lowercase. Without this the
+/// per-line extraction disagrees with the index and silently drops hits
+/// ("cafe" matches "café" in FTS but not in a literal `contains`).
+fn fold(s: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    s.nfd()
+        .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 /// Up to 5 lines (1-based) containing every term, with 120-char snippets.
 fn matching_lines(content: &str, terms: &[String]) -> Vec<SearchMatch> {
+    let folded_terms: Vec<String> = terms.iter().map(|t| fold(t)).collect();
     let mut matches = Vec::new();
     for (i, line) in content.lines().enumerate() {
-        let lower = line.to_lowercase();
-        if terms.iter().all(|t| lower.contains(t.as_str())) {
+        let folded = fold(line);
+        if folded_terms.iter().all(|t| folded.contains(t.as_str())) {
             let trimmed = line.trim();
             // char-safe truncation: byte slicing would panic mid-UTF-8 (Thai, CJK…)
             let snippet = if trimmed.chars().count() > 120 {
@@ -358,12 +414,15 @@ fn matching_lines(content: &str, terms: &[String]) -> Vec<SearchMatch> {
     matches
 }
 
-fn mtime_secs(path: &Path) -> i64 {
+/// Nanoseconds, matching `fs_tree`'s blob cache: second resolution would miss
+/// a same-size edit within the same second (autosave runs every 700 ms), and
+/// the search index would then keep serving stale results.
+fn mtime_nanos(path: &Path) -> i64 {
     path.metadata()
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs() as i64)
+        .map(|d| d.as_nanos() as i64)
         .unwrap_or(0)
 }
 
@@ -552,20 +611,20 @@ impl Vault {
         };
         let desired: std::collections::BTreeSet<String> = blobs.keys().cloned().collect();
         for (rel, path) in self.fs_files()? {
-            if let Some(exclusions) = &skip {
-                if exclusions.is_excluded(&rel) {
-                    continue;
-                }
+            if let Some(exclusions) = &skip
+                && exclusions.is_excluded(&rel)
+            {
+                continue;
             }
             if !desired.contains(&rel) {
                 fs::remove_file(&path)?;
             }
         }
         for (rel, oid) in blobs {
-            if let Some(exclusions) = &skip {
-                if exclusions.is_excluded(rel) {
-                    continue;
-                }
+            if let Some(exclusions) = &skip
+                && exclusions.is_excluded(rel)
+            {
+                continue;
             }
             let data = self.git.read_blob(oid)?;
             let path = self.root.join(rel);

@@ -5,7 +5,7 @@
 use std::fs;
 use std::process::Command;
 use tempfile::TempDir;
-use vault_core::vault::{atomic_write, Vault};
+use vault_core::vault::{Vault, atomic_write};
 
 fn init_vault() -> (TempDir, Vault) {
     let tmp = tempfile::tempdir().expect("tempdir");

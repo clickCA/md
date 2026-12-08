@@ -2,7 +2,7 @@ use crate::abort_point;
 use crate::git_backend::GitBackend;
 use crate::merge::{flatten_blobs, try_line_merge};
 use crate::vault::Vault;
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, MutexGuard};
@@ -70,7 +70,13 @@ pub fn clone_with(
     vault: &Vault,
     creds: Option<&crate::git_backend::Credentials>,
 ) -> Result<SyncOutcome> {
-    match sync_with(vault, creds) {
+    let primary = vault.git.primary_remote()?;
+    // Clone never commits pending files first: a crash between materializing
+    // and moving the branch (see `fast_forward`) leaves the remote's files in
+    // the worktree with no local history. Committing those as a root commit
+    // would make the histories unrelated on retry. A clone target is a fresh
+    // directory, so there is nothing local to preserve.
+    match run_cycle(vault, &primary, creds, false) {
         Ok(outcome) => Ok(outcome),
         Err(e) => {
             // Only the *legitimate* empty-remote case may be tolerated: the
@@ -110,12 +116,23 @@ pub fn sync_with_remote(
     remote: &str,
     creds: Option<&crate::git_backend::Credentials>,
 ) -> Result<SyncOutcome> {
+    run_cycle(vault, remote, creds, true)
+}
+
+/// Shared journaling wrapper for one sync/clone cycle. `commit_first` is
+/// false only for clone (fresh worktree, nothing local to preserve).
+fn run_cycle(
+    vault: &Vault,
+    remote: &str,
+    creds: Option<&crate::git_backend::Credentials>,
+    commit_first: bool,
+) -> Result<SyncOutcome> {
     let _mutation = vault_mutation_guard(vault);
     if vault.git.remote_url_of(remote)?.is_none() {
         return Err(anyhow!("no such remote: {remote}"));
     }
     let run = vault.db.begin_run()?;
-    let result = sync_inner(vault, remote, run, creds);
+    let result = sync_inner(vault, remote, run, creds, commit_first);
     match &result {
         Ok(outcome) => {
             let o = if outcome.conflicts.is_empty() {
@@ -139,8 +156,11 @@ fn sync_inner(
     fetch_from: &str,
     run: i64,
     creds: Option<&crate::git_backend::Credentials>,
+    commit_first: bool,
 ) -> Result<SyncOutcome> {
-    vault.commit_pending("auto: pending changes")?;
+    if commit_first {
+        vault.commit_pending("auto: pending changes")?;
+    }
     let local = vault.git.head_oid()?;
 
     if vault.git.remote_url()?.is_none() {
@@ -284,6 +304,9 @@ fn fast_forward(vault: &Vault, remote: &str) -> Result<()> {
             .tree_of(&vault.git.commit_tree_of(&remote.to_string())?)?,
     );
     vault.materialize(&tree)?;
+    // Crash window: files are on disk but the branch still points at the old
+    // tip. The next cycle re-materializes from the remote and converges.
+    abort_point("materializing");
     vault.git.update_branch(&remote.to_string())?;
     Ok(())
 }
@@ -334,8 +357,8 @@ fn merge_path(
             .collect());
     }
 
+    let base = b.map(|oid| vault.git.read_blob(oid)).transpose()?;
     if let (Some(o_oid), Some(t_oid)) = (o, t) {
-        let base = b.map(|oid| vault.git.read_blob(oid)).transpose()?;
         let ours = vault.git.read_blob(o_oid)?;
         let theirs = vault.git.read_blob(t_oid)?;
         if let Some(merged) = try_line_merge(base.as_deref().unwrap_or_default(), &ours, &theirs) {
@@ -344,33 +367,29 @@ fn merge_path(
         }
     }
 
-    let (winner_oid, loser_content, winner_label) = match (o, t) {
-        (None, Some(t_oid)) => (
+    let (winner_oid, loser_content, winner_label) = match (o, t, base) {
+        (None, Some(t_oid), base) => (
             t_oid.clone(),
-            b.map(|oid| vault.git.read_blob(oid))
-                .transpose()?
-                .unwrap_or_default(),
+            base.unwrap_or_default(),
             "theirs (ours deleted)",
         ),
-        (Some(o_oid), None) => (
+        (Some(o_oid), None, base) => (
             o_oid.clone(),
-            b.map(|oid| vault.git.read_blob(oid))
-                .transpose()?
-                .unwrap_or_default(),
+            base.unwrap_or_default(),
             "ours (theirs deleted)",
         ),
-        (Some(o_oid), Some(t_oid)) => {
+        (Some(o_oid), Some(t_oid), _) => {
             if ours_wins {
                 (o_oid.clone(), vault.git.read_blob(t_oid)?, "ours")
             } else {
                 (t_oid.clone(), vault.git.read_blob(o_oid)?, "theirs")
             }
         }
-        (None, None) => unreachable!("both unchanged cannot reach here"),
+        (None, None, _) => unreachable!("both unchanged cannot reach here"),
     };
 
-    let copy_path = conflict_copy_name(path);
     let copy_oid = vault.git.write_blob(&loser_content)?;
+    let copy_path = conflict_copy_name(path, &copy_oid);
     conflicts.push(ConflictRecord {
         path: path.to_string(),
         conflict_copy: copy_path.clone(),
@@ -379,14 +398,25 @@ fn merge_path(
     Ok(vec![(path.to_string(), winner_oid), (copy_path, copy_oid)])
 }
 
-fn conflict_copy_name(path: &str) -> String {
+/// Conflict copies must never collide: two clashes on the same note within
+/// one second would otherwise overwrite each other and silently lose a
+/// version (REL-3). The loser's blob oid disambiguates identical-timestamp
+/// copies; identical content yields the same oid, so overwriting is harmless.
+///
+/// The original extension is preserved: a losing `photo.png` stays a PNG
+/// (`photo.conflict-<ts>-<oid>.png`), not a `.md` file holding binary bytes
+/// that the editor and search would then try to treat as Markdown.
+fn conflict_copy_name(path: &str, loser_oid: &str) -> String {
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs().to_string())
         .unwrap_or_default();
-    match path.strip_suffix(".md") {
-        Some(stem) => format!("{stem}.conflict-{ts}.md"),
-        None => format!("{path}.conflict-{ts}.md"),
+    let short: String = loser_oid.chars().take(7).collect();
+    match path.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => {
+            format!("{stem}.conflict-{ts}-{short}.{ext}")
+        }
+        _ => format!("{path}.conflict-{ts}-{short}"),
     }
 }
 

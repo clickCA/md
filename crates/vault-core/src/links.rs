@@ -194,16 +194,14 @@ fn percent_decode(s: &str) -> Result<String, ()> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' {
-            if let Some(hex) = bytes.get(i + 1..i + 3) {
-                if let (Some(hi), Some(lo)) =
-                    ((hex[0] as char).to_digit(16), (hex[1] as char).to_digit(16))
-                {
-                    out.push((hi * 16 + lo) as u8);
-                    i += 3;
-                    continue;
-                }
-            }
+        if bytes[i] == b'%'
+            && let Some(hex) = bytes.get(i + 1..i + 3)
+            && let (Some(hi), Some(lo)) =
+                ((hex[0] as char).to_digit(16), (hex[1] as char).to_digit(16))
+        {
+            out.push((hi * 16 + lo) as u8);
+            i += 3;
+            continue;
         }
         out.push(bytes[i]);
         i += 1;
@@ -219,42 +217,44 @@ fn extract(line: &str) -> Vec<(String, LinkKind, String)> {
     let bytes = line.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'[' && bytes.get(i + 1) == Some(&b'[') {
-            if let Some(end) = line[i + 2..].find("]]") {
-                let inner = &line[i + 2..i + 2 + end];
-                if !inner.contains('[') {
-                    // Dialect: [[target]], [[target|alias]], [[target#frag]].
-                    let (target_part, alias) = match inner.split_once('|') {
-                        Some((t, a)) => (t, Some(a)),
-                        None => (inner, None),
-                    };
-                    let target = target_part
-                        .split('#')
-                        .next()
-                        .unwrap_or("")
-                        .trim()
-                        .to_string();
-                    if !target.is_empty() {
-                        let text = alias.map(str::to_string).unwrap_or_else(|| target.clone());
-                        out.push((target, LinkKind::Wiki, text));
-                    }
-                    i += 2 + end + 2;
-                    continue;
+        if bytes[i] == b'['
+            && bytes.get(i + 1) == Some(&b'[')
+            && let Some(end) = line[i + 2..].find("]]")
+        {
+            let inner = &line[i + 2..i + 2 + end];
+            if !inner.contains('[') {
+                // Dialect: [[target]], [[target|alias]], [[target#frag]].
+                let (target_part, alias) = match inner.split_once('|') {
+                    Some((t, a)) => (t, Some(a)),
+                    None => (inner, None),
+                };
+                let target = target_part
+                    .split('#')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
+                if !target.is_empty() {
+                    let text = alias.map(str::to_string).unwrap_or_else(|| target.clone());
+                    out.push((target, LinkKind::Wiki, text));
                 }
+                i += 2 + end + 2;
+                continue;
             }
         }
         // Markdown: [text](target) — the `](` must be balanced on the line.
-        if bytes[i] == b']' && bytes.get(i + 1) == Some(&b'(') {
-            if let Some(end) = line[i + 2..].find(')') {
-                let raw = &line[i + 2..i + 2 + end];
-                let text_start = line[..i].rfind('[').map(|p| p + 1).unwrap_or(i);
-                let text = &line[text_start..i];
-                if let Some(target) = note_markdown_target(raw) {
-                    out.push((target, LinkKind::Markdown, text.to_string()));
-                }
-                i += 2 + end + 1;
-                continue;
+        if bytes[i] == b']'
+            && bytes.get(i + 1) == Some(&b'(')
+            && let Some(end) = line[i + 2..].find(')')
+        {
+            let raw = &line[i + 2..i + 2 + end];
+            let text_start = line[..i].rfind('[').map(|p| p + 1).unwrap_or(i);
+            let text = &line[text_start..i];
+            if let Some(target) = note_markdown_target(raw) {
+                out.push((target, LinkKind::Markdown, text.to_string()));
             }
+            i += 2 + end + 1;
+            continue;
         }
         i += 1;
     }
