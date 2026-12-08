@@ -51,7 +51,7 @@ jobs:
       # One toolchain, pinned: build on the exact channel rust-toolchain.toml
       # selects (1.99.1) rather than latest-stable — the repo pin wins inside
       # the tree either way, and this avoids a second toolchain download.
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.120.0
 
       - uses: Swatinem/rust-cache@v2
 
@@ -59,7 +59,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build and attach bundles to the release
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Sign the updater artifacts (createUpdaterArtifacts in
@@ -108,7 +108,7 @@ jobs:
       # One toolchain, pinned: build on the exact channel rust-toolchain.toml
       # selects (1.99.1) rather than latest-stable — the repo pin wins inside
       # the tree either way, and this avoids a second toolchain download.
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.120.0
 
       # macOS: build a universal binary (Apple Silicon + Intel)
       - name: Add macOS Rust targets
@@ -121,7 +121,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build and attach bundles to the release
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Sign the updater artifacts (createUpdaterArtifacts in
@@ -172,19 +172,19 @@ jobs:
           cache: pnpm
 
       # The Tauri Android template and AGP need JDK 17.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.120.0
         with:
           targets: aarch64-linux-android
 
       - uses: Swatinem/rust-cache@v2
 
       - name: Install Android SDK + NDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: platform-tools platforms;android-37 build-tools;37.0.0 ndk;${{ env.NDK_VERSION }}
 
