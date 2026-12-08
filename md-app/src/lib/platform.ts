@@ -11,7 +11,14 @@
 
 const UA = () => (typeof navigator !== "undefined" ? navigator.userAgent : "");
 
-export const isMobile = /Android|iPhone|iPad|iPod/i.test(UA());
+/**
+ * Web build (`vite --mode web`): no native filesystem, so the sandboxed
+ * vault manager stands in for the folder picker exactly like on mobile.
+ * MODE-based detection keeps the desktop/mobile apps and tests unchanged.
+ */
+export const isWeb = import.meta.env.MODE === "web";
+
+export const isMobile = isWeb || /Android|iPhone|iPad|iPod/i.test(UA());
 
 export const isAndroid = /Android/i.test(UA());
 

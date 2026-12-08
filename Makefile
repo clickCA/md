@@ -28,10 +28,10 @@ BENCH_DIR   ?= /tmp/quire-bench
 BENCH_NOTES ?= 2000
 BENCH_WORDS ?= 120
 
-.PHONY: help setup dev dev-landing lint lint-js lint-rust \
+.PHONY: help setup dev dev-landing dev-web lint lint-js lint-rust \
         format format-js format-rust format-check format-check-js format-check-rust \
-        typecheck test test-js test-rust test-property soak coverage-js coverage-rust build build-js build-landing build-rust \
-        docker-ci android android-debug android-e2e android-log pacman-publish bench bench-check check clean
+        typecheck test test-js test-rust test-web test-property soak coverage-js coverage-rust build build-js build-landing build-web build-rust \
+        deploy-web web-smoke docker-ci android android-debug android-e2e android-log pacman-publish bench bench-check check clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -46,6 +46,9 @@ dev: ## Run the desktop app (Tauri + Vite dev servers)
 
 dev-landing: ## Run the landing page dev server
 	$(PNPM) --filter md-landing dev
+
+dev-web: ## Run the browser (web/PWA) build of the app
+	$(PNPM) --filter md-app dev:web
 
 lint: lint-js lint-rust ## Lint JS and Rust
 
@@ -74,21 +77,33 @@ format-check-rust:
 typecheck: ## TypeScript check, no emit
 	$(PNPM) typecheck
 
-test: test-js test-rust ## Run all tests (Vitest + cargo)
+test: test-js test-rust test-web ## Run all tests (Vitest + cargo)
 
 test-js: ## Vitest, single run
 	$(PNPM) test
 
+test-web: ## Browser-vault backend tests for the web build (Vitest, node)
+	$(PNPM) --filter md-app test:web
+
 test-rust: ## cargo test over the workspace
 	$(CARGO) test --workspace
 
-build: build-js build-rust ## Build everything
+build: build-js build-rust build-web ## Build everything
 
 build-js: ## Frontend production build
 	$(PNPM) build
 
 build-landing: ## Build the landing page (static site in landing/dist)
 	$(PNPM) build:landing
+
+build-web: ## Web/PWA bundle (md-app/dist-web) for the Worker deployment
+	$(PNPM) --filter md-app build:web
+
+deploy-web: ## Deploy the web build to Cloudflare Workers (needs wrangler login)
+	$(PNPM) --filter md-app deploy:web
+
+web-smoke: build-web ## Boot the built web app in Chromium and create a vault end to end
+	$(PNPM) --filter md-app exec node e2e/web-smoke.mjs
 
 build-rust: ## Compile the Rust workspace
 	$(CARGO) build --workspace
@@ -158,4 +173,4 @@ check: lint format-check typecheck test build build-landing ## Full verification
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
-	rm -rf md-app/dist landing/dist
+	rm -rf md-app/dist md-app/dist-web landing/dist
