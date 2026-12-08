@@ -22,8 +22,8 @@ reqwest = { version = "0.13", default-features = false, features = [
 ] }
 
 [dev-dependencies]
-tempfile = { workspace = true }
 proptest = "1"
+tempfile = { workspace = true }
 
 # Android: libgit2's OpenSSL is built with `no-stdio` (openssl-src hardcodes it
 # for this target), so it cannot read CA files — certs must be added in memory

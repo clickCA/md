@@ -18,6 +18,12 @@ export default defineConfig(async () => ({
   //
   // 1. prevent vite from obscuring rust errors
   clearScreen: false,
+  build: {
+    // The real budget gate is `make bundle-check` (size-limit); keep this
+    // warning aligned with it instead of Vite's 500 kB default.
+    chunkSizeWarningLimit: 600,
+  },
+
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,

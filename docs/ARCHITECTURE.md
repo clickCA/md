@@ -17,15 +17,17 @@ md/                          ← repo root: Cargo workspace + pnpm workspace
 │       ├── src/exclude.rs   ←   `.quireignore` app-view path exclusions
 │       ├── src/history.rs   ←   git-log history browse + additive restore
 │       └── src/db.rs        ←   SQLite journal + conflict records (rebuildable index)
-├── md-app/                  ← Tauri 2 application (the only JS package today)
+├── md-app/                  ← Tauri 2 + web application (shared React UI)
 │   ├── src/                 ← React UI (presentation + hooks)
 │   │   ├── components/quire/   markdown editor, viewer, panels
 │   │   ├── hooks/useVault.ts   application state over the command surface
 │   │   └── lib/                pure helpers (ipc, vault model)
-│   └── src-tauri/           ← Tauri shell (adapter layer)
-│       ├── src/commands/    ←   THE UI ⇄ Rust boundary (see docs/api.md)
-│       │   └── agent.rs     ←   coding-agent CLI integration (subprocess)
-│       └── src/error.rs     ←   structured AppError → { code, message }
+│   ├── src-tauri/           ← Tauri shell (adapter layer)
+│   │   ├── src/commands/    ←   THE UI ⇄ Rust boundary (see docs/api.md)
+│   │   │   └── agent.rs     ←   coding-agent CLI integration (subprocess)
+│   │   └── src/error.rs     ←   structured AppError → { code, message }
+│   ├── web/                 ← browser build: Tauri-boundary shims + OPFS vault backend
+│   └── worker/              ← Cloudflare Worker serving the web PWA (see docs/WEB.md)
 └── docs/                    ← adr/, api.md, this file
 ```
 
@@ -104,7 +106,7 @@ vault-core (crates/)           Rust engine: knows nothing about Tauri
 | Frontend tests   | `make test-js`              | Vitest in Chromium (Playwright)                |
 | Rust tests       | `make test-rust`            | workspace tests incl. crash-recovery suite     |
 | Build            | `make build`                | `vite build` + `cargo build`                   |
-| Bundle budget    | `make bundle-check`         | startup/chunk size budget after a build        |
+| Bundle budget    | `make bundle-check`         | size-limit: entry + total JS after a build    |
 | Supply chain     | `make supply-chain`         | `cargo deny check` (needs cargo-deny)          |
 | Everything       | `make check`                | all except supply-chain, plus landing + budget |
 

@@ -43,17 +43,9 @@ fn hunks(base: &[u8], other: &[u8]) -> Vec<Hunk> {
 }
 
 fn overlaps(a: &Hunk, b: &Hunk) -> bool {
-    let a_hi = if a.base_end == a.base_start {
-        a.base_start + 1
-    } else {
-        a.base_end
-    };
-    let b_hi = if b.base_end == b.base_start {
-        b.base_start + 1
-    } else {
-        b.base_end
-    };
-    a.base_start < b_hi && b.base_start < a_hi
+    // An insertion (empty range) still occupies the line it was inserted at.
+    let hi = |h: &Hunk| h.base_end.max(h.base_start + 1);
+    a.base_start < hi(b) && b.base_start < hi(a)
 }
 
 fn side_text(base: &[&[u8]], other: &[&[u8]], side: &[&Hunk], gs: usize, ge: usize) -> Vec<u8> {

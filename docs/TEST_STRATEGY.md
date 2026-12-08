@@ -11,7 +11,7 @@ gap where none exist. Gap closure is ordered in `docs/IMPLEMENTATION_BACKLOG.md`
 | Rust engine integration | `crates/vault-core/tests/*.rs` (75 tests) | real temp repos + real bare remotes; no Git mocking; includes foreign-git interop, proptest and bounded soak |
 | Crash injection | `VAULT_SPIKE_ABORT_STATE` abort hook (`lib.rs`), driven via `vault-cli` subprocesses | aborts at `fetching/merging/committing/pushing` (sync) and `writing` (note save) |
 | Rust unit | in-src (`exclude`, `links`, `gix_backend`) + `md-app/src-tauri` (argv/parsing pins) | |
-| Browser component tests | `md-app/src/**/*.test.tsx` (51 files, ~322 tests) | Vitest in Playwright Chromium; Tauri boundary mocked once (`src/test/setup.ts`) |
+| Browser component tests | `md-app/src/**/*.test.tsx` | Vitest in Playwright Chromium; Tauri boundary mocked once (`src/test/setup.ts`) |
 | Real-app Android e2e | `md-app/e2e/android/*.test.mjs` | `make android-e2e` on a booted emulator: debug APK, no mocks, Playwright over CDP into the real WebView driving the real Rust backend; disk state asserted through `adb run-as` |
 | Performance snapshot | `make bench` (2k notes), `bench_tests.rs` | release-build only, never part of `make test` |
 
@@ -29,10 +29,10 @@ gap where none exist. Gap closure is ordered in `docs/IMPLEMENTATION_BACKLOG.md`
 | REL-8 | AI safety | tool-disabled single-shot backend pinned by argv tests; accept/discard/stale tested in browser suite | — |
 | REL-9 | One mutation at a time | engine-level per-vault mutation guard (`vault_mutation_guard`); `concurrency_tests.rs` pins serialization, per-vault scope and that editing is never blocked; `useVault.autosync.test.tsx` pins the 5 s debounce, hidden-app suppression, visible-resume and the disabled preference | — |
 | REL-10 | Honest status | sync journal records state+outcome; typed errors (`api.md` error model); failed push and failed materialize tests assert the journal says `error`, never `ok` | sync-panel UI rendering of a partial cycle |
-| REL-11 | Path safety | `contained_path` in the command layer now normalizes `..` (the old `starts_with` check accepted `vault/../x`) and is wired into note read/write/delete/move/folder-create, restore, file bytes and vault path; unit tests cover the escape shapes | symlink-based escapes are not rejected (lexical containment only) |
+| REL-11 | Path safety | `contained_path` normalizes `..` (a bare `starts_with` check accepted `vault/../x`) and covers note read/write/delete/move/folder-create, restore, file bytes and vault path; unit tests cover the escape shapes | symlink-based escapes are not rejected (lexical containment only) |
 | REL-12 | Vault lifetime | clone cases incl. empty remote (`sync_tests.rs`), branch round-trips (`branch_tests.rs`), clone interrupted after fetch/materialize converges (`kill_tests.rs`) | mobile process death during save/sync |
-| cross-platform | Same contract per platform | CI runs Linux tests; releases build Win/macOS/Linux/Android; Android e2e runs the real app on an emulator (`android-e2e` gate) | no Windows/macOS test execution; mobile kill-during-save/sync lifecycle still untested |
-| soak/perf | Long-run behavior | `make bench` snapshot; `soak_tests.rs` bounded repeated sync + open/close cycles (`SOAK_CYCLES` raises the count) | no nightly 100-cycle / 10k-note tier in CI (E7/E8) |
+| cross-platform | Same contract per platform | CI runs Linux tests and the web build; releases build Win/macOS/Linux/Android; Android e2e drives the real app over CDP on an emulator | no Windows/macOS test execution; mobile kill-during-save/sync lifecycle still untested |
+| soak/perf | Long-run behavior | `make bench` snapshot; `make soak` long-duration targets; `bench-check` in the nightly tier; `soak_tests.rs` bounded repeated sync + open/close cycles | no 10k-note tier in CI |
 
 ## Deliberate design choices (not gaps)
 

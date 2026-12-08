@@ -87,6 +87,23 @@ pub fn build_ai_args(provider: AgentProvider, prompt: &str) -> Vec<String> {
 // Command surface
 // ---------------------------------------------------------------------------
 
+/// Parse the provider argument and resolve its CLI on PATH.
+fn prepare_provider(provider: &str) -> Result<(AgentProvider, PathBuf), AppError> {
+    let provider = parse_provider(provider).ok_or_else(|| {
+        AppError::InvalidInput(format!(
+            "unknown AI provider: {provider} (expected opencode, codex, or claude)"
+        ))
+    })?;
+    let binary = resolve_binary(provider.binary()).ok_or_else(|| {
+        AppError::InvalidInput(format!(
+            "{} is not on PATH — {}",
+            provider.label(),
+            provider.install_hint()
+        ))
+    })?;
+    Ok((provider, binary))
+}
+
 #[derive(Serialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AiEvent {
@@ -123,9 +140,49 @@ pub struct AiState {
     active: Mutex<Option<Arc<ActiveAiRun>>>,
 }
 
+/// Handle to the running child, shared between the command, the runner and
+/// the stop path.
+type ChildSlot = Arc<Mutex<Option<Child>>>;
+type RunHandle = (Arc<AtomicBool>, ChildSlot);
+
 struct ActiveAiRun {
     cancel: Arc<AtomicBool>,
-    child: Arc<Mutex<Option<Child>>>,
+    child: ChildSlot,
+}
+
+impl AiState {
+    /// Register the one active run, refusing an overlapping one.
+    fn begin(&self) -> Result<RunHandle, AppError> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let child = Arc::new(Mutex::new(None));
+        let mut active = self.active.lock().unwrap();
+        if active.is_some() {
+            return Err(AppError::Internal(
+                "an inline AI run is already in progress".into(),
+            ));
+        }
+        *active = Some(Arc::new(ActiveAiRun {
+            cancel: cancel.clone(),
+            child: child.clone(),
+        }));
+        Ok((cancel, child))
+    }
+
+    fn finish(&self) {
+        *self.active.lock().unwrap() = None;
+    }
+
+    /// Cancel the in-flight run, if any: kill the child so the runner
+    /// resolves with `status: "cancelled"`.
+    fn cancel(&self) {
+        let Some(run) = self.active.lock().unwrap().take() else {
+            return;
+        };
+        run.cancel.store(true, Ordering::SeqCst);
+        if let Some(child) = run.child.lock().unwrap().as_mut() {
+            let _ = child.kill();
+        }
+    }
 }
 
 /// Bundle everything the runner needs so it stays testable without a
@@ -150,42 +207,13 @@ pub async fn ai_text(
     on_event: Channel<AiEvent>,
     state: State<'_, AiState>,
 ) -> Result<AiTextDto, AppError> {
-    let provider = parse_provider(&provider).ok_or_else(|| {
-        AppError::InvalidInput(format!(
-            "unknown AI provider: {provider} (expected opencode, codex, or claude)"
-        ))
-    })?;
+    let (provider, binary) = prepare_provider(&provider)?;
     if instruction.trim().is_empty() {
         return Err(AppError::InvalidInput("instruction is empty".into()));
     }
-    let dir_p = PathBuf::from(&dir);
-    if !dir_p.is_dir() {
-        return Err(AppError::InvalidInput(format!("not a directory: {dir}")));
-    }
-    let binary = resolve_binary(provider.binary()).ok_or_else(|| {
-        AppError::InvalidInput(format!(
-            "{} is not on PATH — {}",
-            provider.label(),
-            provider.install_hint()
-        ))
-    })?;
+    let dir_p = super::require_dir(&dir)?;
     let options = options.unwrap_or_default();
-
-    // One run at a time; construct the registration atomically.
-    let cancel = Arc::new(AtomicBool::new(false));
-    let child = Arc::new(Mutex::new(None::<Child>));
-    {
-        let mut active = state.active.lock().unwrap();
-        if active.is_some() {
-            return Err(AppError::Internal(
-                "an inline AI run is already in progress".into(),
-            ));
-        }
-        *active = Some(Arc::new(ActiveAiRun {
-            cancel: cancel.clone(),
-            child: child.clone(),
-        }));
-    }
+    let (cancel, child) = state.begin()?;
 
     let invocation = AiInvocation {
         provider,
@@ -206,7 +234,7 @@ pub async fn ai_text(
     })
     .await;
 
-    *state.active.lock().unwrap() = None;
+    state.finish();
     result
 }
 
@@ -215,13 +243,7 @@ pub async fn ai_text(
 #[tauri::command]
 #[tracing::instrument(level = "debug", skip(state))]
 pub async fn ai_stop(state: State<'_, AiState>) -> Result<(), AppError> {
-    let Some(run) = state.active.lock().unwrap().take() else {
-        return Ok(());
-    };
-    run.cancel.store(true, Ordering::SeqCst);
-    if let Some(child) = run.child.lock().unwrap().as_mut() {
-        let _ = child.kill();
-    }
+    state.cancel();
     Ok(())
 }
 
@@ -303,25 +325,11 @@ pub async fn ai_ask(
     on_event: Channel<AiEvent>,
     state: State<'_, AiState>,
 ) -> Result<AiTextDto, AppError> {
-    let provider = parse_provider(&provider).ok_or_else(|| {
-        AppError::InvalidInput(format!(
-            "unknown AI provider: {provider} (expected opencode, codex, or claude)"
-        ))
-    })?;
+    let (provider, binary) = prepare_provider(&provider)?;
     if question.trim().is_empty() {
         return Err(AppError::InvalidInput("question is empty".into()));
     }
-    let dir_p = PathBuf::from(&dir);
-    if !dir_p.is_dir() {
-        return Err(AppError::InvalidInput(format!("not a directory: {dir}")));
-    }
-    let binary = resolve_binary(provider.binary()).ok_or_else(|| {
-        AppError::InvalidInput(format!(
-            "{} is not on PATH — {}",
-            provider.label(),
-            provider.install_hint()
-        ))
-    })?;
+    let dir_p = super::require_dir(&dir)?;
     let limit = options.and_then(|o| o.limit).unwrap_or(8).clamp(1, 16);
 
     // Retrieval happens up front (search + read); the model only ever sees
@@ -336,21 +344,7 @@ pub async fn ai_ask(
     })
     .await?;
 
-    // One run at a time; construct the registration atomically.
-    let cancel = Arc::new(AtomicBool::new(false));
-    let child = Arc::new(Mutex::new(None::<Child>));
-    {
-        let mut active = state.active.lock().unwrap();
-        if active.is_some() {
-            return Err(AppError::Internal(
-                "an inline AI run is already in progress".into(),
-            ));
-        }
-        *active = Some(Arc::new(ActiveAiRun {
-            cancel: cancel.clone(),
-            child: child.clone(),
-        }));
-    }
+    let (cancel, child) = state.begin()?;
 
     let context = build_ask_context(&entries, 6000);
     let invocation = AiInvocation {
@@ -368,7 +362,7 @@ pub async fn ai_ask(
     })
     .await;
 
-    *state.active.lock().unwrap() = None;
+    state.finish();
     result
 }
 
@@ -402,34 +396,11 @@ fn run_ai_impl(
 
     // Watcher: kill on cancel or when the total budget expires, then exit
     // once the child is gone either way.
-    let watcher_child = child_slot.clone();
-    let watcher_cancel = cancel.clone();
-    let watcher_stop = Arc::new(AtomicBool::new(false));
-    let watcher_stop2 = watcher_stop.clone();
-    let deadline = Duration::from_secs(timeout_secs);
-    thread::spawn(move || {
-        loop {
-            if watcher_stop2.load(Ordering::SeqCst) {
-                return;
-            }
-            if watcher_cancel.load(Ordering::SeqCst) || start.elapsed() >= deadline {
-                if let Some(c) = watcher_child.lock().unwrap().as_mut() {
-                    let _ = c.kill();
-                }
-                return;
-            }
-            let exited = watcher_child
-                .lock()
-                .unwrap()
-                .as_mut()
-                .and_then(|c| c.try_wait().ok().flatten())
-                .is_some();
-            if exited {
-                return;
-            }
-            thread::sleep(Duration::from_millis(25));
-        }
-    });
+    let watcher_stop = super::watch_child(
+        child_slot.clone(),
+        cancel.clone(),
+        Some(start + Duration::from_secs(timeout_secs)),
+    );
 
     // Completion signal between the two readers and this thread.
     let (done_tx, done_rx) = std::sync::mpsc::channel::<&'static str>();
@@ -494,15 +465,7 @@ fn run_ai_impl(
     let _ = done_rx.recv_timeout(Duration::from_secs(timeout_secs) + Duration::from_secs(10));
     let _ = done_rx.recv_timeout(Duration::from_secs(timeout_secs) + Duration::from_secs(10));
     watcher_stop.store(true, Ordering::SeqCst);
-    if let Some(c) = child_slot.lock().unwrap().as_mut() {
-        let _ = c.kill(); // no-op if already exited
-    }
-
-    let _ = child_slot
-        .lock()
-        .unwrap()
-        .as_mut()
-        .map(|c| c.wait().map(|s| s.code()).ok().flatten());
+    let _ = super::kill_and_wait(&child_slot);
     let _ = stdout_reader.join();
     let _ = stderr_reader.join();
 

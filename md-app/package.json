@@ -11,15 +11,35 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "dev:web": "vite --config vite.web.config.ts --mode web",
+    "build:web": "vite build --config vite.web.config.ts --mode web",
+    "deploy:web": "pnpm build:web && pnpm dlx wrangler deploy",
+    "deploy:web:check": "pnpm build:web && pnpm dlx wrangler deploy --dry-run",
     "test": "vitest",
     "test:run": "vitest run",
+    "test:web": "vitest run --config vitest.web.config.ts",
     "test:ui": "vitest --browser.headless=false",
     "test:android-e2e": "node --test e2e/android/*.test.mjs",
     "lint": "oxlint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "size": "size-limit"
   },
+  "size-limit": [
+    {
+      "name": "entry chunk",
+      "path": "dist/assets/index-*.js",
+      "limit": "600 KiB",
+      "brotli": false
+    },
+    {
+      "name": "total JS",
+      "path": "dist/assets/*.js",
+      "limit": "2600 KiB",
+      "brotli": false
+    }
+  ],
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@codemirror/commands": "^6.11.1",
@@ -49,6 +69,7 @@
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
+    "@size-limit/file": "^14.3.0",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2.12.4",
     "@types/react": "^19.3.0",
@@ -58,6 +79,7 @@
     "oxlint": "^1.90.0",
     "playwright": "^1.64.1",
     "prettier": "^3.9.10",
+    "size-limit": "^14.3.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",

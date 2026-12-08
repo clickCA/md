@@ -2,6 +2,23 @@ use anyhow::Result;
 use rusqlite::Connection;
 use std::path::Path;
 
+/// Bump when the search schema changes. The index is a rebuildable
+/// optimization, never data: a mismatch drops it on open and the next query
+/// repopulates it from the filesystem.
+const SCHEMA_VERSION: i64 = 1;
+
+const SEARCH_SCHEMA: &str = "
+    CREATE TABLE IF NOT EXISTS search_state (
+        path TEXT PRIMARY KEY,
+        mtime INTEGER NOT NULL,
+        size INTEGER NOT NULL
+    );
+    CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(
+        path UNINDEXED,
+        content,
+        tokenize = 'unicode61 remove_diacritics 2'
+    );";
+
 pub struct Db {
     conn: Connection,
 }
@@ -64,18 +81,19 @@ impl Db {
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS search_state (
-                path TEXT PRIMARY KEY,
-                mtime INTEGER NOT NULL,
-                size INTEGER NOT NULL
-            );
-            CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(
-                path UNINDEXED,
-                content,
-                tokenize = 'unicode61 remove_diacritics 2'
             );",
         )?;
+        // Search schema versioning: an old/corrupt index is dropped (it is
+        // rebuildable from the Markdown files) and repopulated lazily.
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version != SCHEMA_VERSION {
+            conn.execute_batch(&format!(
+                "DROP TABLE IF EXISTS search_index;
+                 DROP TABLE IF EXISTS search_state;
+                 PRAGMA user_version = {SCHEMA_VERSION};"
+            ))?;
+        }
+        conn.execute_batch(SEARCH_SCHEMA)?;
         Ok(Self { conn })
     }
 
@@ -212,30 +230,17 @@ impl Db {
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
     }
 
-    /// Drop and recreate the search index (corruption recovery). The FTS
-    /// table and its shadow tables may be damaged in ways DELETE cannot
-    /// repair, so the only safe reset is a full recreate. The index is a
-    /// rebuildable optimization: no user data lives here.
-    pub fn search_reset(&self) -> Result<()> {
-        self.conn.execute_batch(
-            "DROP TABLE IF EXISTS search_index;
-             DELETE FROM search_state;
-             CREATE VIRTUAL TABLE search_index USING fts5(
-                path UNINDEXED,
-                content,
-                tokenize = 'unicode61 remove_diacritics 2'
-             );",
-        )?;
-        Ok(())
-    }
-
-    /// Replace the whole search index in one transaction.
-    /// Full rebuild on drift — simple, always converges, and cheap at vault
-    /// sizes where searching still feels instant (well under 10k notes).
+    /// Replace the whole search index in one transaction, recreating the
+    /// search tables first: this is the recovery primitive for a corrupt or
+    /// stale-schema index, so it must succeed even when the FTS table itself
+    /// is malformed or missing.
     pub fn search_rebuild(&self, docs: &[(String, String, i64, i64)]) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
-        tx.execute("DELETE FROM search_index", [])?;
-        tx.execute("DELETE FROM search_state", [])?;
+        tx.execute_batch(
+            "DROP TABLE IF EXISTS search_index;
+             DROP TABLE IF EXISTS search_state;",
+        )?;
+        tx.execute_batch(SEARCH_SCHEMA)?;
         {
             let mut ins_state =
                 tx.prepare("INSERT INTO search_state (path, mtime, size) VALUES (?1, ?2, ?3)")?;
@@ -247,6 +252,8 @@ impl Db {
             }
         }
         tx.commit()?;
+        self.conn
+            .execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         Ok(())
     }
 

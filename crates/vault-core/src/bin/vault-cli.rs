@@ -140,71 +140,88 @@ fn bench(dir: &std::path::Path, notes: usize, words: usize) -> Result<()> {
     let v = Vault::open(dir)?;
     println!("bench vault={} notes={notes} words={words}", dir.display());
 
+    // Human-readable timing plus one machine-readable `BENCH key=ms` line per
+    // phase, so `make bench-check` can gate on budgets without parsing prose.
+    let report = |label: String, ms: u128, key: &str| {
+        println!("{:<32} {:>7} ms", label, ms);
+        println!("BENCH {key}={ms}");
+    };
+
     let mut t = Instant::now();
     for i in 0..notes {
         v.write_note(&format!("notes/note-{i:05}.md"), &note_content(i, words))?;
     }
-    println!(
-        "{:<32} {:>7} ms",
+    report(
         format!("write {notes} notes"),
-        t.elapsed().as_millis()
+        t.elapsed().as_millis(),
+        "write",
     );
 
     t = Instant::now();
     let outcome = sync::sync(&v)?;
+    let ms = t.elapsed().as_millis();
     println!(
         "{:<32} {:>7} ms  ({})",
-        "initial sync (commit+push)",
-        t.elapsed().as_millis(),
-        outcome.action
+        "initial sync (commit+push)", ms, outcome.action
     );
+    println!("BENCH initial_sync={ms}");
 
     t = Instant::now();
     let files = v.fs_files()?;
+    let ms = t.elapsed().as_millis();
     println!(
         "{:<32} {:>7} ms",
         format!("note_list ({} notes)", files.len()),
-        t.elapsed().as_millis()
+        ms
     );
+    println!("BENCH note_list={ms}");
 
     t = Instant::now();
     let mut bytes = 0usize;
     for (_, path) in &files {
         bytes += std::fs::read(path)?.len();
     }
+    let ms = t.elapsed().as_millis();
     println!(
         "{:<32} {:>7} ms  ({bytes} bytes)",
         format!("note_snapshot ({} notes)", files.len()),
-        t.elapsed().as_millis()
+        ms
     );
+    println!("BENCH note_snapshot={ms}");
 
     t = Instant::now();
     let hits = v.search("meeting", 200)?;
+    let ms = t.elapsed().as_millis();
     println!(
         "{:<32} {:>7} ms  ({} hits)",
         "search cold  \"meeting\"",
-        t.elapsed().as_millis(),
+        ms,
         hits.len()
     );
+    println!("BENCH search_cold={ms}");
 
     t = Instant::now();
     let hits = v.search("meeting", 200)?;
+    let ms = t.elapsed().as_millis();
     println!(
         "{:<32} {:>7} ms  ({} hits)",
         "search warm  \"meeting\"",
-        t.elapsed().as_millis(),
+        ms,
         hits.len()
     );
+    println!("BENCH search_warm={ms}");
 
     let needle = format!("token{}", notes / 2);
     t = Instant::now();
     let hits = v.search(&needle, 200)?;
+    let ms = t.elapsed().as_millis();
     println!(
         "{:<32} {:>7} ms  ({} hits)",
         format!("search exact \"{needle}\""),
-        t.elapsed().as_millis(),
+        ms,
         hits.len()
     );
+    println!("BENCH search_exact={ms}");
 
     t = Instant::now();
     v.write_note(
@@ -215,18 +232,13 @@ fn bench(dir: &std::path::Path, notes: usize, words: usize) -> Result<()> {
         ),
     )?;
     sync::sync(&v)?;
-    println!(
-        "{:<32} {:>7} ms",
-        "edit + sync cycle",
-        t.elapsed().as_millis()
-    );
+    let ms = t.elapsed().as_millis();
+    println!("{:<32} {:>7} ms", "edit + sync cycle", ms);
+    println!("BENCH edit_sync={ms}");
 
     Ok(())
 }
 
-/// Deterministic synthetic note: a topic shared by every 8th note (so the
-/// common-term search hits `notes / 8` notes) plus a unique `token{i}` (so
-/// the exact search hits exactly one). `words` sizes the body.
 fn note_content(i: usize, words: usize) -> String {
     const TOPICS: [&str; 8] = [
         "meeting", "project", "idea", "journal", "research", "reading", "planning", "review",

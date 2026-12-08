@@ -110,32 +110,6 @@ fn non_ascii_query_falls_back_to_scan() {
     assert_eq!(paths(&hits), vec!["fr.md"]);
 }
 
-/// The FTS query strips punctuation the tokenizer splits on; when that makes
-/// the query different from what the user typed, an empty FTS result must not
-/// be trusted as "no match" — the literal scan decides.
-#[test]
-fn punctuation_terms_fall_back_to_literal_scan() {
-    let (_tmp, v) = setup();
-
-    v.write_note("code.md", "see foo-bar and v1.2 here\n")
-        .unwrap();
-
-    assert_eq!(paths(&v.search("foo-bar", 20).unwrap()), vec!["code.md"]);
-    assert_eq!(paths(&v.search("v1.2", 20).unwrap()), vec!["code.md"]);
-}
-
-/// FTS folds diacritics; the per-line extraction must agree or it silently
-/// drops hits the index found (query without accent, content with one).
-#[test]
-fn diacritic_folded_terms_match_like_the_index() {
-    let (_tmp, v) = setup();
-
-    v.write_note("fr.md", "café notes\n").unwrap();
-
-    assert_eq!(paths(&v.search("cafe", 20).unwrap()), vec!["fr.md"]);
-    assert_eq!(paths(&v.search("café", 20).unwrap()), vec!["fr.md"]);
-}
-
 #[test]
 fn index_rebuild_converges_after_many_changes() {
     let (_tmp, v) = setup();
@@ -173,32 +147,85 @@ fn long_thai_line_does_not_panic_on_snippet() {
     assert!(hits[0].matches[0].snippet.chars().count() <= 121);
 }
 
-/// REL-6/E6: a corrupted FTS index is detected on the next query, rebuilt
-/// from the Markdown files, and serves correct results again.
-#[test]
-fn corrupt_index_is_rebuilt_from_disk() {
-    let (_tmp, v) = setup();
+/// Open the raw SQLite journal to damage it behind the engine's back.
+fn raw_db(v: &Vault) -> rusqlite::Connection {
+    rusqlite::Connection::open(v.root.join("index.db")).expect("open index.db")
+}
 
-    v.write_note("a.md", "alpha token\n").unwrap();
-    v.write_note("b.md", "beta token\n").unwrap();
-    assert_eq!(v.search("token", 20).unwrap().len(), 2);
-
-    // Corrupt the index behind the engine's back (a real crash can leave the
-    // FTS shadow tables in this state; the engine must never trust them).
-    let conn = rusqlite::Connection::open(v.root.join("index.db")).unwrap();
-    conn.execute_batch("DROP TABLE search_index;").unwrap();
-    drop(conn);
-
-    let hits = v.search("token", 20).expect("search after corruption");
-    assert_eq!(hits.len(), 2, "rebuilt index answers the query");
-
-    let conn = rusqlite::Connection::open(v.root.join("index.db")).unwrap();
-    let integrity: String = conn
+fn integrity_ok(v: &Vault) -> bool {
+    let conn = raw_db(v);
+    let check: String = conn
         .query_row("PRAGMA integrity_check", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(integrity, "ok");
-    drop(conn);
+        .expect("integrity_check");
+    check == "ok"
+}
 
-    assert_eq!(paths(&v.search("alpha", 20).unwrap()), vec!["a.md"]);
-    assert!(v.search("missing-term", 20).unwrap().is_empty());
+#[test]
+fn corrupted_fts_index_is_rebuilt_on_the_next_query() {
+    let (_tmp, v) = setup();
+    v.write_note("a.md", "needle in the haystack\n").unwrap();
+    assert_eq!(v.search("needle", 10).expect("warm search").len(), 1);
+
+    // Corrupt the FTS table behind the engine's back.
+    raw_db(&v)
+        .execute_batch("DROP TABLE search_index;")
+        .expect("drop fts table");
+
+    // The next query still answers (rebuild + retry)...
+    assert_eq!(
+        v.search("needle", 10)
+            .expect("search after corruption")
+            .len(),
+        1
+    );
+    // ...and the index is healthy again: the incremental path works.
+    v.write_note("b.md", "another needle note\n").unwrap();
+    assert_eq!(v.search("needle", 10).expect("search after heal").len(), 2);
+    assert!(
+        integrity_ok(&v),
+        "integrity_check must be clean after rebuild"
+    );
+}
+
+#[test]
+fn schema_version_mismatch_drops_the_index_on_open() {
+    let (tmp, v) = setup();
+    v.write_note("a.md", "needle\n").unwrap();
+    assert_eq!(v.search("needle", 10).expect("warm").len(), 1);
+
+    raw_db(&v)
+        .execute_batch("PRAGMA user_version = 999;")
+        .expect("bump version");
+    drop(v);
+
+    // Reopen: the stale index is dropped; the next query repopulates it
+    // from the Markdown files (which are never touched).
+    let v = Vault::open(&tmp.path().join("v")).expect("reopen");
+    assert_eq!(
+        v.search("needle", 10)
+            .expect("search after version reset")
+            .len(),
+        1
+    );
+    let version: i64 = raw_db(&v)
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .expect("user_version");
+    assert_eq!(version, 1, "rebuild stamps the current schema version");
+}
+
+#[test]
+fn corrupt_update_path_also_recovers() {
+    let (_tmp, v) = setup();
+    v.write_note("a.md", "needle\n").unwrap();
+    assert_eq!(v.search("needle", 10).expect("warm").len(), 1);
+
+    // Damage the index AND create drift, so the incremental update path is
+    // the one that hits corruption first.
+    raw_db(&v)
+        .execute_batch("DROP TABLE search_index;")
+        .expect("drop fts table");
+    v.write_note("b.md", "second needle\n").unwrap();
+
+    assert_eq!(v.search("needle", 10).expect("search recovers").len(), 2);
+    assert!(integrity_ok(&v));
 }

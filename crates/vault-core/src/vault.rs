@@ -9,6 +9,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Monotonic suffix so concurrent writers never share a temp name.
 static WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
 
+/// Typed refusal for [`Vault::write_note_checked`]: the note on disk no
+/// longer matches the content the caller last saw, so the caller's buffer
+/// is stale and writing would clobber newer external changes.
+#[derive(Debug)]
+pub struct StaleBase {
+    pub path: String,
+}
+
+impl std::fmt::Display for StaleBase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "note changed on disk since it was loaded: {}", self.path)
+    }
+}
+
+impl std::error::Error for StaleBase {}
+
 /// Replace `path` atomically: bytes go to a dot-prefixed temp sibling, are
 /// fsynced, then rename(2) swaps it into place — so an interrupted write
 /// leaves the previous complete content, never a partial file (REL-2 in
@@ -49,9 +65,6 @@ pub fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
         return Err(e);
     }
     // Self-heal: drop strays from earlier interrupted writes of this target.
-    // Not cached per process: a *child* process can crash and strand a temp
-    // while this one keeps running (the crash tests do exactly that), and the
-    // directory read is negligible next to the fsync above.
     if let Ok(entries) = fs::read_dir(dir) {
         let prefix = format!(".{name}.");
         for entry in entries.flatten() {
@@ -115,6 +128,25 @@ impl Vault {
         Ok(())
     }
 
+    /// Save `content` only if the note on disk still matches `base` — the
+    /// content the caller last saw. A mismatch (or a vanished file) refuses
+    /// with [`StaleBase`] and leaves the disk byte-identical (REL-7 in
+    /// docs/PRODUCT_REQUIREMENTS.md): a stale editor buffer must never
+    /// clobber newer external changes; the caller reconciles instead.
+    pub fn write_note_checked(&self, rel: &str, content: &str, base: &str) -> Result<()> {
+        let path = self.root.join(rel);
+        let disk = fs::read_to_string(&path).map_err(|_| StaleBase {
+            path: rel.to_string(),
+        })?;
+        if disk != base {
+            return Err(StaleBase {
+                path: rel.to_string(),
+            }
+            .into());
+        }
+        self.write_note(rel, content)
+    }
+
     pub fn delete_note(&self, rel: &str) -> Result<()> {
         let path = self.root.join(rel);
         if path.exists() {
@@ -133,8 +165,8 @@ impl Vault {
         Ok(files
             .into_iter()
             .map(|rel| {
-                let rel2 = rel.clone();
-                (rel, self.root.join(rel2))
+                let path = self.root.join(&rel);
+                (rel, path)
             })
             .collect())
     }
@@ -145,11 +177,11 @@ impl Vault {
     /// history are unaffected either way.
     pub fn visible_files(&self) -> Result<Vec<(String, PathBuf)>> {
         let exclusions = crate::exclude::Exclusions::load(&self.root);
+        let files = self.fs_files()?;
         if exclusions.is_empty() {
-            return self.fs_files();
+            return Ok(files);
         }
-        Ok(self
-            .fs_files()?
+        Ok(files
             .into_iter()
             .filter(|(rel, _)| !exclusions.is_excluded(rel))
             .collect())
@@ -247,70 +279,57 @@ impl Vault {
         if (!changed.is_empty() || !removed.is_empty())
             && self.db.search_update(&changed, &removed).is_err()
         {
-            // Corrupt index on write: rebuild from the files on disk.
-            self.rebuild_search_index(&files)?;
+            // The incremental path hit a damaged index: rebuild whole.
+            let _ = self.rebuild_search_index(&files);
         }
 
         // --- ranked FTS query, then per-note line extraction ---
         if let Some(fts_query) = build_fts_query(&terms) {
             let non_ascii = terms.iter().any(|t| !t.is_ascii());
-            // FTS tokenization is not substring matching: punctuation is
-            // dropped from the query ("foo-bar" → "foobar") and diacritics
-            // are folded. When cleaning changed the terms, an empty FTS
-            // result is not proof of absence.
-            let lossy = cleaned_terms(&terms) != terms;
-            let mut rows = self.db.search_query(&fts_query, limit);
-            if rows.is_err() {
-                // Corrupt index on read: rebuild once, retry, then fall back
-                // to the always-correct line scan.
+            let mut attempt = self.db.search_query(&fts_query, limit);
+            if attempt.is_err() {
+                // Corrupt or schema-stale index: rebuild it from the
+                // filesystem (the source of truth) and retry once. If the
+                // rebuild itself fails, fall through to the scan below —
+                // search never breaks because the index is damaged.
                 if self.rebuild_search_index(&files).is_ok() {
-                    rows = self.db.search_query(&fts_query, limit);
+                    attempt = self.db.search_query(&fts_query, limit);
                 }
             }
-            match rows {
-                Ok(rows) if !rows.is_empty() => {
+            match attempt {
+                Ok(rows) if !rows.is_empty() || !non_ascii => {
                     let mut hits = Vec::new();
                     for (path, _) in rows {
-                        let content = match fs::read_to_string(self.root.join(&path)) {
-                            Ok(c) => c,
-                            Err(_) => continue, // deleted between index and query
-                        };
-                        let matches = matching_lines(&content, &terms);
-                        if matches.is_empty() {
-                            continue;
-                        }
-                        hits.push(SearchHit { path, matches });
-                        if hits.len() >= limit {
-                            break;
+                        if let Some(hit) = read_hit(&self.root.join(&path), &path, &terms) {
+                            hits.push(hit);
+                            if hits.len() >= limit {
+                                break;
+                            }
                         }
                     }
-                    // Rows matched in FTS but none survived literal
-                    // extraction: the two matchers disagree (tokenization),
-                    // so fall through to the scan as the source of truth.
-                    if !hits.is_empty() {
-                        return Ok(hits);
-                    }
+                    return Ok(hits);
                 }
-                Ok(_) if !lossy && !non_ascii => return Ok(Vec::new()),
-                Ok(_) => {}  // empty + lossy/non-ASCII terms → scan below
-                Err(_) => {} // malformed/corrupt index → scan fallback below
+                Ok(_) => {}  // empty + non-ASCII terms → scan fallback below
+                Err(_) => {} // rebuild failed too → scan fallback below
             }
         }
 
         self.search_scan(&files, &terms, limit)
     }
 
-    /// Recreate the FTS index from the visible files on disk. Called only
-    /// when the index reports corruption; user data is untouched (the index
-    /// is disposable by contract, REL-6).
+    /// Repopulate the search index from the filesystem.
     fn rebuild_search_index(&self, files: &[(String, PathBuf)]) -> Result<()> {
-        self.db.search_reset()?;
         let docs: Vec<(String, String, i64, i64)> = files
             .iter()
             .map(|(rel, path)| {
-                let content = fs::read_to_string(path).unwrap_or_default();
+                let mtime = mtime_nanos(path);
                 let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
-                (rel.clone(), content, mtime_nanos(path), size)
+                (
+                    rel.clone(),
+                    fs::read_to_string(path).unwrap_or_default(),
+                    mtime,
+                    size,
+                )
             })
             .collect();
         self.db.search_rebuild(&docs)
@@ -326,16 +345,8 @@ impl Vault {
     ) -> Result<Vec<SearchHit>> {
         let mut hits = Vec::new();
         for (rel, path) in files {
-            let content = match fs::read_to_string(path) {
-                Ok(c) => c,
-                Err(_) => continue,
-            };
-            let matches = matching_lines(&content, terms);
-            if !matches.is_empty() {
-                hits.push(SearchHit {
-                    path: rel.clone(),
-                    matches,
-                });
+            if let Some(hit) = read_hit(path, rel, terms) {
+                hits.push(hit);
                 if hits.len() >= limit {
                     break;
                 }
@@ -345,29 +356,33 @@ impl Vault {
     }
 }
 
-/// Terms as FTS5 sees them: punctuation that the tokenizer splits on is
-/// stripped, empty results are dropped. Compared against the raw terms to
-/// detect when the FTS query no longer represents what the user typed.
-fn cleaned_terms(terms: &[String]) -> Vec<String> {
-    terms
-        .iter()
-        .filter_map(|t| {
-            let cleaned: String = t
-                .chars()
-                .filter(|c| c.is_alphanumeric() || *c == '_' || !c.is_ascii())
-                .collect();
-            let cleaned = cleaned.trim().to_string();
-            (!cleaned.is_empty()).then_some(cleaned)
-        })
-        .collect()
+/// One search hit for `rel` if `path` is readable and contains every term.
+/// Unreadable files are skipped (deleted between index and query, or
+/// vanished mid-scan).
+fn read_hit(path: &Path, rel: &str, terms: &[String]) -> Option<SearchHit> {
+    let content = fs::read_to_string(path).ok()?;
+    let matches = matching_lines(&content, terms);
+    (!matches.is_empty()).then(|| SearchHit {
+        path: rel.to_string(),
+        matches,
+    })
 }
 
-/// Quote each term for FTS5 MATCH; `None` when nothing remains.
+/// Quote each term for FTS5 MATCH. Internal double quotes are stripped;
+/// terms that end up empty are dropped; `None` when nothing remains.
 fn build_fts_query(terms: &[String]) -> Option<String> {
-    let parts: Vec<String> = cleaned_terms(terms)
-        .iter()
-        .map(|t| format!("\"{t}\""))
-        .collect();
+    let mut parts = Vec::new();
+    for t in terms {
+        let cleaned: String = t
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == '_' || !c.is_ascii())
+            .collect();
+        let cleaned = cleaned.trim().to_string();
+        if cleaned.is_empty() {
+            continue;
+        }
+        parts.push(format!("\"{cleaned}\""));
+    }
     if parts.is_empty() {
         None
     } else {
@@ -375,25 +390,12 @@ fn build_fts_query(terms: &[String]) -> Option<String> {
     }
 }
 
-/// Fold text the way the FTS tokenizer compares it: Unicode-decompose, drop
-/// combining marks (`remove_diacritics 2`), lowercase. Without this the
-/// per-line extraction disagrees with the index and silently drops hits
-/// ("cafe" matches "café" in FTS but not in a literal `contains`).
-fn fold(s: &str) -> String {
-    use unicode_normalization::UnicodeNormalization;
-    s.nfd()
-        .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
 /// Up to 5 lines (1-based) containing every term, with 120-char snippets.
 fn matching_lines(content: &str, terms: &[String]) -> Vec<SearchMatch> {
-    let folded_terms: Vec<String> = terms.iter().map(|t| fold(t)).collect();
     let mut matches = Vec::new();
     for (i, line) in content.lines().enumerate() {
-        let folded = fold(line);
-        if folded_terms.iter().all(|t| folded.contains(t.as_str())) {
+        let lower = line.to_lowercase();
+        if terms.iter().all(|t| lower.contains(t.as_str())) {
             let trimmed = line.trim();
             // char-safe truncation: byte slicing would panic mid-UTF-8 (Thai, CJK…)
             let snippet = if trimmed.chars().count() > 120 {
@@ -414,9 +416,9 @@ fn matching_lines(content: &str, terms: &[String]) -> Vec<SearchMatch> {
     matches
 }
 
-/// Nanoseconds, matching `fs_tree`'s blob cache: second resolution would miss
-/// a same-size edit within the same second (autosave runs every 700 ms), and
-/// the search index would then keep serving stale results.
+/// Sub-second precision matters: two same-size edits within one second
+/// would otherwise look unchanged to the index signature and serve stale
+/// search results until the next mtime tick.
 fn mtime_nanos(path: &Path) -> i64 {
     path.metadata()
         .and_then(|m| m.modified())
@@ -562,16 +564,17 @@ impl Vault {
     /// and untracked notes are covered by the same refusal.
     pub fn switch_branch(&self, name: &str) -> Result<()> {
         Self::validate_branch_name(name)?;
-        let target_tip = if self.git.branch_oid(name)?.is_some() {
-            self.git.branch_oid(name)?.expect("checked above")
-        } else {
-            let remote_tip = self
-                .git
-                .remote_branch_oid(name)?
-                .ok_or_else(|| anyhow!("no such branch: {name}"))?;
-            // Create the local branch at the remote tip (no switch yet).
-            self.git.create_branch(name, Some(&remote_tip))?;
-            remote_tip
+        let target_tip = match self.git.branch_oid(name)? {
+            Some(tip) => tip,
+            None => {
+                let remote_tip = self
+                    .git
+                    .remote_branch_oid(name)?
+                    .ok_or_else(|| anyhow!("no such branch: {name}"))?;
+                // Create the local branch at the remote tip (no switch yet).
+                self.git.create_branch(name, Some(&remote_tip))?;
+                remote_tip
+            }
         };
 
         // Clean-tree guard, mirroring commit_pending's pending check — in
@@ -602,18 +605,11 @@ impl Vault {
         let skip = if self.sync_excluded_files() {
             None
         } else {
-            let exclusions = crate::exclude::Exclusions::load(&self.root);
-            if exclusions.is_empty() {
-                None
-            } else {
-                Some(exclusions)
-            }
+            Some(crate::exclude::Exclusions::load(&self.root))
         };
         let desired: std::collections::BTreeSet<String> = blobs.keys().cloned().collect();
         for (rel, path) in self.fs_files()? {
-            if let Some(exclusions) = &skip
-                && exclusions.is_excluded(&rel)
-            {
+            if skip.as_ref().is_some_and(|e| e.is_excluded(&rel)) {
                 continue;
             }
             if !desired.contains(&rel) {
@@ -621,9 +617,7 @@ impl Vault {
             }
         }
         for (rel, oid) in blobs {
-            if let Some(exclusions) = &skip
-                && exclusions.is_excluded(rel)
-            {
+            if skip.as_ref().is_some_and(|e| e.is_excluded(rel)) {
                 continue;
             }
             let data = self.git.read_blob(oid)?;

@@ -28,10 +28,10 @@ BENCH_DIR   ?= /tmp/quire-bench
 BENCH_NOTES ?= 2000
 BENCH_WORDS ?= 120
 
-.PHONY: help setup dev dev-landing lint lint-js lint-rust \
+.PHONY: help setup dev dev-landing dev-web lint lint-js lint-rust \
         format format-js format-rust format-check format-check-js format-check-rust \
-        typecheck test test-js test-rust build build-js build-landing build-rust \
-        bundle-check supply-chain docker-ci android android-debug android-e2e android-log pacman-publish bench check clean
+        typecheck test test-js test-rust test-web test-property soak build build-js build-landing build-web build-rust \
+        bundle-check supply-chain deploy-web web-smoke docker-ci android android-debug android-e2e android-log pacman-publish bench bench-check check clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -46,6 +46,9 @@ dev: ## Run the desktop app (Tauri + Vite dev servers)
 
 dev-landing: ## Run the landing page dev server
 	$(PNPM) --filter md-landing dev
+
+dev-web: ## Run the browser (web/PWA) build of the app
+	$(PNPM) --filter md-app dev:web
 
 lint: lint-js lint-rust ## Lint JS and Rust
 
@@ -74,15 +77,18 @@ format-check-rust:
 typecheck: ## TypeScript check, no emit
 	$(PNPM) typecheck
 
-test: test-js test-rust ## Run all tests (Vitest + cargo)
+test: test-js test-rust test-web ## Run all tests (Vitest + cargo)
 
 test-js: ## Vitest, single run
 	$(PNPM) test
 
+test-web: ## Browser-vault backend tests for the web build (Vitest, node)
+	$(PNPM) --filter md-app test:web
+
 test-rust: ## cargo test over the workspace
 	$(CARGO) test --workspace
 
-build: build-js build-rust ## Build everything
+build: build-js build-rust build-web ## Build everything
 
 build-js: ## Frontend production build
 	$(PNPM) build
@@ -90,11 +96,20 @@ build-js: ## Frontend production build
 build-landing: ## Build the landing page (static site in landing/dist)
 	$(PNPM) build:landing
 
+build-web: ## Web/PWA bundle (md-app/dist-web) for the Worker deployment
+	$(PNPM) --filter md-app build:web
+
+deploy-web: ## Deploy the web build to Cloudflare Workers (needs wrangler login)
+	$(PNPM) --filter md-app deploy:web
+
+web-smoke: build-web ## Boot the built web app in Chromium and create a vault end to end
+	$(PNPM) --filter md-app exec node e2e/web-smoke.mjs
+
 build-rust: ## Compile the Rust workspace
 	$(CARGO) build --workspace
 
 bundle-check: ## Enforce the frontend bundle budget (run after make build-js)
-	node scripts/check-bundle-size.mjs
+	$(PNPM) --filter md-app size
 
 supply-chain: ## Rust supply-chain policy (cargo-deny: advisories, licenses, bans, sources) — needs cargo-deny
 	$(CARGO) deny check
@@ -107,6 +122,18 @@ bench: ## Large-workspace perf snapshot (release; NOT part of make test)
 	$(CARGO) run --release -q -p vault-core --bin vault-cli -- init-remote $(BENCH_DIR)/remote.git
 	$(CARGO) run --release -q -p vault-core --bin vault-cli -- init $(BENCH_DIR)/vault $(BENCH_DIR)/remote.git
 	$(CARGO) run --release -q -p vault-core --bin vault-cli -- bench $(BENCH_DIR)/vault $(BENCH_NOTES) $(BENCH_WORDS)
+
+PROP_CASES ?= 600
+
+test-property: ## Property-based sync convergence sweep (PROP_CASES scales it)
+	PROPTEST_CASES=$(PROP_CASES) $(CARGO) test -p vault-core --test property_tests
+
+soak: ## Long-duration reliability targets (release; SOAK-gated, not part of make test)
+	SOAK=1 $(CARGO) test --release -p vault-core --test soak_tests -- --nocapture --test-threads=1
+
+bench-check: ## Nightly perf gate: every bench phase must stay within bench/budget.txt
+	$(MAKE) bench | tee $(BENCH_DIR)/bench.txt
+	@awk 'BEGIN { while ((getline l < "bench/budget.txt") > 0) { sub(/#.*/, "", l); if (l !~ /[^ ]/) continue; split(l, p, "="); budget[p[1]] = p[2] + 0 } } /^BENCH / { split($$2, kv, "="); k = kv[1]; ms = kv[2] + 0; if (!(k in budget)) { printf "missing budget for %s (%d ms)\n", k, ms; bad = 1 } else if (ms > budget[k]) { printf "REGRESSION %s: %d ms > %d ms budget\n", k, ms, budget[k]; bad = 1 } else printf "ok  %-14s %5d ms  (budget %d ms)\n", k, ms, budget[k] } END { if (bad) { print "bench gate failed"; exit 1 } }' $(BENCH_DIR)/bench.txt
 
 pacman-publish: ## Refresh pacman repo (md-repo) from the latest release
 	packaging/arch/publish.sh $(TAG)
@@ -144,4 +171,4 @@ check: lint format-check typecheck test build build-landing bundle-check ## Full
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
-	rm -rf md-app/dist landing/dist
+	rm -rf md-app/dist md-app/dist-web landing/dist

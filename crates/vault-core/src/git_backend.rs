@@ -99,13 +99,6 @@ pub trait GitBackend {
     fn remote_branch_oid_at(&self, remote: &str, branch: &str) -> Result<Option<Oid>>;
     /// Publish the current branch to its primary remote.
     fn push_current(&self, expected_local: &Oid, creds: Option<&Credentials>) -> Result<()>;
-    /// Publish the current branch to a specific remote.
-    fn push_to(
-        &self,
-        remote: &str,
-        expected_local: &Oid,
-        creds: Option<&Credentials>,
-    ) -> Result<()>;
     /// Overwrite the primary remote's current branch with the local tip.
     fn force_push_current(&self, expected_local: &Oid, creds: Option<&Credentials>) -> Result<()>;
     fn merge_base(&self, a: &Oid, b: &Oid) -> Result<Option<Oid>>;

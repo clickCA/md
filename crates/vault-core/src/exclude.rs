@@ -117,11 +117,7 @@ fn rule_matches(rule: &Rule, segs: &[&str]) -> bool {
     if rule.pattern.is_empty() || segs.is_empty() {
         return false;
     }
-    let mut starts: Box<dyn Iterator<Item = usize>> = if rule.anchored {
-        Box::new(std::iter::once(0))
-    } else {
-        Box::new(0..segs.len())
-    };
+    let mut starts = if rule.anchored { 0..1 } else { 0..segs.len() };
     starts.any(|s| match_from(&rule.pattern, &segs[s..], rule.dir_only))
 }
 

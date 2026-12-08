@@ -1,0 +1,16 @@
+# Web build of md: the PWA served from Cloudflare Workers.
+# Build first (`pnpm --filter md-app build:web`), then deploy from this dir:
+#   pnpm dlx wrangler deploy
+name = "md-web"
+main = "worker/index.ts"
+compatibility_date = "2026-12-01"
+
+# The built client (md-app/web + md-app/src) lands in dist-web/.
+[assets]
+directory = "./dist-web"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api", "/api/*"]
+
+[observability]
+enabled = true

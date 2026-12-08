@@ -28,27 +28,21 @@ fn git_state(vault: &Vault) -> Result<GitStateDto, AppError> {
     let branch = vault.git.current_branch()?;
     let head = vault.git.head_oid()?;
     let remote = vault.git.remote_branch_oid(&branch)?;
-    let relation = if remote_url.is_none() {
-        "no-remote".to_string()
-    } else if remote.is_none() && head.is_none() {
-        "empty".to_string()
-    } else if remote.is_none() {
-        "not-published".to_string()
-    } else if head.is_none() {
-        "remote-only".to_string()
-    } else if head == remote {
-        "in-sync".to_string()
-    } else {
-        let h = head.clone().unwrap();
-        let r = remote.clone().unwrap();
-        match vault.git.merge_base(&h, &r) {
-            Ok(Some(mb)) if mb == r => "ahead".to_string(),
-            Ok(Some(mb)) if mb == h => "behind".to_string(),
-            Ok(Some(_)) => "diverged".to_string(),
-            Ok(None) => "unrelated".to_string(),
-            Err(_) => "unknown".to_string(),
-        }
-    };
+    let relation = match (&remote_url, &head, &remote) {
+        (None, _, _) => "no-remote",
+        (_, None, None) => "empty",
+        (_, _, None) => "not-published",
+        (_, None, Some(_)) => "remote-only",
+        (_, Some(h), Some(r)) if h == r => "in-sync",
+        (_, Some(h), Some(r)) => match vault.git.merge_base(h, r) {
+            Ok(Some(mb)) if mb == *r => "ahead",
+            Ok(Some(mb)) if mb == *h => "behind",
+            Ok(Some(_)) => "diverged",
+            Ok(None) => "unrelated",
+            Err(_) => "unknown",
+        },
+    }
+    .to_string();
     Ok(GitStateDto {
         remote_url,
         branch,
@@ -247,17 +241,17 @@ pub struct BranchesDto {
     pub branches: Vec<String>,
 }
 
+fn branches_dto(vault: &Vault) -> Result<BranchesDto, AppError> {
+    Ok(BranchesDto {
+        current: vault.git.current_branch()?,
+        branches: vault.git.list_branches()?,
+    })
+}
+
 #[tauri::command]
 #[tracing::instrument(level = "debug", err)]
 pub async fn git_branches(dir: String) -> Result<BranchesDto, AppError> {
-    super::blocking(move || {
-        let vault = open_vault(&dir)?;
-        Ok(BranchesDto {
-            current: vault.git.current_branch()?,
-            branches: vault.git.list_branches()?,
-        })
-    })
-    .await
+    super::blocking(move || branches_dto(&open_vault(&dir)?)).await
 }
 
 /// Create a branch at the current head (like `git branch` — no switch).
@@ -267,10 +261,7 @@ pub async fn git_branch_create(dir: String, name: String) -> Result<BranchesDto,
     super::blocking(move || {
         let vault = open_vault(&dir)?;
         vault.create_branch(&name)?;
-        Ok(BranchesDto {
-            current: vault.git.current_branch()?,
-            branches: vault.git.list_branches()?,
-        })
+        branches_dto(&vault)
     })
     .await
 }

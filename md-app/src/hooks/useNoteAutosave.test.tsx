@@ -9,6 +9,8 @@ type Options = Parameters<typeof useNoteAutosave>[0];
 /** Exposes the hook's handle so a test can drive it like the editor does. */
 function Harness(props: Options & { api: { current: Api | null } }) {
   const api = useNoteAutosave(props);
+  // Test-only harness: hand the hook handle back to the test body.
+  // oxlint-disable-next-line react/immutability
   props.api.current = api;
   return <p>autosave</p>;
 }
@@ -18,13 +20,7 @@ async function mount(overrides: Partial<Options> = {}) {
   const onContent = vi.fn();
   const onSave = vi.fn();
   const screen = await render(
-    <Harness
-      path="notes/a.md"
-      onContent={onContent}
-      onSave={onSave}
-      api={api}
-      {...overrides}
-    />,
+    <Harness path="notes/a.md" onContent={onContent} onSave={onSave} api={api} {...overrides} />,
   );
   return { screen, api: api.current!, onContent, onSave };
 }
@@ -76,12 +72,7 @@ describe("useNoteAutosave", () => {
 
     const next = vi.fn();
     await screen.rerender(
-      <Harness
-        path="notes/a.md"
-        onContent={vi.fn()}
-        onSave={next}
-        api={{ current: api }}
-      />,
+      <Harness path="notes/a.md" onContent={vi.fn()} onSave={next} api={{ current: api }} />,
     );
 
     api.onChange("draft");

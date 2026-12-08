@@ -51,6 +51,18 @@ pub struct SyncOutcome {
     pub conflicts: Vec<ConflictRecord>,
 }
 
+impl SyncOutcome {
+    /// Outcome with no conflicts (the common case).
+    fn plain(action: &str, head: Option<String>, remote: Option<String>) -> Self {
+        Self {
+            action: action.into(),
+            head,
+            remote,
+            conflicts: Vec::new(),
+        }
+    }
+}
+
 fn winner_key(time: i64, oid: &str) -> (i64, String) {
     (time, oid.to_string())
 }
@@ -88,12 +100,7 @@ pub fn clone_with(
             if e.downcast_ref::<crate::git_backend::EmptyRemote>()
                 .is_some()
             {
-                return Ok(SyncOutcome {
-                    action: "clone (empty remote)".into(),
-                    head: None,
-                    remote: None,
-                    conflicts: Vec::new(),
-                });
+                return Ok(SyncOutcome::plain("clone (empty remote)", None, None));
             }
             Err(e)
         }
@@ -164,12 +171,11 @@ fn sync_inner(
     let local = vault.git.head_oid()?;
 
     if vault.git.remote_url()?.is_none() {
-        return Ok(SyncOutcome {
-            action: "no remote configured (local vault)".into(),
-            head: local,
-            remote: None,
-            conflicts: Vec::new(),
-        });
+        return Ok(SyncOutcome::plain(
+            "no remote configured (local vault)",
+            local,
+            None,
+        ));
     }
 
     vault.db.event(run, "fetching")?;
@@ -180,32 +186,25 @@ fn sync_inner(
         (None, None) => return Err(crate::git_backend::EmptyRemote.into()),
         (None, Some(r)) => {
             fast_forward(vault, &r)?;
-            return Ok(SyncOutcome {
-                action: "fast-forward (initial)".into(),
-                head: Some(r.clone()),
-                remote: Some(r),
-                conflicts: Vec::new(),
-            });
+            return Ok(SyncOutcome::plain(
+                "fast-forward (initial)",
+                Some(r.clone()),
+                Some(r),
+            ));
         }
         (Some(l), None) => {
             push(vault, run, &l, creds)?;
-            return Ok(SyncOutcome {
-                action: "push (initial)".into(),
-                head: Some(l.clone()),
-                remote: Some(l),
-                conflicts: Vec::new(),
-            });
+            return Ok(SyncOutcome::plain(
+                "push (initial)",
+                Some(l.clone()),
+                Some(l),
+            ));
         }
         (Some(l), Some(r)) => (l, r),
     };
 
     if local == remote {
-        return Ok(SyncOutcome {
-            action: "up-to-date".into(),
-            head: Some(local),
-            remote: Some(remote),
-            conflicts: Vec::new(),
-        });
+        return Ok(SyncOutcome::plain("up-to-date", Some(local), Some(remote)));
     }
 
     vault.db.event(run, "merging")?;
@@ -216,28 +215,24 @@ fn sync_inner(
 
     if mb == remote {
         push(vault, run, &local, creds)?;
-        return Ok(SyncOutcome {
-            action: "push".into(),
-            head: Some(local.clone()),
-            remote: Some(local),
-            conflicts: Vec::new(),
-        });
+        return Ok(SyncOutcome::plain("push", Some(local.clone()), Some(local)));
     }
 
     if mb == local {
         fast_forward(vault, &remote)?;
-        return Ok(SyncOutcome {
-            action: "fast-forward".into(),
-            head: Some(remote.clone()),
-            remote: Some(remote),
-            conflicts: Vec::new(),
-        });
+        return Ok(SyncOutcome::plain(
+            "fast-forward",
+            Some(remote.clone()),
+            Some(remote),
+        ));
     }
 
-    let base_tree = vault.sync_blobs_of(&vault.git.tree_of(&vault.git.commit_tree_of(&mb)?)?)?;
-    let ours_tree = vault.sync_blobs_of(&vault.git.tree_of(&vault.git.commit_tree_of(&local)?)?)?;
-    let theirs_tree =
-        vault.sync_blobs_of(&vault.git.tree_of(&vault.git.commit_tree_of(&remote)?)?)?;
+    let blobs_at = |oid: &String| -> Result<BTreeMap<String, String>> {
+        vault.sync_blobs_of(&vault.git.tree_of(&vault.git.commit_tree_of(oid)?)?)
+    };
+    let base_tree = blobs_at(&mb)?;
+    let ours_tree = blobs_at(&local)?;
+    let theirs_tree = blobs_at(&remote)?;
 
     let ours_time = vault.git.commit_time(&local)?;
     let theirs_time = vault.git.commit_time(&remote)?;
@@ -278,36 +273,30 @@ fn sync_inner(
 
     push(vault, run, &commit, creds)?;
     Ok(SyncOutcome {
-        action: "merge".into(),
-        head: Some(commit.clone()),
-        remote: Some(commit),
         conflicts,
+        ..SyncOutcome::plain("merge", Some(commit.clone()), Some(commit))
     })
 }
 
 fn push(
     vault: &Vault,
     run: i64,
-    oid: &str,
+    oid: &crate::git_backend::Oid,
     creds: Option<&crate::git_backend::Credentials>,
 ) -> Result<()> {
     vault.db.event(run, "pushing")?;
-    vault.git.push_current(&oid.to_string(), creds)?;
+    vault.git.push_current(oid, creds)?;
     abort_point("pushing");
     Ok(())
 }
 
-fn fast_forward(vault: &Vault, remote: &str) -> Result<()> {
-    let tree = flatten_blobs(
-        &vault
-            .git
-            .tree_of(&vault.git.commit_tree_of(&remote.to_string())?)?,
-    );
+fn fast_forward(vault: &Vault, remote: &crate::git_backend::Oid) -> Result<()> {
+    let tree = flatten_blobs(&vault.git.tree_of(&vault.git.commit_tree_of(remote)?)?);
     vault.materialize(&tree)?;
     // Crash window: files are on disk but the branch still points at the old
     // tip. The next cycle re-materializes from the remote and converges.
     abort_point("materializing");
-    vault.git.update_branch(&remote.to_string())?;
+    vault.git.update_branch(remote)?;
     Ok(())
 }
 
