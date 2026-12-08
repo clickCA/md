@@ -8,15 +8,15 @@ toolchain setup).
 
 | Tool    | Version            | Check                |
 | ------- | ------------------ | -------------------- |
-| Node    | ≥ 22               | `node --version`     |
-| pnpm    | 9 or 12            | `pnpm --version`     |
-| Rust    | 1.94 (pinned)      | `rustc --version`    |
+| Node    | ≥ 26               | `node --version`     |
+| pnpm    | 12                 | `pnpm --version`     |
+| Rust    | 1.99 (pinned)      | `rustc --version`    |
 | GNU make| any 4.x            | `make --version`     |
 | git     | ≥ 2.30             | `git --version`      |
 
 Rust is installed via [rustup](https://rustup.rs) — the repo's
-`rust-toolchain.toml` pins 1.94.0 and rustup fetches it automatically on the
-first build. Linux desktop builds additionally need the Tauri system
+`rust-toolchain.toml` pins the exact toolchain and rustup fetches it
+automatically on the first build. Linux desktop builds additionally need the Tauri system
 packages (Debian/Ubuntu):
 
 ```bash
@@ -45,8 +45,8 @@ git am /path/to/quire-patch/0001-*.patch \
 
 ```bash
 make setup      # pnpm install + cargo fetch
-make check      # full gate: lint, format, typecheck, ~300 frontend tests,
-                # 70 Rust integration tests, frontend build, Rust build — should all pass
+make check      # full gate: lint, format, typecheck, the full frontend
+                # and Rust test suites, both builds, landing, bundle budget
 make dev        # → the Quire window opens (Tauri + Vite hot reload)
 make bench      # large-workspace perf snapshot (release; 2k notes by
                 # default — override with BENCH_NOTES/BENCH_WORDS); not
