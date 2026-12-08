@@ -7,7 +7,7 @@
   "env": {
     "browser": true
   },
-  "ignorePatterns": ["dist", "src-tauri/target", "playwright-report", "test-results"],
+  "ignorePatterns": ["dist", "dist-web", "src-tauri/target", "playwright-report", "test-results"],
   "rules": {
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "warn",
