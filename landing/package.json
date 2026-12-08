@@ -9,9 +9,9 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "astro": "7.4.7",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "7.4.13",
     "md-app": "workspace:*",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.5"
   }
 }
