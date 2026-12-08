@@ -63,8 +63,33 @@ try {
   assert.match(text, /smoke/, "workspace opened for the new vault");
   const stored = await page.evaluate(() => localStorage.getItem("md.web.vaults"));
   assert.match(stored ?? "", /"dir":"\/vaults\/smoke"/, "vault registered");
+
+  // Core user journey: create a note, type into the editor, and check the
+  // plain Markdown file actually landed in OPFS (700 ms save debounce).
+  await page
+    .getByRole("button", { name: /new note/i })
+    .first()
+    .click();
+  await page.locator(".cm-content").click();
+  await page.keyboard.type("hello web vault");
+  await page.waitForTimeout(1200);
+
+  const saved = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const vaults = await root.getDirectoryHandle("vaults");
+    const vault = await vaults.getDirectoryHandle("smoke");
+    const file = await vault.getFileHandle("Untitled 1.md");
+    return (await file.getFile()).text();
+  });
+  assert.match(saved, /hello web vault/, "typed text persisted as a Markdown file");
+
+  // Reload: the last vault reopens from storage and the note is listed.
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForTimeout(800);
+  const reopened = await page.locator("body").innerText();
+  assert.match(reopened, /Untitled 1/, "vault and note survive a reload");
   assert.deepEqual(errors, [], "no page or console errors");
-  console.log("web smoke: ok (vault created, workspace opened, no console errors)");
+  console.log("web smoke: ok (vault + note persisted to OPFS, reload reopens it)");
 } finally {
   await browser?.close();
   server.kill();
