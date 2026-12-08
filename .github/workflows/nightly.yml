@@ -36,7 +36,9 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@1.99.1
         with:
-          components: rustfmt, clippy
+          components: rustfmt, clippy, llvm-tools-preview
+
+      - uses: taiki-e/install-action@cargo-llvm-cov
 
       - uses: Swatinem/rust-cache@v2
 
@@ -54,6 +56,9 @@ jobs:
 
       - name: Soak targets (100 cycles · 10k notes · 100 restarts)
         run: make soak
+
+      - name: Coverage floor (Rust)
+        run: make coverage-rust
 
   frontend:
     name: Browser suite
@@ -74,8 +79,8 @@ jobs:
       - name: Install Playwright Chromium
         run: pnpm --filter md-app exec playwright install --with-deps chromium
 
-      - name: Tests
-        run: make test-js
+      - name: Tests with coverage floors
+        run: make coverage-js
 
   alert:
     name: File an issue on failure
