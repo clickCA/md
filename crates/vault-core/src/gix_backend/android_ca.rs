@@ -9,7 +9,7 @@ const STORES: [&str; 2] = [
     "/apex/com.android.conscrypt/cacerts",
 ];
 
-extern "C" {
+unsafe extern "C" {
     fn d2i_X509(cert: *mut *mut c_void, inp: *mut *const u8, len: std::ffi::c_long) -> *mut c_void;
     fn X509_free(cert: *mut c_void);
 }
