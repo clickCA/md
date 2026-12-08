@@ -29,3 +29,6 @@ src/components/quire/vaultCorpus.generated.ts
 *.njsproj
 *.sln
 *.sw?
+
+# vitest coverage output
+coverage/
