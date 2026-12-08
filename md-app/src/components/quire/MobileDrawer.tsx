@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { springState, type Spring } from "@/lib/spring";
+import { impact } from "@/lib/haptics";
 
 /* Native-feel drawer motion: pull-follow the finger, spring-settle on release.
    Positions are the panel's translateX in px: 0 = open, -width = closed.
@@ -185,6 +186,8 @@ export function MobileDrawer({ open, onOpenChange, children }: MobileDrawerProps
       const goingOpen = vx > SNAP_VELOCITY;
       const goingClosed = vx < -SNAP_VELOCITY;
       const targetX = goingOpen ? 0 : goingClosed ? -W : posRef.current < -W / 2 ? -W : 0;
+      // Tactile snap on release, like a native drawer settling.
+      void impact("light");
 
       if (targetX < 0) {
         releaseVelRef.current = vx;
