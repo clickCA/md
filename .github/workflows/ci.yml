@@ -11,11 +11,81 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  # One cheap job decides what actually changed, so a docs-only PR doesn't
+  # pay for a Rust build and a frontend-only PR doesn't pay for Tauri.
+  # Job-level filters (not workflow-level `paths:`) keep every job reporting a
+  # status, so required checks never sit pending forever.
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      landing: ${{ steps.filter.outputs.landing }}
+      rust: ${{ steps.filter.outputs.rust }}
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      # On pull requests paths-filter reads the file list from the API; only
+      # push events need a git checkout to diff against the base commit.
+      - uses: actions/checkout@v7
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            frontend:
+              - 'md-app/**'
+              - '!md-app/src-tauri/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'Makefile'
+              - '.github/workflows/ci.yml'
+            landing:
+              - 'landing/**'
+              # landing/src/styles/global.css imports the app's theme tokens.
+              - 'md-app/src/theme.css'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'Makefile'
+              - '.github/workflows/ci.yml'
+            rust:
+              - 'crates/**'
+              - 'md-app/src-tauri/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - '.cargo/**'
+              - 'docker/ci/**'
+              - 'Makefile'
+              - '.github/workflows/ci.yml'
+            # The Android e2e gate builds the whole app (frontend + Rust) for
+            # an emulator, so it follows both sides plus the e2e harness.
+            android:
+              - 'md-app/**'
+              - 'crates/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - '.cargo/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'Makefile'
+              - '.github/workflows/ci.yml'
+
   frontend:
     name: Frontend (lint · typecheck · test · build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -39,6 +109,13 @@ jobs:
 
       - name: Typecheck
         run: make typecheck
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: playwright-${{ runner.os }}-
 
       - name: Install Playwright Chromium
         run: pnpm --filter md-app exec playwright install --with-deps chromium
@@ -86,7 +163,10 @@ jobs:
 
   landing:
     name: Landing (build · dist in sync)
+    needs: changes
+    if: needs.changes.outputs.landing == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -110,9 +190,15 @@ jobs:
       - name: dist is in sync with src
         run: git diff --exit-code -- landing/dist
 
-  rust:
-    name: Rust (fmt · clippy · test)
+  # Clippy and tests are separate jobs so they compile in parallel: they build
+  # different cargo artifacts (check vs codegen), so one job could never reuse
+  # the other's work anyway. Wall clock is max(clippy, test), not their sum.
+  rust-clippy:
+    name: Rust (fmt · clippy)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Tauri Linux prerequisites are baked into the CI builder image so each run
     # skips the apt-get dance (see docker/ci/Dockerfile; rebuilt by
     # .github/workflows/docker-ci.yml).
@@ -128,6 +214,14 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
+    # Keep the cached target directory small enough for GitHub's 10 GB repo
+    # cache budget: no incremental blobs, no full debuginfo. Without this the
+    # Tauri workspace produces a >10 GB target dir, every cache save is
+    # evicted, and each run pays a cold build (see ADR 2026-12-07).
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - uses: actions/checkout@v7
 
@@ -140,6 +234,13 @@ jobs:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Stable, per-job keys: the default key changes with Cargo.lock, and
+          # the two Rust jobs must not fight over one cache entry.
+          shared-key: rust-clippy
+          # PR runs only restore. Saving from every PR thrashes the 10 GB
+          # budget (LRU eviction) and starves main's cache.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Format check
         run: make format-check-rust
@@ -147,5 +248,130 @@ jobs:
       - name: Clippy (warnings are errors)
         run: make lint-rust
 
+  rust-test:
+    name: Rust (test)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/clickca/md-ci:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-test
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Tests
         run: make test-rust
+
+  # Real end-to-end: build the actual Android APK, boot an emulator, drive the
+  # deployed WebView through Chrome DevTools Protocol (see
+  # md-app/e2e/android/helpers.mjs) while the real Rust backend runs. This is
+  # the only gate that executes the mobile lifecycle; the Rust/UI suites above
+  # cover the same code with mocks and in-process tests.
+  android-e2e:
+    name: Android (e2e on emulator)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      # Gradle 9 needs a JDK; 17 is what the local toolchain (and Tauri docs) use.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Only the emulator ABI is needed; the shipping ABIs are built elsewhere.
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install NDK and export the Android env
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "ndk;27.2.12479018"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # gen/android is generated (gitignored, see AGENTS.md); CI recreates it.
+      - name: Generate the Android project
+        run: pnpm --filter md-app tauri android init --ci --skip-targets-install
+
+      # The generated Gradle config reads keystore.properties eagerly even for a
+      # debug build, so a debug keystore must exist. Debug APKs never use the
+      # release signing config.
+      - name: Provide a keystore config
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -keypass android -alias androiddebugkey \
+            -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          cat > md-app/src-tauri/gen/android/keystore.properties <<EOF
+          keyAlias=androiddebugkey
+          keyPassword=android
+          storeFile=$HOME/.android/debug.keystore
+          storePassword=android
+          EOF
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('md-app/src-tauri/Cargo.toml', 'pnpm-lock.yaml') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Build the x86_64 debug APK
+        run: make android-debug
+
+      - name: Run the e2e suite on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: make android-e2e
