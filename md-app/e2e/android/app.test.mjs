@@ -34,8 +34,8 @@ test(
   { timeout: 180_000 },
   async (t) => {
     const vault = `e2e-persist-${Date.now()}`;
-    let { device, page } = await freshApp(vault);
-    t.after(() => device.close());
+    let { browser, page } = await freshApp(vault);
+    t.after(() => browser.close());
 
     const editor = await createNote(page);
     await editor.click();
@@ -50,10 +50,10 @@ test(
     assert.match(saved, /written on android/);
 
     // Restart: last vault is remembered, note content is re-read from disk.
-    await device.close();
+    await browser.close();
     forceStop();
     launchApp();
-    ({ device, page } = await connect());
+    ({ browser, page } = await connect());
     await page.getByRole("button", { name: "Show sidebar" }).click();
     await page.getByRole("button", { name: "Untitled 1" }).click();
     const reopened = page.locator(".cm-content");

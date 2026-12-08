@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { pointerEvent, sleep } from "@/test/dom";
 import { DrawerHarness, transformX } from "@/test/drawerHarness";
+import { impact } from "@/lib/haptics";
+
+vi.mock("@/lib/haptics", () => ({ impact: vi.fn(), selection: vi.fn() }));
 
 /* The drawer's paint-behaviour (transform, scrim opacity, mount/unmount) is
    plain inline styles, so it works in the browser-test harness with no
@@ -190,5 +193,17 @@ describe("MobileDrawer", () => {
 
     await sleep(700);
     expect(page.getByTestId("content").query()).toBeNull(); // snapped closed
+  });
+
+  it("fires one light impact when a gesture settles", async () => {
+    await render(<DrawerHarness initialOpen />);
+    await settledX(0);
+    vi.mocked(impact).mockClear();
+
+    const body = page.getByTestId("content").element();
+    await panelDrag(body, 220, [180, 120, 80, 40]); // ends past the midpoint → closes
+    await sleep(700);
+
+    expect(vi.mocked(impact).mock.calls).toEqual([["light"]]);
   });
 });
