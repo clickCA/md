@@ -8,7 +8,7 @@
 //! rebase, no force operations, and history stays intact. Deleted notes are
 //! resurrected by writing their old content to the same path.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::BTreeSet;
 
 use crate::git_backend::{CommitMeta, GitBackend, Oid};
@@ -208,15 +208,15 @@ pub fn note_history(vault: &Vault, path: &str, limit: usize) -> Result<Vec<NoteR
         let Some(oldest) = segment.last().cloned() else {
             break;
         };
-        if oldest.change == Change::Added {
-            if let Some(old_path) = rename_source(vault, &segment_path, &oldest)? {
-                // The adding commit doubles as the old path's deletion point;
-                // keep it as this segment's entry and continue before it.
-                entries.extend(segment);
-                boundary = Some(oldest.commit.oid.clone());
-                segment_path = old_path;
-                continue;
-            }
+        if oldest.change == Change::Added
+            && let Some(old_path) = rename_source(vault, &segment_path, &oldest)?
+        {
+            // The adding commit doubles as the old path's deletion point;
+            // keep it as this segment's entry and continue before it.
+            entries.extend(segment);
+            boundary = Some(oldest.commit.oid.clone());
+            segment_path = old_path;
+            continue;
         }
         entries.extend(segment);
         break;

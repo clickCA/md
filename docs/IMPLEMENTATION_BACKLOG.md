@@ -11,7 +11,7 @@ Direct `fs::write` replaced by same-dir temp + fsync + rename in `vault::atomic_
 used by `write_note`, sync materialization, and `save_image`. Crash-mid-write covered
 by `write_tests.rs` (subprocess abort between stage and rename).
 
-## E2 — Serialize mutating sync per vault (REL-9)
+## E2 — Serialize mutating sync per vault (REL-9) ✅ done
 
 Gap: `vault_sync` / `git_action` run with no engine-level lock; only Git's ref locking
 and a frontend `syncingRef` (auto-sync path only) prevent interleaving. A manual sync
@@ -25,7 +25,7 @@ can overlap an in-flight auto-sync.
   in parallel; editing during sync is never blocked.
 - **DoD:** `cargo test` new test; `docs/api.md` unchanged (internal guarantee).
 
-## E3 — Guarded note writes: no stale-buffer overwrite (REL-7)
+## E3 — Guarded note writes: no stale-buffer overwrite (REL-7) ✅ done
 
 Gap: `note_write(dir, path, content)` overwrites disk unconditionally. The editor
 keeps dirty buffers on refresh, but an autosave after an external modification
@@ -41,7 +41,7 @@ silently clobbers the newer disk content.
   instead of clobbering.
 - **DoD:** `docs/api.md` row updated in the same commit (contract change).
 
-## E4 — Real-git interop harness (REL-4, REL-5)
+## E4 — Real-git interop harness (REL-4, REL-5) ✅ done (`tests/interop_tests.rs`)
 
 Gap: no automated loop where a *foreign* git client commits/pushes behind the app's
 back. The product promise is ordinary-Git compatibility; it must be a regression test.
@@ -57,7 +57,7 @@ back. The product promise is ordinary-Git compatibility; it must be a regression
 - **DoD:** new `tests/interop_tests.rs`; `git` CLI availability guarded/skipped with a
   loud note if absent.
 
-## E5 — Property-based sync convergence (REL-4)
+## E5 — Property-based sync convergence (REL-4) ✅ done (`tests/proptest_tests.rs`)
 
 Gap: crash cases are hand-picked; nothing fuzzes operation *sequences*.
 
@@ -70,7 +70,7 @@ Gap: crash cases are hand-picked; nothing fuzzes operation *sequences*.
 - **DoD:** `proptest` as dev-dependency only; seed failures become fixed regression
   tests in `sync_tests.rs`.
 
-## E6 — Index rebuild on corruption (REL-6)
+## E6 — Index rebuild on corruption (REL-6) ✅ done (`Db::search_reset` + rebuild-on-error in `Vault::search`)
 
 Gap: `Db::search_rebuild` exists and is tested but has no caller; correctness rests on
 incremental drift repair + line-scan fallback.
@@ -96,6 +96,8 @@ Gap: fault injection exists only in-test; nothing runs the expensive tiers regul
 - **DoD:** workflow in `.github/workflows/`, badge documented in `RUN-PRODUCT.md`.
 
 ## E8 — Soak + mobile lifecycle (M3 hardening)
+
+*Partial:* bounded soak (`tests/soak_tests.rs`, `SOAK_CYCLES`) and autosave flush on app hide (`useFlushOnHide`) are in. Nightly-scale soak and on-device process-death testing remain.
 
 - 100 consecutive sync cycles across two clones; 10k-note workspace write→list→
   search→sync; 100 app-restart cycles (open vault, read, close) asserting journal

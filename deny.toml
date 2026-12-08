@@ -1,0 +1,45 @@
+# Supply-chain policy for Rust dependencies (`make supply-chain`, CI job
+# "Supply chain"). The JS side already holds brand-new releases back via
+# pnpm's minimumReleaseAge (pnpm-workspace.yaml); this is the Rust peer:
+# known advisories, licenses, banned crates and non-crates.io sources.
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = []
+
+[licenses]
+version = 2
+# Permissive licenses used across the tree (Tauri, gix, OpenSSL, …). A new
+# dependency with a different license must be a deliberate allow-list edit,
+# not a silent addition.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "MPL-2.0",
+    "CC0-1.0",
+    "Unlicense",
+    "OpenSSL",
+    # Transitive, permissive: zbus (Boost), Mozilla CA data (CDLA).
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+[bans]
+# Duplicates are visible but not fatal (base64 0.22 + 0.23 via gix deps is
+# expected); wildcard requirements are always a mistake.
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

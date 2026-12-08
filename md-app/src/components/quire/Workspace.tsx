@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { FilePlus, FolderOpen } from "lucide-react";
 import type { Vault } from "@/hooks/useVault";
 import type { HistoryEntry } from "@/types";
 import { useBackClose } from "@/hooks/useBackClose";
+import { useFlushOnHide } from "@/hooks/useFlushOnHide";
+import { useNoteAutosave } from "@/hooks/useNoteAutosave";
 import { useSidebarAutoCollapse } from "@/hooks/useSidebarAutoCollapse";
 import { useAgent } from "@/hooks/useAgent";
 import { useAiNote } from "@/hooks/useAiNote";
@@ -11,24 +13,38 @@ import { useAiAsk } from "@/hooks/useAiAsk";
 import { useFolderSummary } from "@/hooks/useFolderSummary";
 import { type SidePanel, type ViewMode, fileName, parentOf, relTime, wordCount } from "@/lib/vault";
 import type { BrokenLink } from "@/types";
-import { AgentPanel } from "./AgentPanel";
-import { AiNoteModal } from "./AiNoteModal";
-import { AiAskModal } from "./AiAskModal";
-import { FolderSummaryModal } from "./FolderSummaryModal";
-import { CommandPalette, type PaletteCommand } from "./CommandPalette";
-import { DiffViewer } from "./DiffViewer";
+import type { PaletteCommand } from "./CommandPalette";
 import { FileTree } from "./FileTree";
-import { GitPanel } from "./GitPanel";
-import { Inspector } from "./Inspector";
-import { LinksPanel } from "./LinksPanel";
 import { MarkdownEditor, type EditorHandle } from "./NoteEditor";
 import { MobileDrawer } from "./MobileDrawer";
-import { MarkdownPreview } from "./NotePreview";
 import { NoteHeader } from "./NoteHeader";
-import { RevisionViewer } from "./RevisionViewer";
-import { SearchPanel } from "./SearchPanel";
 import { Sidebar, type SidebarProps } from "./Sidebar";
 import Modal from "../ui/Modal";
+
+// Conditionally-rendered surfaces are code-split: the startup bundle keeps
+// only what the first screen needs (editor, tree, header), and a panel's
+// chunk loads the first time it opens. Vite turns each import() into its own
+// asset; the Tauri shell serves them from the same bundle.
+const AgentPanel = lazy(() => import("./AgentPanel").then((m) => ({ default: m.AgentPanel })));
+const AiNoteModal = lazy(() => import("./AiNoteModal").then((m) => ({ default: m.AiNoteModal })));
+const AiAskModal = lazy(() => import("./AiAskModal").then((m) => ({ default: m.AiAskModal })));
+const FolderSummaryModal = lazy(() =>
+  import("./FolderSummaryModal").then((m) => ({ default: m.FolderSummaryModal })),
+);
+const CommandPalette = lazy(() =>
+  import("./CommandPalette").then((m) => ({ default: m.CommandPalette })),
+);
+const DiffViewer = lazy(() => import("./DiffViewer").then((m) => ({ default: m.DiffViewer })));
+const GitPanel = lazy(() => import("./GitPanel").then((m) => ({ default: m.GitPanel })));
+const Inspector = lazy(() => import("./Inspector").then((m) => ({ default: m.Inspector })));
+const LinksPanel = lazy(() => import("./LinksPanel").then((m) => ({ default: m.LinksPanel })));
+const MarkdownPreview = lazy(() =>
+  import("./NotePreview").then((m) => ({ default: m.MarkdownPreview })),
+);
+const RevisionViewer = lazy(() =>
+  import("./RevisionViewer").then((m) => ({ default: m.RevisionViewer })),
+);
+const SearchPanel = lazy(() => import("./SearchPanel").then((m) => ({ default: m.SearchPanel })));
 
 const noop = () => {};
 
@@ -144,43 +160,16 @@ export function Workspace({
     onOpenFile: (path: string) => openNote(path),
   };
 
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pending = useRef<{ path: string; content: string } | null>(null);
-
-  const flush = () => {
-    if (saveTimer.current) {
-      clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-    }
-    if (stateTimer.current) {
-      clearTimeout(stateTimer.current);
-      stateTimer.current = null;
-    }
-    const p = pending.current;
-    pending.current = null;
-    if (p) {
-      // Land the latest content in React state before saving/switching so the
-      // UI never shows stale text for a note we just left.
-      setContent(p.path, p.content);
-      void writeNote(p.path, p.content);
-    }
-  };
-
-  useEffect(() => () => flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Typing updates CodeMirror instantly (the editor owns its content); React
-  // state — file tree statuses, outline, word count — catches up on a short
-  // debounce so keystrokes don't re-render the whole workspace.
-  const onChange = (content: string) => {
-    if (!activeFile) return;
-    const { path } = activeFile;
-    pending.current = { path, content };
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(flush, 700);
-    if (stateTimer.current) clearTimeout(stateTimer.current);
-    stateTimer.current = setTimeout(() => setContent(path, content), 250);
-  };
+  // Typing updates CodeMirror instantly (the editor owns its content); disk
+  // and React state catch up on debounces owned by the hook.
+  const { onChange, flush, pending } = useNoteAutosave({
+    path: activeFile?.path ?? null,
+    onContent: setContent,
+    onSave: writeNote,
+  });
+  // Android can kill a backgrounded webview: land the pending autosave when
+  // the app is hidden or torn down instead of waiting out the 700 ms debounce.
+  useFlushOnHide(flush);
 
   // Deferred cross-note jump: the target editor mounts in the same commit,
   // and child effects run first, so the view is ready when this fires.
@@ -537,60 +526,62 @@ export function Workspace({
           onSummarizeFolder={summarizeFolder}
         />
       )}
-      {panel === "search" && <SearchPanel onOpen={openNote} search={vault.search} />}
-      {panel === "links" && (
-        <LinksPanel
-          report={linksReport}
-          loading={linksLoading}
-          onRescan={scanLinks}
-          onOpenLink={openAt}
-        />
-      )}
-      {panel === "git" && (
-        <GitPanel
-          name={vault.name}
-          isRepo
-          hasRemote={hasRemote}
-          relation={gitState?.relation ?? "unknown"}
-          head={gitState?.head ?? status?.head ?? null}
-          remoteHead={gitState?.remote ?? status?.remoteMain ?? null}
-          changes={changes}
-          sync={sync}
-          syncExcluded={status?.syncExcluded ?? false}
-          onToggleSyncExcluded={(on) => void vault.setSyncExcluded(on)}
-          lastRun={status?.lastRun ?? null}
-          lastSyncError={vault.lastSyncError}
-          activePath={active}
-          branch={gitState?.branch ?? "main"}
-          loadBranches={vault.loadBranches}
-          onSwitchBranch={(name) => {
-            // The open diff/revision refers to the previous branch's world.
-            setDiffPath(null);
-            setRevision(null);
-            void vault.switchBranch(name);
-          }}
-          onCreateBranch={vault.createBranch}
-          loadNoteHistory={vault.noteHistory}
-          loadVaultHistory={vault.vaultHistory}
-          onShowRevision={(entry) => void showRevision(entry)}
-          onRestoreSnapshot={(oid) => void vault.restoreSnapshot(oid)}
-          onOpen={(path) => {
-            setRevision(null);
-            openNote(path);
-          }}
-          onShowDiff={showDiff}
-          diffPath={diffPath}
-          onSync={() => void syncNow()}
-          onGitAction={(a) => void gitAction(a)}
-          loadRemotes={vault.loadRemotes}
-          onRemoteAdd={vault.remoteAdd}
-          onRemoteRemove={(name) => void vault.remoteRemove(name)}
-          onRemoteRename={vault.remoteRename}
-          onRemoteSetPrimary={(name) => void vault.remoteSetPrimary(name)}
-          onSyncFrom={(name) => void vault.syncFrom(name)}
-          onInit={() => void syncNow()}
-        />
-      )}
+      <Suspense fallback={null}>
+        {panel === "search" && <SearchPanel onOpen={openNote} search={vault.search} />}
+        {panel === "links" && (
+          <LinksPanel
+            report={linksReport}
+            loading={linksLoading}
+            onRescan={scanLinks}
+            onOpenLink={openAt}
+          />
+        )}
+        {panel === "git" && (
+          <GitPanel
+            name={vault.name}
+            isRepo
+            hasRemote={hasRemote}
+            relation={gitState?.relation ?? "unknown"}
+            head={gitState?.head ?? status?.head ?? null}
+            remoteHead={gitState?.remote ?? status?.remoteMain ?? null}
+            changes={changes}
+            sync={sync}
+            syncExcluded={status?.syncExcluded ?? false}
+            onToggleSyncExcluded={(on) => void vault.setSyncExcluded(on)}
+            lastRun={status?.lastRun ?? null}
+            lastSyncError={vault.lastSyncError}
+            activePath={active}
+            branch={gitState?.branch ?? "main"}
+            loadBranches={vault.loadBranches}
+            onSwitchBranch={(name) => {
+              // The open diff/revision refers to the previous branch's world.
+              setDiffPath(null);
+              setRevision(null);
+              void vault.switchBranch(name);
+            }}
+            onCreateBranch={vault.createBranch}
+            loadNoteHistory={vault.noteHistory}
+            loadVaultHistory={vault.vaultHistory}
+            onShowRevision={(entry) => void showRevision(entry)}
+            onRestoreSnapshot={(oid) => void vault.restoreSnapshot(oid)}
+            onOpen={(path) => {
+              setRevision(null);
+              openNote(path);
+            }}
+            onShowDiff={showDiff}
+            diffPath={diffPath}
+            onSync={() => void syncNow()}
+            onGitAction={(a) => void gitAction(a)}
+            loadRemotes={vault.loadRemotes}
+            onRemoteAdd={vault.remoteAdd}
+            onRemoteRemove={(name) => void vault.remoteRemove(name)}
+            onRemoteRename={vault.remoteRename}
+            onRemoteSetPrimary={(name) => void vault.remoteSetPrimary(name)}
+            onSyncFrom={(name) => void vault.syncFrom(name)}
+            onInit={() => void syncNow()}
+          />
+        )}
+      </Suspense>
     </>
   );
 
@@ -668,119 +659,123 @@ export function Workspace({
 
         <div className="flex min-h-0 flex-1">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {diffFile ? (
-              <DiffViewer
-                key={diffFile.path}
-                file={diffFile}
-                onOpenNote={openFromDiff}
-                onClose={() => setDiffPath(null)}
-              />
-            ) : revision ? (
-              <RevisionViewer
-                key={`${revision.entry.oid}-${revision.entry.path}`}
-                entry={revision.entry}
-                content={revision.content}
-                onRestore={(entry) => void restoreRevision(entry)}
-                onClose={() => setRevision(null)}
-              />
-            ) : activeFile && editorProps ? (
-              <div className="flex min-h-0 flex-1">
-                <section aria-label="Editor" className="relative min-w-0 flex-1">
-                  {mode === "edit" ? (
-                    <MarkdownEditor key={activeFile.path} {...editorProps} dark={dark} />
-                  ) : (
-                    <MarkdownPreview
-                      key={activeFile.path}
+            <Suspense fallback={null}>
+              {diffFile ? (
+                <DiffViewer
+                  key={diffFile.path}
+                  file={diffFile}
+                  onOpenNote={openFromDiff}
+                  onClose={() => setDiffPath(null)}
+                />
+              ) : revision ? (
+                <RevisionViewer
+                  key={`${revision.entry.oid}-${revision.entry.path}`}
+                  entry={revision.entry}
+                  content={revision.content}
+                  onRestore={(entry) => void restoreRevision(entry)}
+                  onClose={() => setRevision(null)}
+                />
+              ) : activeFile && editorProps ? (
+                <div className="flex min-h-0 flex-1">
+                  <section aria-label="Editor" className="relative min-w-0 flex-1">
+                    {mode === "edit" ? (
+                      <MarkdownEditor key={activeFile.path} {...editorProps} dark={dark} />
+                    ) : (
+                      <MarkdownPreview
+                        key={activeFile.path}
+                        file={activeFile}
+                        dir={vault.dir}
+                        onOpenLink={openByTitle}
+                        onToggleTask={toggleTaskLine}
+                      />
+                    )}
+                    <div
+                      className="pointer-events-none absolute right-6 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 rounded-md border border-border bg-panel/90 px-2.5 py-1 text-[11px] text-muted-foreground backdrop-blur-sm"
+                      aria-label="Note statistics"
+                    >
+                      {wordCount(activeFile.content)} words · {activeFile.content.length} chars
+                    </div>
+                  </section>
+                  {outlineOpen && (
+                    <Inspector
                       file={activeFile}
-                      dir={vault.dir}
-                      onOpenLink={openByTitle}
-                      onToggleTask={toggleTaskLine}
+                      files={files}
+                      onOpen={openNote}
+                      onJump={(line) => editorRef.current?.jumpTo(line)}
                     />
                   )}
-                  <div
-                    className="pointer-events-none absolute right-6 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 rounded-md border border-border bg-panel/90 px-2.5 py-1 text-[11px] text-muted-foreground backdrop-blur-sm"
-                    aria-label="Note statistics"
-                  >
-                    {wordCount(activeFile.content)} words · {activeFile.content.length} chars
-                  </div>
-                </section>
-                {outlineOpen && (
-                  <Inspector
-                    file={activeFile}
-                    files={files}
-                    onOpen={openNote}
-                    onJump={(line) => editorRef.current?.jumpTo(line)}
-                  />
-                )}
-              </div>
-            ) : (
-              <EmptyState onCreate={newNote} onOpenFolder={onOpenFolder} />
-            )}
+                </div>
+              ) : (
+                <EmptyState onCreate={newNote} onOpenFolder={onOpenFolder} />
+              )}
+            </Suspense>
           </div>
 
-          {agentOpen && <AgentPanel {...agentState} />}
+          <Suspense fallback={null}>{agentOpen && <AgentPanel {...agentState} />}</Suspense>
         </div>
       </main>
 
-      {aiNoteOpen && (
-        <AiNoteModal
-          phase={aiNote.phase}
-          providerLabel={aiNote.provider}
-          onCreate={(d) => void aiNote.create(d)}
-          onStop={() => void aiNote.stop()}
-          onDismiss={aiNote.dismiss}
-          onClose={() => {
-            if (aiNote.phase.kind !== "running") setAiNoteOpen(false);
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {aiNoteOpen && (
+          <AiNoteModal
+            phase={aiNote.phase}
+            providerLabel={aiNote.provider}
+            onCreate={(d) => void aiNote.create(d)}
+            onStop={() => void aiNote.stop()}
+            onDismiss={aiNote.dismiss}
+            onClose={() => {
+              if (aiNote.phase.kind !== "running") setAiNoteOpen(false);
+            }}
+          />
+        )}
 
-      {summaryFolder !== null && folderSummary.phase.kind !== "idle" && (
-        <FolderSummaryModal
-          phase={folderSummary.phase}
-          providerLabel={folderSummary.provider}
-          onAccept={(content) => void folderSummary.accept(content)}
-          onStop={() => void folderSummary.stop()}
-          onRegenerate={() => void folderSummary.summarize(summaryFolder)}
-          onDismiss={() => {
-            folderSummary.dismiss();
-            setSummaryFolder(null);
-          }}
-          onClose={() => {
-            if (folderSummary.phase.kind !== "running") {
+        {summaryFolder !== null && folderSummary.phase.kind !== "idle" && (
+          <FolderSummaryModal
+            phase={folderSummary.phase}
+            providerLabel={folderSummary.provider}
+            onAccept={(content) => void folderSummary.accept(content)}
+            onStop={() => void folderSummary.stop()}
+            onRegenerate={() => void folderSummary.summarize(summaryFolder)}
+            onDismiss={() => {
               folderSummary.dismiss();
               setSummaryFolder(null);
-            }
-          }}
-        />
-      )}
+            }}
+            onClose={() => {
+              if (folderSummary.phase.kind !== "running") {
+                folderSummary.dismiss();
+                setSummaryFolder(null);
+              }
+            }}
+          />
+        )}
 
-      {aiAskOpen && (
-        <AiAskModal
-          phase={aiAsk.phase}
-          providerLabel={aiAsk.provider}
-          files={files}
-          onAsk={(q) => void aiAsk.ask(q)}
-          onStop={() => void aiAsk.stop()}
-          onDismiss={aiAsk.dismiss}
-          onClose={() => {
-            if (aiAsk.phase.kind !== "running") setAiAskOpen(false);
-          }}
-          onOpenCitation={(path) => {
-            setAiAskOpen(false);
-            openNote(path);
-          }}
-        />
-      )}
+        {aiAskOpen && (
+          <AiAskModal
+            phase={aiAsk.phase}
+            providerLabel={aiAsk.provider}
+            files={files}
+            onAsk={(q) => void aiAsk.ask(q)}
+            onStop={() => void aiAsk.stop()}
+            onDismiss={aiAsk.dismiss}
+            onClose={() => {
+              if (aiAsk.phase.kind !== "running") setAiAskOpen(false);
+            }}
+            onOpenCitation={(path) => {
+              setAiAskOpen(false);
+              openNote(path);
+            }}
+          />
+        )}
 
-      {paletteOpen && (
-        <CommandPalette
-          files={files}
-          commands={commands}
-          onOpenFile={openNote}
-          onClose={() => setPaletteOpen(false)}
-        />
-      )}
+        {paletteOpen && (
+          <CommandPalette
+            files={files}
+            commands={commands}
+            onOpenFile={openNote}
+            onClose={() => setPaletteOpen(false)}
+          />
+        )}
+      </Suspense>
 
       <Modal
         open={deleteTarget !== null}

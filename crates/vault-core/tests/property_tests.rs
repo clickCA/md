@@ -151,20 +151,20 @@ fn run_sequence(ops: &[Op]) {
     }
 
     // Invariant 4: search agrees with the filesystem for a surviving token.
-    if let Some(token) = last_token.iter().flatten().flatten().next() {
-        if contents.iter().any(|c| c.contains(token)) {
-            let hits = a.search(token, 10).expect("search");
+    if let Some(token) = last_token.iter().flatten().flatten().next()
+        && contents.iter().any(|c| c.contains(token))
+    {
+        let hits = a.search(token, 10).expect("search");
+        assert!(
+            !hits.is_empty(),
+            "search missed {token} although it is on disk"
+        );
+        for hit in hits {
             assert!(
-                !hits.is_empty(),
-                "search missed {token} although it is on disk"
+                a_tree.contains_key(&hit.path),
+                "search returned a path that is not on disk: {}",
+                hit.path
             );
-            for hit in hits {
-                assert!(
-                    a_tree.contains_key(&hit.path),
-                    "search returned a path that is not on disk: {}",
-                    hit.path
-                );
-            }
         }
     }
 }

@@ -163,9 +163,11 @@ fn empty_history_for_missing_notes_and_empty_vaults() {
 
     e.a.write_note("x.md", "x\n").unwrap();
     sync::sync(&e.a).expect("push");
-    assert!(history::note_history(&e.a, "nope.md", 50)
-        .unwrap()
-        .is_empty());
+    assert!(
+        history::note_history(&e.a, "nope.md", 50)
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         history::content_at(&e.a, "nope.md", &e.a.git.head_oid().unwrap().unwrap()).unwrap(),
         None

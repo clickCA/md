@@ -1,7 +1,7 @@
 use crate::db::Db;
 use crate::git_backend::{GitBackend, Oid, Tree, TreeEntry};
 use crate::gix_backend::GixBackend;
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -152,10 +152,10 @@ impl Vault {
         if path.exists() {
             fs::remove_file(&path)?;
         }
-        if let Some(parent) = path.parent() {
-            if parent != self.root {
-                let _ = fs::remove_dir(parent);
-            }
+        if let Some(parent) = path.parent()
+            && parent != self.root
+        {
+            let _ = fs::remove_dir(parent);
         }
         Ok(())
     }
@@ -196,11 +196,12 @@ impl Vault {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_nanos() as i64)
                 .unwrap_or(0);
-            if let Some((size, mt, oid)) = self.db.cached_blob(&rel) {
-                if size == meta.len() as i64 && mt == mtime {
-                    tree.insert(rel, TreeEntry { oid, is_dir: false });
-                    continue;
-                }
+            if let Some((size, mt, oid)) = self.db.cached_blob(&rel)
+                && size == meta.len() as i64
+                && mt == mtime
+            {
+                tree.insert(rel, TreeEntry { oid, is_dir: false });
+                continue;
             }
             let data = fs::read(&path)?;
             let oid = self.git.write_blob(&data)?;
@@ -262,7 +263,7 @@ impl Vault {
         let mut current = std::collections::BTreeSet::new();
         let mut changed = Vec::new();
         for (rel, path) in &files {
-            let mtime = mtime_secs(path);
+            let mtime = mtime_nanos(path);
             let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
             current.insert(rel.clone());
             if indexed.get(rel) != Some(&(mtime, size)) {
@@ -285,6 +286,11 @@ impl Vault {
         // --- ranked FTS query, then per-note line extraction ---
         if let Some(fts_query) = build_fts_query(&terms) {
             let non_ascii = terms.iter().any(|t| !t.is_ascii());
+            // FTS tokenization is not substring matching: punctuation is
+            // dropped from the query ("foo-bar" → "foobar") and diacritics
+            // are folded. When cleaning changed the terms, an empty FTS
+            // result is not proof of absence.
+            let lossy = cleaned_terms(&terms) != terms;
             let mut attempt = self.db.search_query(&fts_query, limit);
             if attempt.is_err() {
                 // Corrupt or schema-stale index: rebuild it from the
@@ -296,7 +302,7 @@ impl Vault {
                 }
             }
             match attempt {
-                Ok(rows) if !rows.is_empty() || !non_ascii => {
+                Ok(rows) if !rows.is_empty() => {
                     let mut hits = Vec::new();
                     for (path, _) in rows {
                         if let Some(hit) = read_hit(&self.root.join(&path), &path, &terms) {
@@ -306,9 +312,15 @@ impl Vault {
                             }
                         }
                     }
-                    return Ok(hits);
+                    // Rows matched in FTS but none survived literal
+                    // extraction: the two matchers disagree (tokenization),
+                    // so fall through to the scan as the source of truth.
+                    if !hits.is_empty() {
+                        return Ok(hits);
+                    }
                 }
-                Ok(_) => {}  // empty + non-ASCII terms → scan fallback below
+                Ok(_) if !lossy && !non_ascii => return Ok(Vec::new()),
+                Ok(_) => {}  // empty + lossy/non-ASCII terms → scan below
                 Err(_) => {} // rebuild failed too → scan fallback below
             }
         }
@@ -321,7 +333,7 @@ impl Vault {
         let docs: Vec<(String, String, i64, i64)> = files
             .iter()
             .map(|(rel, path)| {
-                let mtime = mtime_secs(path);
+                let mtime = mtime_nanos(path);
                 let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
                 (
                     rel.clone(),
@@ -367,21 +379,29 @@ fn read_hit(path: &Path, rel: &str, terms: &[String]) -> Option<SearchHit> {
     })
 }
 
-/// Quote each term for FTS5 MATCH. Internal double quotes are stripped;
-/// terms that end up empty are dropped; `None` when nothing remains.
+/// Terms as FTS5 sees them: punctuation that the tokenizer splits on is
+/// stripped, empty results are dropped. Compared against the raw terms to
+/// detect when the FTS query no longer represents what the user typed.
+fn cleaned_terms(terms: &[String]) -> Vec<String> {
+    terms
+        .iter()
+        .filter_map(|t| {
+            let cleaned: String = t
+                .chars()
+                .filter(|c| c.is_alphanumeric() || *c == '_' || !c.is_ascii())
+                .collect();
+            let cleaned = cleaned.trim().to_string();
+            (!cleaned.is_empty()).then_some(cleaned)
+        })
+        .collect()
+}
+
+/// Quote each term for FTS5 MATCH; `None` when nothing remains.
 fn build_fts_query(terms: &[String]) -> Option<String> {
-    let mut parts = Vec::new();
-    for t in terms {
-        let cleaned: String = t
-            .chars()
-            .filter(|c| c.is_alphanumeric() || *c == '_' || !c.is_ascii())
-            .collect();
-        let cleaned = cleaned.trim().to_string();
-        if cleaned.is_empty() {
-            continue;
-        }
-        parts.push(format!("\"{cleaned}\""));
-    }
+    let parts: Vec<String> = cleaned_terms(terms)
+        .iter()
+        .map(|t| format!("\"{t}\""))
+        .collect();
     if parts.is_empty() {
         None
     } else {
@@ -389,12 +409,25 @@ fn build_fts_query(terms: &[String]) -> Option<String> {
     }
 }
 
+/// Fold text the way the FTS tokenizer compares it: Unicode-decompose, drop
+/// combining marks (`remove_diacritics 2`), lowercase. Without this the
+/// per-line extraction disagrees with the index and silently drops hits
+/// ("cafe" matches "café" in FTS but not in a literal `contains`).
+fn fold(s: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    s.nfd()
+        .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 /// Up to 5 lines (1-based) containing every term, with 120-char snippets.
 fn matching_lines(content: &str, terms: &[String]) -> Vec<SearchMatch> {
+    let folded_terms: Vec<String> = terms.iter().map(|t| fold(t)).collect();
     let mut matches = Vec::new();
     for (i, line) in content.lines().enumerate() {
-        let lower = line.to_lowercase();
-        if terms.iter().all(|t| lower.contains(t.as_str())) {
+        let folded = fold(line);
+        if folded_terms.iter().all(|t| folded.contains(t.as_str())) {
             let trimmed = line.trim();
             // char-safe truncation: byte slicing would panic mid-UTF-8 (Thai, CJK…)
             let snippet = if trimmed.chars().count() > 120 {
@@ -415,12 +448,15 @@ fn matching_lines(content: &str, terms: &[String]) -> Vec<SearchMatch> {
     matches
 }
 
-fn mtime_secs(path: &Path) -> i64 {
+/// Sub-second precision matters: two same-size edits within one second
+/// would otherwise look unchanged to the index signature and serve stale
+/// search results until the next mtime tick.
+fn mtime_nanos(path: &Path) -> i64 {
     path.metadata()
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs() as i64)
+        .map(|d| d.as_nanos() as i64)
         .unwrap_or(0)
 }
 

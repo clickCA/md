@@ -8,7 +8,7 @@ pub mod merge;
 pub mod sync;
 pub mod vault;
 
-pub use sync::{clone_with, sync, SyncOutcome};
+pub use sync::{SyncOutcome, clone_with, sync};
 pub use vault::Vault;
 
 /// Fault-injection hook for crash tests (see `tests/kill_tests.rs` and the

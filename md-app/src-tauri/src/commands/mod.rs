@@ -21,7 +21,7 @@ pub mod git;
 pub mod notes;
 pub mod vault;
 
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -30,6 +30,31 @@ use std::time::{Duration, Instant};
 use vault_core::vault::Vault;
 
 use crate::error::AppError;
+
+/// Resolve a vault-relative path, rejecting anything that escapes the vault
+/// root (REL-11). The path is normalized lexically first: `Path::starts_with`
+/// alone accepts `vault/../elsewhere` because `..` is just a component, so a
+/// naive join check would let `../` read or write outside the vault.
+pub(crate) fn contained_path(root: &Path, rel: &str) -> Result<PathBuf, AppError> {
+    let joined = root.join(rel);
+    let mut normalized = PathBuf::new();
+    for comp in joined.components() {
+        match comp {
+            Component::ParentDir => {
+                // `pop` refuses to climb above a root/prefix; the normalized
+                // path then no longer starts with the vault root and is
+                // rejected below.
+                normalized.pop();
+            }
+            Component::CurDir => {}
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    if !normalized.starts_with(root) {
+        return Err(AppError::PathEscape(rel.to_string()));
+    }
+    Ok(normalized)
+}
 
 /// Validate a directory argument for a command that operates on one.
 pub(crate) fn require_dir(dir: &str) -> Result<PathBuf, AppError> {
@@ -142,4 +167,47 @@ where
     tauri::async_runtime::spawn_blocking(work)
         .await
         .map_err(|e| AppError::Internal(format!("background worker: {e}")))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::contained_path;
+    use crate::error::AppError;
+    use std::path::Path;
+
+    fn root() -> &'static Path {
+        Path::new("vault")
+    }
+
+    #[test]
+    fn contained_path_accepts_paths_inside_the_vault() {
+        assert_eq!(
+            contained_path(root(), "note.md").unwrap(),
+            root().join("note.md")
+        );
+        assert_eq!(
+            contained_path(root(), "dir/sub/note.md").unwrap(),
+            root().join("dir/sub/note.md")
+        );
+        // Normalization inside the vault is allowed.
+        assert_eq!(
+            contained_path(root(), "dir/../note.md").unwrap(),
+            root().join("note.md")
+        );
+    }
+
+    #[test]
+    fn contained_path_rejects_every_escape_shape() {
+        for rel in [
+            "../secret.md",
+            "dir/../../secret.md",
+            "../../../etc/passwd",
+            "/etc/passwd",
+        ] {
+            match contained_path(root(), rel) {
+                Err(AppError::PathEscape(p)) => assert_eq!(p, rel),
+                other => panic!("{rel:?} must be rejected, got {other:?}"),
+            }
+        }
+    }
 }

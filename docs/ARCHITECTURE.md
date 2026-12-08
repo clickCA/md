@@ -98,16 +98,17 @@ vault-core (crates/)           Rust engine: knows nothing about Tauri
 
 ## Build, quality gates, and CI
 
-| Concern          | Command (repo root)         | Notes                                      |
-| ---------------- | --------------------------- | ------------------------------------------ |
-| Frontend dev     | `pnpm dev`                  | Vite (md-app)                              |
-| Typecheck        | `pnpm typecheck`            | `tsc --noEmit`                             |
-| Lint / format    | `pnpm lint` / `pnpm format` | ESLint flat config + Prettier              |
-| Frontend tests   | `pnpm test`                 | Vitest in Chromium (Playwright)            |
-| Frontend build   | `pnpm build`                | `tsc && vite build`                        |
-| Rust format/lint | `pnpm check:rust`           | `cargo fmt --check` + `clippy -D warnings` |
-| Rust tests       | `pnpm test:rust`            | workspace tests incl. crash-recovery suite |
-| Everything       | `pnpm verify`               | all of the above                           |
+| Concern          | Command (repo root)         | Notes                                         |
+| ---------------- | --------------------------- | --------------------------------------------- |
+| Frontend dev     | `make dev`                  | Vite + Tauri (md-app)                          |
+| Typecheck        | `make typecheck`            | `tsc --noEmit`                                |
+| Lint / format    | `make lint` / `make format` | oxlint + Prettier (JS); clippy + rustfmt (Rust) |
+| Frontend tests   | `make test-js`              | Vitest in Chromium (Playwright)                |
+| Rust tests       | `make test-rust`            | workspace tests incl. crash-recovery suite     |
+| Build            | `make build`                | `vite build` + `cargo build`                   |
+| Bundle budget    | `make bundle-check`         | size-limit: entry + total JS after a build    |
+| Supply chain     | `make supply-chain`         | `cargo deny check` (needs cargo-deny)          |
+| Everything       | `make check`                | all except supply-chain, plus landing + budget |
 
 CI runs the same gates on `ubuntu-latest` (`.github/workflows/ci.yml`). Tauri's Linux
 system prerequisites (GTK/WebKit) are needed to compile `md-app/src-tauri` locally on

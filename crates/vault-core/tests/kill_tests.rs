@@ -122,6 +122,49 @@ fn interrupted_sync_at_every_state_converges() {
     );
 }
 
+/// REL-12: a clone interrupted after fetch or after materialization (branch
+/// not yet moved) must converge on the next clone attempt, with no local
+/// commit and the remote content intact.
+#[test]
+fn interrupted_clone_at_every_state_converges() {
+    let tmp = tempfile::tempdir().unwrap();
+    let remote = tmp.path().join("remote.git");
+    let remote_str = remote.to_string_lossy().to_string();
+    run(&["init-remote", &remote_str]);
+
+    let a = tmp.path().join("a").to_string_lossy().to_string();
+    run(&["init", &a, &remote_str]);
+    run(&["edit", &a, "note.md", "cloned content\n"]);
+    run(&["sync", &a]);
+    let remote_tip = remote_main_oid(&remote);
+
+    for (i, state) in ["fetching", "materializing"].iter().enumerate() {
+        let c = tmp
+            .path()
+            .join(format!("clone-{i}"))
+            .to_string_lossy()
+            .to_string();
+        run(&["init", &c, &remote_str]);
+        run_aborting(&["clone", &c], state);
+
+        run(&["clone", &c]);
+        assert_eq!(
+            std::fs::read_to_string(tmp.path().join(format!("clone-{i}/note.md"))).unwrap(),
+            "cloned content\n",
+            "content materialized after abort at {state}"
+        );
+        let status = run(&["status", &c]);
+        assert!(
+            status.contains(&format!("head: {remote_tip}")),
+            "branch adopted the remote tip after abort at {state}: {status}"
+        );
+
+        // Idempotent: a second clone is a no-op, not a duplicate commit.
+        run(&["clone", &c]);
+        assert_eq!(remote_main_oid(&remote), remote_tip);
+    }
+}
+
 #[test]
 fn interrupted_merge_conflict_still_converges() {
     let tmp = tempfile::tempdir().unwrap();

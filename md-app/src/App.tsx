@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { FileText } from "lucide-react";
@@ -11,17 +11,22 @@ import { useVault } from "./hooks/useVault";
 import { useTypography } from "./hooks/useTypography";
 import { useUpdate } from "./hooks/useUpdate";
 import { useBackClose } from "./hooks/useBackClose";
-import { Workspace } from "./components/quire/Workspace";
 import { UpdateBanner } from "./components/quire/UpdateBanner";
-import { Welcome } from "./components/Welcome";
-import ConflictCard from "./components/ConflictCard";
 import ClipboardMenu from "./components/ui/ClipboardMenu";
-import AddVaultDialog from "./components/dialogs/AddVaultDialog";
 import CredentialsDialog from "./components/dialogs/CredentialsDialog";
 import TypographySettingsDialog from "./components/dialogs/TypographySettingsDialog";
 import VaultSetupDialog from "./components/dialogs/VaultSetupDialog";
 import VaultSettingsDialog from "./components/dialogs/VaultSettingsDialog";
-import VaultsDialog from "./components/dialogs/VaultsDialog";
+
+// Phase-exclusive surfaces are code-split: the landing screen never pays for
+// the editor, and the vault never pays for the welcome screen.
+const Workspace = lazy(() =>
+  import("./components/quire/Workspace").then((m) => ({ default: m.Workspace })),
+);
+const Welcome = lazy(() => import("./components/Welcome").then((m) => ({ default: m.Welcome })));
+const ConflictCard = lazy(() => import("./components/ConflictCard"));
+const AddVaultDialog = lazy(() => import("./components/dialogs/AddVaultDialog"));
+const VaultsDialog = lazy(() => import("./components/dialogs/VaultsDialog"));
 
 /** Boot probes the default folder: not a vault yet → landing screen. */
 type Phase = "probing" | "landing" | "vault";
@@ -236,43 +241,45 @@ export default function App() {
         <div className="bg-destructive/10 px-4 py-1.5 text-xs text-destructive">{error}</div>
       )}
 
-      {phase === "vault" && status && status.conflicts.length > 0 && (
-        <ConflictCard
-          dir={dir}
-          conflicts={status.conflicts}
-          busy={busy}
-          onResolved={() => void vault.refresh()}
-        />
-      )}
-
-      {phase === "vault" ? (
-        <div className="flex min-h-0 flex-1">
-          <Workspace
-            vault={vault}
-            dark={!isLight}
-            onCheckUpdates={() => void updater.checkNow()}
-            onToggleTheme={toggleTheme}
-            onOpenFolder={() => (isMobile ? setListOpen(true) : void pickVault())}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onOpenTypography={() => setTypographyOpen(true)}
+      <Suspense fallback={null}>
+        {phase === "vault" && status && status.conflicts.length > 0 && (
+          <ConflictCard
+            dir={dir}
+            conflicts={status.conflicts}
+            busy={busy}
+            onResolved={() => void vault.refresh()}
           />
-        </div>
-      ) : (
-        <Welcome
-          busy={busy}
-          dark={!isLight}
-          isMobile={isMobile}
-          defaultDir={dir}
-          vaultsHome={vaultsHome}
-          vaultCount={vaultList.length}
-          onToggleTheme={toggleTheme}
-          onOpenFolder={() => void pickVault()}
-          onCreateVault={() => void connectVault(dir, null)}
-          onCreateRequested={() => openAdd("create")}
-          onCloneRequested={() => openAdd("clone")}
-          onListVaults={() => setListOpen(true)}
-        />
-      )}
+        )}
+
+        {phase === "vault" ? (
+          <div className="flex min-h-0 flex-1">
+            <Workspace
+              vault={vault}
+              dark={!isLight}
+              onCheckUpdates={() => void updater.checkNow()}
+              onToggleTheme={toggleTheme}
+              onOpenFolder={() => (isMobile ? setListOpen(true) : void pickVault())}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenTypography={() => setTypographyOpen(true)}
+            />
+          </div>
+        ) : (
+          <Welcome
+            busy={busy}
+            dark={!isLight}
+            isMobile={isMobile}
+            defaultDir={dir}
+            vaultsHome={vaultsHome}
+            vaultCount={vaultList.length}
+            onToggleTheme={toggleTheme}
+            onOpenFolder={() => void pickVault()}
+            onCreateVault={() => void connectVault(dir, null)}
+            onCreateRequested={() => openAdd("create")}
+            onCloneRequested={() => openAdd("clone")}
+            onListVaults={() => setListOpen(true)}
+          />
+        )}
+      </Suspense>
 
       <VaultSettingsDialog
         open={settingsOpen}
@@ -318,7 +325,7 @@ export default function App() {
 
       {/* Mobile-only: create/clone vault manager + vault picker (no folder dialog). */}
       {isMobile && (
-        <>
+        <Suspense fallback={null}>
           <AddVaultDialog
             key={`add-${addMode}-${addSeq}`}
             open={addOpen}
@@ -348,7 +355,7 @@ export default function App() {
             onSignIn={onCloneSignIn}
             purpose="clone"
           />
-        </>
+        </Suspense>
       )}
 
       {/* Cross-platform Cut/Copy/Paste right-click menu (also owns the

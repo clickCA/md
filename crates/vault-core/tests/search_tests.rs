@@ -58,10 +58,11 @@ fn external_edit_is_visible_without_reindex() {
         .search("rewritten", 20)
         .expect("search after external edit");
     assert_eq!(paths(&hits), vec!["a.md"]);
-    assert!(v
-        .search("original", 20)
-        .expect("stale term must vanish")
-        .is_empty());
+    assert!(
+        v.search("original", 20)
+            .expect("stale term must vanish")
+            .is_empty()
+    );
 }
 
 #[test]
@@ -227,4 +228,28 @@ fn corrupt_update_path_also_recovers() {
 
     assert_eq!(v.search("needle", 10).expect("search recovers").len(), 2);
     assert!(integrity_ok(&v));
+}
+
+/// The FTS query strips punctuation the tokenizer splits on; when that makes
+/// the query different from what the user typed, an empty FTS result must not
+/// be trusted as "no match" — the literal scan decides.
+#[test]
+fn punctuation_terms_fall_back_to_literal_scan() {
+    let (_tmp, v) = setup();
+    v.write_note("code.md", "see foo-bar and v1.2 here\n")
+        .unwrap();
+
+    assert_eq!(paths(&v.search("foo-bar", 20).unwrap()), vec!["code.md"]);
+    assert_eq!(paths(&v.search("v1.2", 20).unwrap()), vec!["code.md"]);
+}
+
+/// FTS folds diacritics; the per-line extraction must agree or it silently
+/// drops hits the index found (query without accent, content with one).
+#[test]
+fn diacritic_folded_terms_match_like_the_index() {
+    let (_tmp, v) = setup();
+    v.write_note("fr.md", "café notes\n").unwrap();
+
+    assert_eq!(paths(&v.search("cafe", 20).unwrap()), vec!["fr.md"]);
+    assert_eq!(paths(&v.search("café", 20).unwrap()), vec!["fr.md"]);
 }

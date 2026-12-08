@@ -43,10 +43,7 @@ pub async fn save_image(dir: String, data: String, ext: String) -> Result<String
 pub async fn read_file_bytes(dir: String, path: String) -> Result<String, AppError> {
     super::blocking(move || {
         let vault = open_vault(&dir)?;
-        let p = vault.root.join(&path);
-        if !p.starts_with(&vault.root) {
-            return Err(AppError::PathEscape(path));
-        }
+        let p = super::contained_path(&vault.root, &path)?;
         let bytes = std::fs::read(&p)?;
         Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
     })
@@ -59,9 +56,6 @@ pub async fn read_file_bytes(dir: String, path: String) -> Result<String, AppErr
 #[tracing::instrument(level = "debug", err)]
 pub fn vault_path(dir: String, path: String) -> Result<String, AppError> {
     let vault = open_vault(&dir)?;
-    let p = vault.root.join(&path);
-    if !p.starts_with(&vault.root) {
-        return Err(AppError::PathEscape(path));
-    }
+    let p = super::contained_path(&vault.root, &path)?;
     Ok(p.to_string_lossy().to_string())
 }

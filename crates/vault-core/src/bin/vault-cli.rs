@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use std::path::PathBuf;
 use std::process::exit;
 use vault_core::git_backend::GitBackend;
@@ -15,6 +15,7 @@ commands:
   edit <vault-dir> <note-path> <content>
   append <vault-dir> <note-path> <content>
   rm <vault-dir> <note-path>
+  clone <vault-dir>
   sync <vault-dir>
   status <vault-dir>
   bench <vault-dir> [notes] [words]
@@ -71,6 +72,11 @@ fn main() -> Result<()> {
             let note = rest.get(1).cloned().unwrap_or_else(|| usage());
             v.delete_note(&note)?;
             println!("deleted {note}");
+        }
+        "clone" => {
+            let v = Vault::open(&vault_path(rest.first().cloned()))?;
+            let outcome = sync::clone_with(&v, None)?;
+            println!("{}", serde_outcome(&outcome));
         }
         "sync" => {
             let v = Vault::open(&vault_path(rest.first().cloned()))?;

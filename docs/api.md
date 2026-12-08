@@ -61,7 +61,9 @@ at `error` level with the span context. Verbosity is controlled by `RUST_LOG` (d
 - `vault_sync` runs one idempotent cycle: commit pending → fetch → merge → push.
   The **engine** has no background scheduler: a cycle only runs when invoked.
   The UI invokes it on the user's sync button *and* automatically (debounced
-  after edits, on refocus) per `docs/adr/2026-10-30-auto-sync.md`.
+  after edits, on refocus) per `docs/adr/2026-10-30-auto-sync.md`; concurrent
+  calls for one vault serialize in the engine, and editing is never blocked
+  by a running cycle.
 - `vault_clone` is create-with-remote + one clone cycle (fetch → materialize) into
   `<app data>/vaults/<name>`. `name` is optional — the backend derives a slug from
   the URL (`owner/repo.git` → `owner-repo`, sanitized). SSH remotes are rejected

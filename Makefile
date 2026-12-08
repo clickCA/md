@@ -31,7 +31,7 @@ BENCH_WORDS ?= 120
 .PHONY: help setup dev dev-landing dev-web lint lint-js lint-rust \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-web test-property soak build build-js build-landing build-web build-rust \
-        deploy-web web-smoke docker-ci android android-debug android-e2e android-log pacman-publish bench bench-check check clean
+        bundle-check supply-chain deploy-web web-smoke docker-ci android android-debug android-e2e android-log pacman-publish bench bench-check check clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -108,6 +108,12 @@ web-smoke: build-web ## Boot the built web app in Chromium and create a vault en
 build-rust: ## Compile the Rust workspace
 	$(CARGO) build --workspace
 
+bundle-check: ## Enforce the frontend bundle budget (run after make build-js)
+	$(PNPM) --filter md-app size
+
+supply-chain: ## Rust supply-chain policy (cargo-deny: advisories, licenses, bans, sources) — needs cargo-deny
+	$(CARGO) deny check
+
 docker-ci: ## Build the CI builder image (baked Tauri Linux deps) — used by ci.yml / release.yml
 	docker build -t ghcr.io/clickca/md-ci:latest ./docker/ci
 
@@ -161,7 +167,7 @@ android-e2e: ## Run the Android e2e suite on a booted emulator/device (installs 
 android-log: ## Follow the app's logcat output for a connected device
 	$(HOME)/Android/Sdk/platform-tools/adb logcat --pid=$$($(HOME)/Android/Sdk/platform-tools/adb shell pidof -s com.clickca.md)
 
-check: lint format-check typecheck test build build-landing ## Full verification suite (mirrors CI)
+check: lint format-check typecheck test build build-landing bundle-check ## Full verification suite (mirrors CI)
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
