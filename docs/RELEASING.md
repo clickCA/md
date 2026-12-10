@@ -2,6 +2,12 @@
 
 `main` is integration; `release` is what ships.
 
+**Is it one click?** No. The promote step is one click, but it only moves
+`main` → `release`. Shipping still needs a locally cut tag (tag pushes made with
+`GITHUB_TOKEN` do not trigger workflows), and then the Release workflow runs by
+itself. Distribution surfaces (landing button, pacman repo, Android APK) follow
+the same tag push when their feature flags/secrets are configured.
+
 ## Flow
 
 1. **Land work on `main`** — PRs only, CI gates every change.
@@ -77,6 +83,40 @@
    for the button, and **`make pacman-publish`** for the pacman repo (needs
    `gh`, `makepkg`, `repo-add`, and a `wrangler login`); publish.sh commits the
    `packaging/arch/PKGBUILD` bump to `main` when run there directly.
+
+## Access control (maintainers only)
+
+Anyone who can push a `v*` tag can ship a release, so the tag namespace is the
+real release permission. Keep it maintainer-only.
+
+**Current repository state (verified 2026-12-10):**
+
+- `main`: PR required, required CI checks (Frontend, Landing, Rust), force-push
+  and deletion blocked.
+- `release`: force-push and deletion blocked, but no PR/CI requirement.
+- `v*` tags: **not protected**; no deployment environments exist; the Release
+  workflow runs without an approval gate.
+- Repo secrets (signing key, Android keystore, Cloudflare token) are
+  repository-level, manageable only by admins.
+
+**Recommended hardening:**
+
+1. **Tag ruleset** for `refs/tags/v*` (Settings → Rules → Rulesets → New tag
+   ruleset): restrict creations to the maintainer/admin role, block updates and
+   deletions. This is what actually stops a non-maintainer from publishing.
+2. **`release` environment with required reviewers** (Settings →
+   Environments): add `environment: release` to `release.yml` and
+   `publish-distributions.yml`, restrict deployment to `v*` tags, and move the
+   signing/keystore/Cloudflare secrets into that environment. An unapproved
+   tag push then builds nothing and exposes no secrets.
+3. **CODEOWNERS** for `.github/workflows/`, `docs/RELEASING.md`,
+   `packaging/` and `md-app/src-tauri/tauri.conf.json`.
+4. Keep repository write access for maintainers only: GitHub's *maintain*
+   role cannot manage secrets or environments, so release authority follows
+   the admin role (or a dedicated release team).
+
+`workflow_dispatch` ("Promote to release") already requires write access, but
+promotion alone ships nothing — the tag is the gate.
 
 ## Pre-release reliability scorecard
 
