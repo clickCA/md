@@ -37,6 +37,7 @@ permissions:
 jobs:
   landing:
     name: Landing (md-landing)
+    environment: release
     runs-on: ubuntu-latest
     if: vars.DISTRIBUTION_PUBLISH_ENABLED == 'true'
     env:
@@ -138,6 +139,7 @@ jobs:
 
   pacman:
     name: Pacman repo (md-repo)
+    environment: release
     runs-on: ubuntu-latest
     if: vars.DISTRIBUTION_PUBLISH_ENABLED == 'true'
     # makepkg + repo-add come with the container; gh/node/pnpm are installed

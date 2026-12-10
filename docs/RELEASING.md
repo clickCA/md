@@ -89,34 +89,28 @@ the same tag push when their feature flags/secrets are configured.
 Anyone who can push a `v*` tag can ship a release, so the tag namespace is the
 real release permission. Keep it maintainer-only.
 
-**Current repository state (verified 2026-12-10):**
+**In place (verified 2026-12-10):**
 
+- `v*` tags: ruleset *v\* tags: maintainers only* blocks creation, update and
+  deletion for everyone except the admin/maintain repository roles. This is
+  what actually stops a non-maintainer from publishing, and it also prevents
+  re-pointing a tag while its release is in flight.
+- `release` environment: required reviewer approval, deployments restricted to
+  `v*` tags. `release.yml` and `publish-distributions.yml` reference it, so an
+  unapproved tag push builds and publishes nothing.
 - `main`: PR required, required CI checks (Frontend, Landing, Rust), force-push
   and deletion blocked.
-- `release`: force-push and deletion blocked, but no PR/CI requirement.
-- `v*` tags: **not protected**; no deployment environments exist; the Release
-  workflow runs without an approval gate.
-- Repo secrets (signing key, Android keystore, Cloudflare token) are
-  repository-level, manageable only by admins.
+- `release`: force-push and deletion blocked.
+- `.github/CODEOWNERS` covers the workflows, this document, `packaging/` and
+  `tauri.conf.json`, so release-critical changes request a maintainer review.
 
-**Recommended hardening:**
-
-1. **Tag ruleset** for `refs/tags/v*` (Settings → Rules → Rulesets → New tag
-   ruleset): restrict creations to the maintainer/admin role, block updates and
-   deletions. This is what actually stops a non-maintainer from publishing.
-2. **`release` environment with required reviewers** (Settings →
-   Environments): add `environment: release` to `release.yml` and
-   `publish-distributions.yml`, restrict deployment to `v*` tags, and move the
-   signing/keystore/Cloudflare secrets into that environment. An unapproved
-   tag push then builds nothing and exposes no secrets.
-3. **CODEOWNERS** for `.github/workflows/`, `docs/RELEASING.md`,
-   `packaging/` and `md-app/src-tauri/tauri.conf.json`.
-4. Keep repository write access for maintainers only: GitHub's *maintain*
-   role cannot manage secrets or environments, so release authority follows
-   the admin role (or a dedicated release team).
-
-`workflow_dispatch` ("Promote to release") already requires write access, but
-promotion alone ships nothing — the tag is the gate.
+**One manual step left:** move the signing/keystore/Cloudflare secrets from
+repository secrets to *Settings → Environments → release → Secrets* (their
+values are not readable from the API, so this is done in the UI). Until then
+the builds still work from repository secrets, but the approval gate is the
+only barrier around them. Keep write access to maintainers: the *maintain*
+role cannot manage secrets or environments, so release authority follows the
+admin role (or a dedicated release team).
 
 ## Pre-release reliability scorecard
 

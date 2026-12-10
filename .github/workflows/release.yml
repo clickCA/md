@@ -25,6 +25,8 @@ concurrency:
 jobs:
   linux:
     name: Desktop (ubuntu-latest)
+    # Maintainer approval + v* tag policy; signing secrets belong here.
+    environment: release
     runs-on: ubuntu-latest
     # Tauri Linux prerequisites are baked into the CI builder image (rebuilt
     # on main by docker-ci.yml) — no apt on the runner. The image is private,
@@ -82,6 +84,7 @@ jobs:
 
   desktop:
     name: Desktop (${{ matrix.os }})
+    environment: release
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
@@ -153,6 +156,7 @@ jobs:
   #   gh variable set ANDROID_RELEASE_ENABLED --body true
   android:
     name: Android (arm64 APK)
+    environment: release
     runs-on: ubuntu-latest
     if: vars.ANDROID_RELEASE_ENABLED == 'true'
     permissions:
