@@ -70,16 +70,16 @@ impl std::error::Error for FfiError {}
 
 pub type FfiResult<T> = Result<T, FfiError>;
 
-/// Credentials for one sync/clone call. Used only for the duration of the
+/// VaultCredentials for one sync/clone call. Used only for the duration of the
 /// call, never persisted or logged (same rule as `docs/api.md`).
 #[derive(Debug, Clone, serde::Deserialize, uniffi::Record)]
-pub struct Credentials {
+pub struct VaultCredentials {
     pub username: String,
     pub password: String,
 }
 
-impl From<&Credentials> for vault_core::git_backend::Credentials {
-    fn from(creds: &Credentials) -> Self {
+impl From<&VaultCredentials> for vault_core::git_backend::Credentials {
+    fn from(creds: &VaultCredentials) -> Self {
         Self {
             username: creds.username.clone(),
             password: creds.password.clone(),
@@ -150,7 +150,7 @@ pub struct SearchHit {
 // containment, assembly, and classification live in core/, this crate is
 // only marshalling. No Vault::open, no fs access, no logic here.
 
-fn to_client_creds(credentials: Option<&Credentials>) -> Option<vault_client::Credentials> {
+fn to_client_creds(credentials: Option<&VaultCredentials>) -> Option<vault_client::Credentials> {
     credentials.map(|c| vault_client::Credentials {
         username: c.username.clone(),
         password: c.password.clone(),
@@ -215,13 +215,13 @@ pub fn search_notes(root: &str, query: &str, limit: u32) -> FfiResult<Vec<Search
 
 /// One idempotent sync cycle against the primary remote:
 /// commit pending → fetch → merge → push.
-pub fn vault_sync(root: &str, credentials: Option<&Credentials>) -> FfiResult<SyncResult> {
+pub fn vault_sync(root: &str, credentials: Option<&VaultCredentials>) -> FfiResult<SyncResult> {
     Ok(ops::vault_sync(Path::new(root), to_client_creds(credentials).as_ref())?.into())
 }
 
 /// Clone-like initial pull into a freshly created vault (vault must
 /// already exist with its remote configured — see [`vault_clone_url`]).
-pub fn vault_clone(root: &str, credentials: Option<&Credentials>) -> FfiResult<SyncResult> {
+pub fn vault_clone(root: &str, credentials: Option<&VaultCredentials>) -> FfiResult<SyncResult> {
     Ok(ops::clone_existing(Path::new(root), to_client_creds(credentials).as_ref())?.into())
 }
 
@@ -231,7 +231,7 @@ pub fn vault_clone(root: &str, credentials: Option<&Credentials>) -> FfiResult<S
 pub fn vault_clone_url(
     root: &str,
     remote_url: &str,
-    credentials: Option<&Credentials>,
+    credentials: Option<&VaultCredentials>,
 ) -> FfiResult<SyncResult> {
     vault_core::Vault::validate_remote_url(remote_url)
         .map_err(|e| FfiError::from(vault_client::ClientError::from(e)))?;

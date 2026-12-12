@@ -31,7 +31,7 @@ use std::panic::AssertUnwindSafe;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{Credentials, FfiError, FfiResult};
+use crate::{VaultCredentials, FfiError, FfiResult};
 
 /// Wire protocol version stamped on every response envelope. Bump on any
 /// breaking request/response shape change; clients must refuse unknown
@@ -127,7 +127,7 @@ enum Request {
     VaultSync {
         root: String,
         #[serde(default)]
-        credentials: Option<Credentials>,
+        credentials: Option<VaultCredentials>,
     },
     /// Create-with-remote + clone in one call (`docs/api.md` vault_clone,
     /// with the destination root explicit — see lib.rs).
@@ -136,7 +136,7 @@ enum Request {
         #[serde(rename = "remoteUrl")]
         remote_url: String,
         #[serde(default)]
-        credentials: Option<Credentials>,
+        credentials: Option<VaultCredentials>,
     },
 }
 

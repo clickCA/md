@@ -641,64 +641,6 @@ public func FfiConverterTypeConflict_lift(_ buf: RustBuffer) throws -> Conflict 
 }
 
 
-/**
- * Credentials for one sync/clone call. Used only for the duration of the
- * call, never persisted or logged (same rule as `docs/api.md`).
- */
-public struct Credentials: Equatable, Hashable {
-    public var username: String
-    public var password: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(username: String, password: String) {
-        self.username = username
-        self.password = password
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension Credentials: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCredentials: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Credentials {
-        return
-            try Credentials(
-                username: FfiConverterString.read(from: &buf), 
-                password: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: Credentials, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.username, into: &buf)
-        FfiConverterString.write(value.password, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCredentials_lift(_ buf: RustBuffer) throws -> Credentials {
-    return try FfiConverterTypeCredentials.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeCredentials_lower(_ value: Credentials) -> RustBuffer {
-    return FfiConverterTypeCredentials.lower(value)
-}
-
-
 public struct SearchHit: Equatable, Hashable {
     public var path: String
     public var matches: [SearchMatch]
@@ -868,6 +810,64 @@ public func FfiConverterTypeSyncResult_lift(_ buf: RustBuffer) throws -> SyncRes
     return FfiConverterTypeSyncResult.lower(value)
 }
 
+
+/**
+ * VaultCredentials for one sync/clone call. Used only for the duration of the
+ * call, never persisted or logged (same rule as `docs/api.md`).
+ */
+public struct VaultCredentials: Equatable, Hashable {
+    public var username: String
+    public var password: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(username: String, password: String) {
+        self.username = username
+        self.password = password
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VaultCredentials: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVaultCredentials: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VaultCredentials {
+        return
+            try VaultCredentials(
+                username: FfiConverterString.read(from: &buf), 
+                password: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VaultCredentials, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.username, into: &buf)
+        FfiConverterString.write(value.password, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVaultCredentials_lift(_ buf: RustBuffer) throws -> VaultCredentials {
+    return try FfiConverterTypeVaultCredentials.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVaultCredentials_lower(_ value: VaultCredentials) -> RustBuffer {
+    return FfiConverterTypeVaultCredentials.lower(value)
+}
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -895,8 +895,8 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeCredentials: FfiConverterRustBuffer {
-    typealias SwiftType = Credentials?
+fileprivate struct FfiConverterOptionTypeVaultCredentials: FfiConverterRustBuffer {
+    typealias SwiftType = VaultCredentials?
 
     public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
         guard let value = value else {
@@ -904,13 +904,13 @@ fileprivate struct FfiConverterOptionTypeCredentials: FfiConverterRustBuffer {
             return
         }
         writeInt(&buf, Int8(1))
-        FfiConverterTypeCredentials.write(value, into: &buf)
+        FfiConverterTypeVaultCredentials.write(value, into: &buf)
     }
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
-        case 1: return try FfiConverterTypeCredentials.read(from: &buf)
+        case 1: return try FfiConverterTypeVaultCredentials.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -1193,13 +1193,13 @@ public func searchNotes(root: String, query: String, limit: UInt32)throws  -> [S
     )
 })
 }
-public func vaultCloneUrl(root: String, remoteUrl: String, credentials: Credentials?)throws  -> SyncResult  {
+public func vaultCloneUrl(root: String, remoteUrl: String, credentials: VaultCredentials?)throws  -> SyncResult  {
     return try  FfiConverterTypeSyncResult_lift(try rustCallWithError(FfiConverterTypeVaultClientError_lift) {
         uniffiCallStatus in
     uniffi_vault_ffi_fn_func_vault_clone_url(
         FfiConverterString.lower(root),
         FfiConverterString.lower(remoteUrl),
-        FfiConverterOptionTypeCredentials.lower(credentials),uniffiCallStatus
+        FfiConverterOptionTypeVaultCredentials.lower(credentials),uniffiCallStatus
     )
 })
 }
@@ -1220,12 +1220,12 @@ public func vaultIsVault(root: String) -> Bool  {
     )
 })
 }
-public func vaultSync(root: String, credentials: Credentials?)throws  -> SyncResult  {
+public func vaultSync(root: String, credentials: VaultCredentials?)throws  -> SyncResult  {
     return try  FfiConverterTypeSyncResult_lift(try rustCallWithError(FfiConverterTypeVaultClientError_lift) {
         uniffiCallStatus in
     uniffi_vault_ffi_fn_func_vault_sync(
         FfiConverterString.lower(root),
-        FfiConverterOptionTypeCredentials.lower(credentials),uniffiCallStatus
+        FfiConverterOptionTypeVaultCredentials.lower(credentials),uniffiCallStatus
     )
 })
 }
@@ -1272,7 +1272,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_vault_ffi_checksum_func_search_notes() != 15675) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_vault_ffi_checksum_func_vault_clone_url() != 44355) {
+    if (uniffi_vault_ffi_checksum_func_vault_clone_url() != 23734) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vault_ffi_checksum_func_vault_create() != 64177) {
@@ -1281,7 +1281,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_vault_ffi_checksum_func_vault_is_vault() != 1207) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_vault_ffi_checksum_func_vault_sync() != 56434) {
+    if (uniffi_vault_ffi_checksum_func_vault_sync() != 39729) {
         return InitializationResult.apiChecksumMismatch
     }
 

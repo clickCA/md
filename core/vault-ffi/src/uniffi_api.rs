@@ -9,7 +9,7 @@
 
 use vault_client::VaultClientError;
 
-use crate::{Credentials, FfiError, SearchHit, SyncResult};
+use crate::{VaultCredentials, FfiError, SearchHit, SyncResult};
 
 fn map_err(e: FfiError) -> VaultClientError {
     vault_client::ClientError {
@@ -66,7 +66,7 @@ pub fn search_notes(
 #[uniffi::export]
 pub fn vault_sync(
     root: String,
-    credentials: Option<Credentials>,
+    credentials: Option<VaultCredentials>,
 ) -> Result<SyncResult, VaultClientError> {
     crate::vault_sync(&root, credentials.as_ref()).map_err(map_err)
 }
@@ -95,7 +95,7 @@ pub fn md_diff_lines(base: String, current: String) -> Vec<md_syntax::DiffLine> 
 pub fn vault_clone_url(
     root: String,
     remote_url: String,
-    credentials: Option<Credentials>,
+    credentials: Option<VaultCredentials>,
 ) -> Result<SyncResult, VaultClientError> {
     crate::vault_clone_url(&root, &remote_url, credentials.as_ref()).map_err(map_err)
 }

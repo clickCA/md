@@ -963,7 +963,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vault_ffi_checksum_func_search_notes() and 0xFFFF) != 15675) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_func_vault_clone_url() and 0xFFFF) != 44355) {
+    if ((lib.uniffi_vault_ffi_checksum_func_vault_clone_url() and 0xFFFF) != 23734) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vault_ffi_checksum_func_vault_create() and 0xFFFF) != 64177) {
@@ -972,7 +972,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vault_ffi_checksum_func_vault_is_vault() and 0xFFFF) != 1207) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_func_vault_sync() and 0xFFFF) != 56434) {
+    if ((lib.uniffi_vault_ffi_checksum_func_vault_sync() and 0xFFFF) != 39729) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1225,48 +1225,6 @@ public object FfiConverterTypeConflict: FfiConverterRustBuffer<Conflict> {
 
 
 
-/**
- * Credentials for one sync/clone call. Used only for the duration of the
- * call, never persisted or logged (same rule as `docs/api.md`).
- */
-data class Credentials (
-    var `username`: kotlin.String
-    , 
-    var `password`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCredentials: FfiConverterRustBuffer<Credentials> {
-    override fun read(buf: ByteBuffer): Credentials {
-        return Credentials(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Credentials) = (
-            FfiConverterString.allocationSize(value.`username`) +
-            FfiConverterString.allocationSize(value.`password`)
-    )
-
-    override fun write(value: Credentials, buf: ByteBuffer) {
-            FfiConverterString.write(value.`username`, buf)
-            FfiConverterString.write(value.`password`, buf)
-    }
-}
-
-
-
 data class SearchHit (
     var `path`: kotlin.String
     , 
@@ -1391,6 +1349,48 @@ public object FfiConverterTypeSyncResult: FfiConverterRustBuffer<SyncResult> {
 
 
 
+/**
+ * VaultCredentials for one sync/clone call. Used only for the duration of the
+ * call, never persisted or logged (same rule as `docs/api.md`).
+ */
+data class VaultCredentials (
+    var `username`: kotlin.String
+    , 
+    var `password`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVaultCredentials: FfiConverterRustBuffer<VaultCredentials> {
+    override fun read(buf: ByteBuffer): VaultCredentials {
+        return VaultCredentials(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VaultCredentials) = (
+            FfiConverterString.allocationSize(value.`username`) +
+            FfiConverterString.allocationSize(value.`password`)
+    )
+
+    override fun write(value: VaultCredentials, buf: ByteBuffer) {
+            FfiConverterString.write(value.`username`, buf)
+            FfiConverterString.write(value.`password`, buf)
+    }
+}
+
+
+
 
 /**
  * @suppress
@@ -1427,28 +1427,28 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeCredentials: FfiConverterRustBuffer<Credentials?> {
-    override fun read(buf: ByteBuffer): Credentials? {
+public object FfiConverterOptionalTypeVaultCredentials: FfiConverterRustBuffer<VaultCredentials?> {
+    override fun read(buf: ByteBuffer): VaultCredentials? {
         if (buf.get().toInt() == 0) {
             return null
         }
-        return FfiConverterTypeCredentials.read(buf)
+        return FfiConverterTypeVaultCredentials.read(buf)
     }
 
-    override fun allocationSize(value: Credentials?): ULong {
+    override fun allocationSize(value: VaultCredentials?): ULong {
         if (value == null) {
             return 1UL
         } else {
-            return 1UL + FfiConverterTypeCredentials.allocationSize(value)
+            return 1UL + FfiConverterTypeVaultCredentials.allocationSize(value)
         }
     }
 
-    override fun write(value: Credentials?, buf: ByteBuffer) {
+    override fun write(value: VaultCredentials?, buf: ByteBuffer) {
         if (value == null) {
             buf.put(0)
         } else {
             buf.put(1)
-            FfiConverterTypeCredentials.write(value, buf)
+            FfiConverterTypeVaultCredentials.write(value, buf)
         }
     }
 }
@@ -1807,7 +1807,7 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
     }
     
 
-    @Throws(VaultClientException::class) fun `vaultCloneUrl`(`root`: kotlin.String, `remoteUrl`: kotlin.String, `credentials`: Credentials?): SyncResult {
+    @Throws(VaultClientException::class) fun `vaultCloneUrl`(`root`: kotlin.String, `remoteUrl`: kotlin.String, `credentials`: VaultCredentials?): SyncResult {
             return FfiConverterTypeSyncResult.lift(
     uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_vault_clone_url(
@@ -1815,7 +1815,7 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
         
         FfiConverterString.lower(`root`),
         FfiConverterString.lower(`remoteUrl`),
-        FfiConverterOptionalTypeCredentials.lower(`credentials`),_status)
+        FfiConverterOptionalTypeVaultCredentials.lower(`credentials`),_status)
 }
     )
     }
@@ -1845,14 +1845,14 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
     }
     
 
-    @Throws(VaultClientException::class) fun `vaultSync`(`root`: kotlin.String, `credentials`: Credentials?): SyncResult {
+    @Throws(VaultClientException::class) fun `vaultSync`(`root`: kotlin.String, `credentials`: VaultCredentials?): SyncResult {
             return FfiConverterTypeSyncResult.lift(
     uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_vault_sync(
     
         
         FfiConverterString.lower(`root`),
-        FfiConverterOptionalTypeCredentials.lower(`credentials`),_status)
+        FfiConverterOptionalTypeVaultCredentials.lower(`credentials`),_status)
 }
     )
     }
