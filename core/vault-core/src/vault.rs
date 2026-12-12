@@ -3,7 +3,7 @@ use crate::git_backend::{GitBackend, Oid, Tree, TreeEntry};
 use crate::gix_backend::GixBackend;
 use anyhow::{Result, anyhow};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Monotonic suffix so concurrent writers never share a temp name.
@@ -78,6 +78,53 @@ pub fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Resolve `rel` inside `root`, rejecting escapes (REL-11). Free-function
+/// form of [`Vault::resolve_inside`] for callers that hold a root path but
+/// no open vault. See the method docs for the exact rules.
+pub fn contained_path(root: &Path, rel: &str) -> Result<PathBuf> {
+    let joined = root.join(rel);
+    let mut normalized = PathBuf::new();
+    for comp in joined.components() {
+        match comp {
+            Component::ParentDir => {
+                // `pop` refuses to climb above a root/prefix; the result
+                // then no longer starts with the vault root and is
+                // rejected below.
+                normalized.pop();
+            }
+            Component::CurDir => {}
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    if !normalized.starts_with(root) {
+        return Err(crate::error::PathEscape {
+            path: rel.to_string(),
+        }
+        .into());
+    }
+    // Symlink escape: canonicalize the deepest existing ancestor and
+    // require it to stay under the canonical root. Nonexistent tail
+    // segments are lexical by construction (no `..` remains).
+    let canon_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let mut probe = normalized.clone();
+    loop {
+        if probe.exists() {
+            let canon = probe.canonicalize()?;
+            if !canon.starts_with(&canon_root) {
+                return Err(crate::error::PathEscape {
+                    path: rel.to_string(),
+                }
+                .into());
+            }
+            break;
+        }
+        if !probe.pop() {
+            break;
+        }
+    }
+    Ok(normalized)
+}
+
 pub struct Vault {
     pub root: PathBuf,
     pub git: GixBackend,
@@ -119,13 +166,55 @@ impl Vault {
         Self::at(root, GixBackend::open(root)?)
     }
 
+    /// Resolve a vault-relative path, rejecting anything that escapes the
+    /// vault root (REL-11) — the single containment check for the engine.
+    /// Lexical normalization first (`dir/../note.md` stays inside and is
+    /// allowed; `../` climbs are rejected), then a symlink check on the
+    /// deepest existing ancestor so a symlinked directory inside the
+    /// vault cannot smuggle writes outside it.
+    pub fn resolve_inside(&self, rel: &str) -> Result<PathBuf> {
+        contained_path(&self.root, rel)
+    }
+
     pub fn write_note(&self, rel: &str, content: &str) -> Result<()> {
-        let path = self.root.join(rel);
+        let path = self.resolve_inside(rel)?;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
         atomic_write(&path, content.as_bytes())?;
         Ok(())
+    }
+
+    /// Read a note's UTF-8 content (containment-checked).
+    pub fn read_note(&self, rel: &str) -> Result<String> {
+        Ok(fs::read_to_string(self.resolve_inside(rel)?)?)
+    }
+
+    /// Read raw bytes of a vault-relative file (containment-checked).
+    pub fn read_bytes(&self, rel: &str) -> Result<Vec<u8>> {
+        Ok(fs::read(self.resolve_inside(rel)?)?)
+    }
+
+    /// Rename a note inside the vault, creating the destination's parent
+    /// folders and pruning the source folder if the rename empties it.
+    pub fn move_note(&self, from: &str, to: &str) -> Result<()> {
+        let src = self.resolve_inside(from)?;
+        let dst = self.resolve_inside(to)?;
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::rename(&src, &dst)?;
+        if let Some(parent) = src.parent()
+            && parent != self.root
+        {
+            let _ = fs::remove_dir(parent);
+        }
+        Ok(())
+    }
+
+    /// Create a folder (and parents) inside the vault.
+    pub fn create_folder(&self, rel: &str) -> Result<()> {
+        Ok(fs::create_dir_all(self.resolve_inside(rel)?)?)
     }
 
     /// Save `content` only if the note on disk still matches `base` — the
@@ -134,7 +223,7 @@ impl Vault {
     /// docs/PRODUCT_REQUIREMENTS.md): a stale editor buffer must never
     /// clobber newer external changes; the caller reconciles instead.
     pub fn write_note_checked(&self, rel: &str, content: &str, base: &str) -> Result<()> {
-        let path = self.root.join(rel);
+        let path = self.resolve_inside(rel)?;
         let disk = fs::read_to_string(&path).map_err(|_| StaleBase {
             path: rel.to_string(),
         })?;
@@ -148,7 +237,7 @@ impl Vault {
     }
 
     pub fn delete_note(&self, rel: &str) -> Result<()> {
-        let path = self.root.join(rel);
+        let path = self.resolve_inside(rel)?;
         if path.exists() {
             fs::remove_file(&path)?;
         }

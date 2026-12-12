@@ -81,6 +81,27 @@ impl From<anyhow::Error> for AppError {
     }
 }
 
+/// vault-client errors carry the same code vocabulary; map 1:1, stripping
+/// the Display prefixes this enum re-adds itself (Stale/PathEscape/
+/// InvalidInput embed their text in the variant's `#[error]` format).
+impl From<vault_client::ClientError> for AppError {
+    fn from(e: vault_client::ClientError) -> Self {
+        let strip = |msg: &str, prefix: &str| msg.strip_prefix(prefix).unwrap_or(msg).to_string();
+        match e.code.as_str() {
+            "auth" => AppError::Auth,
+            "stale" => AppError::Stale(strip(
+                &e.message,
+                "note changed on disk since it was loaded: ",
+            )),
+            "path-escape" => AppError::PathEscape(strip(&e.message, "path escapes vault: ")),
+            "invalid-input" => AppError::InvalidInput(strip(&e.message, "invalid input: ")),
+            "io" => AppError::Io(e.message),
+            "internal" => AppError::Internal(e.message),
+            _ => AppError::Vault(e.message),
+        }
+    }
+}
+
 impl From<std::io::Error> for AppError {
     fn from(e: std::io::Error) -> Self {
         AppError::Io(e.to_string())

@@ -11,6 +11,7 @@ pub mod vault;
 
 pub use sync::{SyncOutcome, clone_with, sync};
 pub use vault::Vault;
+pub use vault::contained_path;
 
 /// Fault-injection hook for crash tests (see `tests/kill_tests.rs` and the
 /// write tests): abort the process when `VAULT_SPIKE_ABORT_STATE` names the

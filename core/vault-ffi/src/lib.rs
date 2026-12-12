@@ -36,12 +36,10 @@ pub mod cabi;
 #[unsafe(no_mangle)]
 pub extern "C" fn __chkstk_darwin() {}
 
-use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
-use vault_core::sync::SyncOutcome;
-use vault_core::sync::sync_with;
-use vault_core::{Vault, clone_with};
+use vault_client::dto::SyncDto;
+use vault_client::ops;
 
 /// Engine version reported to native shells (workspace version, e.g. `0.1.0`).
 pub fn ffi_version() -> String {
@@ -63,18 +61,6 @@ impl FfiError {
             code: code.to_string(),
             message: message.into(),
         }
-    }
-
-    fn vault(error: anyhow::Error) -> Self {
-        // Single classification site: vault_core::error_code (shared with
-        // the Tauri layer — see core/vault-core/src/error.rs). Message is
-        // the full causal chain, matching the Tauri adapter.
-        let code = vault_core::error::error_code(&error);
-        Self::new(code, format!("{error:#}"))
-    }
-
-    fn io(error: std::io::Error) -> Self {
-        Self::new("io", error.to_string())
     }
 }
 
@@ -123,22 +109,31 @@ pub struct SyncResult {
     pub conflicts: Vec<Conflict>,
 }
 
-impl From<SyncOutcome> for SyncResult {
-    fn from(outcome: SyncOutcome) -> Self {
+impl From<SyncDto> for SyncResult {
+    fn from(dto: SyncDto) -> Self {
         Self {
-            action: outcome.action,
-            head: outcome.head,
-            remote: outcome.remote,
-            conflicts: outcome
+            action: dto.action,
+            head: dto.head,
+            remote: dto.remote,
+            conflicts: dto
                 .conflicts
                 .into_iter()
                 .map(|c| Conflict {
                     path: c.path,
                     conflict_copy: c.conflict_copy,
                     winner: c.winner,
-                    at: None,
+                    at: if c.at.is_empty() { None } else { Some(c.at) },
                 })
                 .collect(),
+        }
+    }
+}
+
+impl From<vault_client::ClientError> for FfiError {
+    fn from(e: vault_client::ClientError) -> Self {
+        Self {
+            code: e.code,
+            message: e.message,
         }
     }
 }
@@ -155,93 +150,59 @@ pub struct SearchHit {
     pub matches: Vec<SearchMatch>,
 }
 
-/// Resolve a vault-relative path, rejecting anything that escapes the vault
-/// root (REL-11). Lexical check: absolute paths and `..`/root/prefix
-/// components are refused before any filesystem access.
-fn resolve_inside(root: &Path, rel: &str) -> FfiResult<PathBuf> {
-    let rel_path = Path::new(rel);
-    for component in rel_path.components() {
-        match component {
-            Component::Normal(_) => {}
-            Component::CurDir => {}
-            _ => {
-                return Err(FfiError::new(
-                    "path-escape",
-                    format!("path escapes the vault root: {rel}"),
-                ));
-            }
-        }
-    }
-    Ok(root.join(rel_path))
-}
+// Every operation delegates to vault-client (Phase A consolidation):
+// containment, assembly, and classification live in core/, this crate is
+// only marshalling. No Vault::open, no fs access, no logic here.
 
-fn open_vault(root: &str) -> FfiResult<Vault> {
-    Vault::open(Path::new(root)).map_err(FfiError::vault)
+fn to_client_creds(credentials: Option<&Credentials>) -> Option<vault_client::Credentials> {
+    credentials.map(|c| vault_client::Credentials {
+        username: c.username.clone(),
+        password: c.password.clone(),
+    })
 }
 
 /// Create (or open) a vault at `root`, optionally setting the `origin`
 /// remote. Desktop apps pass a user-chosen folder; mobile apps pass a path
 /// inside their sandbox — the engine does not care which.
 pub fn vault_create(root: &str, remote_url: Option<&str>) -> FfiResult<String> {
-    let vault = Vault::create(Path::new(root), remote_url).map_err(FfiError::vault)?;
-    Ok(vault.root.to_string_lossy().into_owned())
+    Ok(ops::vault_create_root(Path::new(root), remote_url)?)
 }
 
 /// True when `root` is an existing vault (a `.git` dir the engine can open).
 pub fn vault_is_vault(root: &str) -> bool {
-    open_vault(root).is_ok()
+    ops::vault_probe(Path::new(root)).is_vault
 }
 
 /// Vault-relative `.md` paths the app should show (`.quireignore` applied),
 /// sorted — mirrors `note_list` in `docs/api.md`.
 pub fn note_list(root: &str) -> FfiResult<Vec<String>> {
-    let vault = open_vault(root)?;
-    let mut paths: Vec<String> = vault
-        .visible_files()
-        .map_err(FfiError::vault)?
-        .into_iter()
-        .map(|(rel, _)| rel)
-        .filter(|rel| rel.ends_with(".md"))
-        .collect();
-    paths.sort();
-    Ok(paths)
+    Ok(ops::note_list(Path::new(root))?)
 }
 
-/// Read a note's UTF-8 content.
+/// Read a note's UTF-8 content (containment enforced in vault-core).
 pub fn note_read(root: &str, path: &str) -> FfiResult<String> {
-    let vault = open_vault(root)?;
-    let abs = resolve_inside(&vault.root, path)?;
-    fs::read_to_string(&abs).map_err(FfiError::io)
+    Ok(ops::note_read(Path::new(root), path)?)
 }
 
-/// Write a note atomically. With `base` (the content the caller last saw)
-/// the write is refused with code `stale` when the note changed on disk
-/// since (REL-7); without it, the write overwrites unconditionally.
+/// Write a note atomically. With `base` the write is refused with code
+/// `stale` when the note changed on disk since (REL-7).
 pub fn note_write(root: &str, path: &str, content: &str, base: Option<&str>) -> FfiResult<()> {
-    let vault = open_vault(root)?;
-    resolve_inside(&vault.root, path)?;
-    let result = match base {
-        Some(base) => vault.write_note_checked(path, content, base),
-        None => vault.write_note(path, content),
-    };
-    result.map_err(FfiError::vault)
+    ops::note_write(Path::new(root), path, content, base)?;
+    Ok(())
 }
 
 /// Delete a note (and its parent folder if that empties it).
 pub fn note_delete(root: &str, path: &str) -> FfiResult<()> {
-    let vault = open_vault(root)?;
-    resolve_inside(&vault.root, path)?;
-    vault.delete_note(path).map_err(FfiError::vault)
+    ops::note_delete(Path::new(root), path)?;
+    Ok(())
 }
 
 /// FTS5-backed search over visible notes, most relevant first.
 pub fn search_notes(root: &str, query: &str, limit: u32) -> FfiResult<Vec<SearchHit>> {
-    let vault = open_vault(root)?;
-    let hits = vault
-        .search(query, limit.max(1) as usize)
-        .map_err(FfiError::vault)?;
+    let hits = ops::search_notes(Path::new(root), query)?;
     Ok(hits
         .into_iter()
+        .take(limit.max(1) as usize)
         .map(|hit| SearchHit {
             path: hit.path,
             matches: hit
@@ -259,21 +220,13 @@ pub fn search_notes(root: &str, query: &str, limit: u32) -> FfiResult<Vec<Search
 /// One idempotent sync cycle against the primary remote:
 /// commit pending → fetch → merge → push.
 pub fn vault_sync(root: &str, credentials: Option<&Credentials>) -> FfiResult<SyncResult> {
-    let vault = open_vault(root)?;
-    let creds = credentials.map(vault_core::git_backend::Credentials::from);
-    sync_with(&vault, creds.as_ref())
-        .map(SyncResult::from)
-        .map_err(FfiError::vault)
+    Ok(ops::vault_sync(Path::new(root), to_client_creds(credentials).as_ref())?.into())
 }
 
 /// Clone-like initial pull into a freshly created vault (vault must
 /// already exist with its remote configured — see [`vault_clone_url`]).
 pub fn vault_clone(root: &str, credentials: Option<&Credentials>) -> FfiResult<SyncResult> {
-    let vault = open_vault(root)?;
-    let creds = credentials.map(vault_core::git_backend::Credentials::from);
-    clone_with(&vault, creds.as_ref())
-        .map(SyncResult::from)
-        .map_err(FfiError::vault)
+    Ok(ops::clone_existing(Path::new(root), to_client_creds(credentials).as_ref())?.into())
 }
 
 /// Create a vault at `root` with `remote_url` as origin, then clone into
@@ -284,10 +237,8 @@ pub fn vault_clone_url(
     remote_url: &str,
     credentials: Option<&Credentials>,
 ) -> FfiResult<SyncResult> {
-    Vault::validate_remote_url(remote_url).map_err(FfiError::vault)?;
-    let vault = Vault::create(Path::new(root), Some(remote_url)).map_err(FfiError::vault)?;
-    let creds = credentials.map(vault_core::git_backend::Credentials::from);
-    clone_with(&vault, creds.as_ref())
-        .map(SyncResult::from)
-        .map_err(FfiError::vault)
+    vault_core::Vault::validate_remote_url(remote_url)
+        .map_err(|e| FfiError::from(vault_client::ClientError::from(e)))?;
+    let creds = to_client_creds(credentials);
+    Ok(ops::clone_into(Path::new(root), remote_url, creds.as_ref())?.into())
 }

@@ -2,13 +2,29 @@
 //! vault-ffi C ABI/JNI). Both adapters map engine errors through
 //! [`error_code`] so a failure can never be classified `auth` in one
 //! shell and `vault` in another — that drift is exactly what this module
-//! exists to prevent. Codes are the `docs/api.md` vocabulary; only the
-//! engine-originated subset (`auth | stale | vault`) is decided here —
-//! `path-escape`/`invalid-input`/`io`/`internal` are adapter-local
+//! exists to prevent. Codes are the `docs/api.md` vocabulary; the
+//! engine-originated subset (`auth | stale | vault | path-escape`) is
+//! decided here — `invalid-input`/`io`/`internal` are adapter-local
 //! judgments about the call, not the engine error.
 
 use crate::git_backend::AuthRequired;
 use crate::vault::StaleBase;
+
+/// Typed refusal for path containment (REL-11): a vault-relative path
+/// resolved outside the vault root. Raised by `Vault::resolve_inside`
+/// and classified to `path-escape` below.
+#[derive(Debug)]
+pub struct PathEscape {
+    pub path: String,
+}
+
+impl std::fmt::Display for PathEscape {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "path escapes vault: {}", self.path)
+    }
+}
+
+impl std::error::Error for PathEscape {}
 
 /// Classify an engine error by walking the whole anyhow chain.
 ///
@@ -18,6 +34,12 @@ use crate::vault::StaleBase;
 /// as plain text under a `"libgit2 push"` context) fall back to matching
 /// the full chain text for auth signals.
 pub fn error_code(error: &anyhow::Error) -> &'static str {
+    if error
+        .chain()
+        .any(|c| c.downcast_ref::<PathEscape>().is_some())
+    {
+        return "path-escape";
+    }
     if error
         .chain()
         .any(|c| c.downcast_ref::<StaleBase>().is_some())
