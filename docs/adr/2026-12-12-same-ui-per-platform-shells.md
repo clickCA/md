@@ -1,7 +1,8 @@
 # Same UI for all platforms (native shells, shared React UI)
 
-**Date:** 2026-12-12 · **Status:** Accepted (supersedes the native-UI choice in
-`2026-12-12-native-per-platform.md`) · **Plan:** `docs/NATIVE_PLAN.md`
+**Date:** 2026-12-12 · **Status:** Superseded same day by
+`2026-12-13-tdlib-vault-client-architecture.md` (the same-UI experiment was
+reversed in favor of shared-core + native UI) · **Plan:** `docs/NATIVE_PLAN.md`
 
 ## Context
 

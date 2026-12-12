@@ -128,5 +128,5 @@ fn close_and_reopen_preserves_state_and_listener_sees_sync() {
 
     let reopened = VaultSession::open_path(&root).unwrap();
     assert_eq!(reopened.note_read_inner("keep.md").unwrap(), "durable\n");
-    assert_eq!(reopened.status_inner().unwrap().pending, false);
+    assert!(!reopened.status_inner().unwrap().pending);
 }

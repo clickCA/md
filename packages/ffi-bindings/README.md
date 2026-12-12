@@ -1,18 +1,16 @@
 # ffi-bindings
 
-Engine bindings for `core/vault-ffi` (see
-`docs/adr/2026-12-12-same-ui-per-platform-shells.md`).
-
-The apps themselves all use the Tauri command layer (`legacy/tauri-app/src-tauri`)
-over `vault-core` with the shared React UI — these bindings are for
-*embedders* of the engine and for contract testing:
+Generated foreign bindings for the Rust core (Phase C,
+`docs/adr/2026-12-13-tdlib-vault-client-architecture.md`). Regenerate with
+`make gen-bindings`; CI drift-checks (`git diff --exit-code`).
 
 | Path | Contents | Consumer |
 | --- | --- | --- |
-| `c/vault_ffi.h` | C ABI header (JSON-in/out over `vault_ffi_call`) | Linux/Windows embedders, C tests |
+| `kotlin/` | UniFFI-generated Kotlin (`uniffi.vault_client` session + `uniffi.vault_ffi` free ops) | `platforms/android` (JNA) |
+| `swift/` | SwiftPM package: generated Swift + FFI headers/modulemaps for both namespaces | `platforms/ios`, `platforms/macos` via `packages/apple-ui` |
+| `c/vault_ffi.h` | C ABI header (JSON-in/out, protocol v1) | Windows P/Invoke (`platforms/windows/VaultFfi.cs`) until `uniffi-bindgen-cs` runs in CI |
+| `fixtures/` | Shared wire fixtures asserted Rust-side (`core/vault-ffi` tests) | all clients |
 
-The Kotlin/Swift/WinUI app folders that briefly consumed a native FFI
-client were deleted with the native-UI slices; generated UniFFI bindings
-would land here (`android/`, `apple/`, `windows/`) if embedder demand
-appears. The contract is `docs/api.md` plus the DTOs in
-`core/vault-ffi/src/lib.rs`.
+Schema owner: `core/vault-client` (DTO records, `VaultSession` Object,
+`VaultClientError`) + `core/vault-ffi` (free-function exports, JSON shim).
+Contract: `docs/api.md` — never rename fields/codes without updating it.

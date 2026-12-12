@@ -60,15 +60,6 @@ pub struct FfiError {
     pub message: String,
 }
 
-impl FfiError {
-    fn new(code: &str, message: impl Into<String>) -> Self {
-        Self {
-            code: code.to_string(),
-            message: message.into(),
-        }
-    }
-}
-
 impl std::fmt::Display for FfiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}: {}", self.code, self.message)
@@ -214,7 +205,7 @@ pub fn search_notes(root: &str, query: &str, limit: u32) -> FfiResult<Vec<Search
                 .matches
                 .into_iter()
                 .map(|m| SearchMatch {
-                    line: m.line as u32,
+                    line: m.line,
                     snippet: m.snippet,
                 })
                 .collect(),

@@ -175,7 +175,13 @@ is the gated publishing twin.
 | Phase | State |
 | --- | --- |
 | 0 — plan + structure + `vault-ffi` v0 | ✅ done |
-| 1 — big-bang folder move (landing, web) | ✅ done (React UI still in `legacy/tauri-app/src` until native parity) |
-| 2 — FFI surfaces (C ABI + JNI; UniFFI generation pending) | ✅ usable / ⏳ generation |
-| 3 — per-platform apps | 🔶 slices: web ✅ · linux ✅ · android ✅ · windows 🔶 CI · ios 🔶 CI · macos 🔶 CI |
-| 4 — legacy Tauri deletion | ⬜ gated on Phase 3 parity per platform |
+| 1 — big-bang folder move (`core/`, `platforms/`, `server/`) | ✅ done |
+| 2 — FFI surfaces | ✅ superseded by TDLib Phase C below |
+| 3 — per-platform apps | 🔶 slices: web ✅ · linux ✅ flagship · android ✅ · windows 🔶 CI · ios/macos 🔶 CI |
+| 4 — legacy Tauri deletion | ⬜ gated on per-platform parity (TDLib Phase E order) |
+| TDLib A — REL-11 in core + `vault-client` consolidation | ✅ done |
+| TDLib B — `VaultSession` + events/watcher/auto-sync | ✅ done (Linux on worker thread) |
+| TDLib C — UniFFI typed bindings (Kotlin/Swift) | ✅ done (C# via JSON shim until bindgen-cs in CI) |
+| TDLib D — `core/md-syntax` | ✅ done (spans/outline/links/diff, UTF-8+16 tests) |
+| TDLib E — tokens codegen + `packages/apple-ui` | ✅ done (Linux flagship; Apple CI-verified) |
+| TDLib F — docs/ADR hygiene | ✅ done (this table + ADR 2026-12-13) |

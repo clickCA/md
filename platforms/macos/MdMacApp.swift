@@ -1,29 +1,20 @@
+import AppleUI
+import Foundation
 import SwiftUI
-import VaultFfiClient
 
-/// Phase 3 slice shell for the native macOS app (docs/NATIVE_PLAN.md).
-/// Shares the VaultFfiClient package with platforms/ios verbatim; this target
-/// adds only multiwindow chrome, commands/menus, and shortcuts. Builds
-/// via `platforms/macos/project.yml` (XcodeGen) on macOS hosts/CI only.
+/// Native macOS app (Phase E): multiwindow chrome + shared AppleUI workspace
+/// (same package as iOS). Vault root under Application Support.
 @main
 struct MdMacApp: App {
     var body: some Scene {
         WindowGroup {
-            WindowPlaceholder()
+            VaultWorkspaceView(root: Self.vaultRoot)
         }
         .windowResizability(.contentMinSize)
     }
-}
 
-private struct WindowPlaceholder: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("md — macOS (native scaffold)")
-                .font(.title2)
-            Text("Engine vault-ffi (UniFFI bindings) — workspace lands per docs/NATIVE_PLAN.md parity checklist.")
-                .font(.body)
-        }
-        .padding()
-        .frame(minWidth: 720, minHeight: 460)
+    private static var vaultRoot: String {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("md/default", isDirectory: true).path
     }
 }

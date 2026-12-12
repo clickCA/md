@@ -1,6 +1,6 @@
 # Native application per platform (apps/ + packages/ + crates/)
 
-**Date:** 2026-12-12 · **Status:** Accepted · **Plan:** `docs/NATIVE_PLAN.md`
+**Date:** 2026-12-12 · **Status:** Superseded by `2026-12-13-tdlib-vault-client-architecture.md` (layout decision stands; execution details there) · **Plan:** `docs/NATIVE_PLAN.md`
 
 ## Context
 

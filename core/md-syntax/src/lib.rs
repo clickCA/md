@@ -146,13 +146,6 @@ fn make_span(kind: SpanKind, line: &Line, start: usize, end: usize) -> SyntaxSpa
     }
 }
 
-struct InlineHit {
-    kind: SpanKind,
-    link: Option<ParsedLink>,
-    start: usize,
-    end: usize,
-}
-
 /// Scan one line for inline constructs. Returns spans with byte ranges
 /// relative to the line start. Intentionally simple (no nested emphasis
 /// resolution) — editors layer styling, they don't need a full parser.
@@ -164,43 +157,43 @@ fn scan_inline(line: &Line) -> Vec<(SpanKind, usize, usize)> {
     while i < bytes.len() {
         let rest = &text[i..];
         // Wikilink [[target]] / [[target|alias]]
-        if let Some(stripped) = rest.strip_prefix("[[") {
-            if let Some(close) = stripped.find("]]") {
-                let inner = &stripped[..close];
-                let target = inner.split('|').next().unwrap_or(inner).to_string();
-                let end = i + 2 + close + 2;
-                out.push((SpanKind::Wikilink { target }, i, end));
-                i = end;
-                continue;
-            }
+        if let Some(stripped) = rest.strip_prefix("[[")
+            && let Some(close) = stripped.find("]]")
+        {
+            let inner = &stripped[..close];
+            let target = inner.split('|').next().unwrap_or(inner).to_string();
+            let end = i + 2 + close + 2;
+            out.push((SpanKind::Wikilink { target }, i, end));
+            i = end;
+            continue;
         }
         // Image ![alt](dest)
-        if rest.starts_with("![") {
-            if let Some(hit) = parse_md_link(text, i + 1) {
-                out.push((SpanKind::Image { dest: hit.1 }, i, hit.2));
-                i = hit.2;
-                continue;
-            }
+        if rest.starts_with("![")
+            && let Some(hit) = parse_md_link(text, i + 1)
+        {
+            out.push((SpanKind::Image { dest: hit.1 }, i, hit.2));
+            i = hit.2;
+            continue;
         }
         // Link [text](dest)
-        if rest.starts_with('[') {
-            if let Some(hit) = parse_md_link(text, i) {
-                out.push((SpanKind::Link { dest: hit.1 }, i, hit.2));
-                i = hit.2;
-                continue;
-            }
+        if rest.starts_with('[')
+            && let Some(hit) = parse_md_link(text, i)
+        {
+            out.push((SpanKind::Link { dest: hit.1 }, i, hit.2));
+            i = hit.2;
+            continue;
         }
-        // Inline code `x` / ``x``
-        if rest.starts_with("``") {
-            if let Some(close) = rest[2..].find("``") {
-                let end = i + 2 + close + 2;
-                out.push((SpanKind::InlineCode, i, end));
-                i = end;
-                continue;
-            }
+        // Inline code ``x`` then `x`
+        if let Some(inner) = rest.strip_prefix("``")
+            && let Some(close) = inner.find("``")
+        {
+            let end = i + 2 + close + 2;
+            out.push((SpanKind::InlineCode, i, end));
+            i = end;
+            continue;
         }
-        if rest.starts_with('`')
-            && let Some(close) = rest[1..].find('`')
+        if let Some(inner) = rest.strip_prefix('`')
+            && let Some(close) = inner.find('`')
         {
             let end = i + 1 + close + 1;
             out.push((SpanKind::InlineCode, i, end));
@@ -208,15 +201,20 @@ fn scan_inline(line: &Line) -> Vec<(SpanKind, usize, usize)> {
             continue;
         }
         // Bold **x** / __x__
+        let mut consumed_bold = false;
         for marker in ["**", "__"] {
-            if rest.starts_with(marker)
-                && let Some(close) = rest[marker.len()..].find(marker)
+            if let Some(inner) = rest.strip_prefix(marker)
+                && let Some(close) = inner.find(marker)
             {
                 let end = i + marker.len() + close + marker.len();
                 out.push((SpanKind::Bold, i, end));
                 i = end;
+                consumed_bold = true;
                 break;
             }
+        }
+        if consumed_bold {
+            continue;
         }
         // Italic *x* (not **)
         if rest.starts_with('*')
@@ -271,18 +269,18 @@ pub fn parse_spans(text: &str) -> Vec<SyntaxSpan> {
 
     // Frontmatter: --- … --- at document start.
     let mut idx = 0usize;
-    if lines.first().is_some_and(|l| l.text.trim() == "---") {
-        if let Some(end) = lines.iter().skip(1).position(|l| l.text.trim() == "---") {
-            let last = &lines[end + 1];
-            spans.push(SyntaxSpan {
-                kind: SpanKind::Frontmatter,
-                start_utf8: 0,
-                end_utf8: last.start_utf8 + last.text.len() as u32,
-                start_utf16: 0,
-                end_utf16: last.start_utf16 + utf16_len(last.text),
-            });
-            idx = end + 2;
-        }
+    if lines.first().is_some_and(|l| l.text.trim() == "---")
+        && let Some(end) = lines.iter().skip(1).position(|l| l.text.trim() == "---")
+    {
+        let last = &lines[end + 1];
+        spans.push(SyntaxSpan {
+            kind: SpanKind::Frontmatter,
+            start_utf8: 0,
+            end_utf8: last.start_utf8 + last.text.len() as u32,
+            start_utf16: 0,
+            end_utf16: last.start_utf16 + utf16_len(last.text),
+        });
+        idx = end + 2;
     }
 
     let mut in_fence: Option<(usize, String)> = None; // (start line idx, lang)
@@ -500,7 +498,7 @@ pub fn diff_lines(base: &str, current: &str) -> Vec<DiffLine> {
     diff.postprocess_lines(&input);
 
     let mut out = Vec::new();
-    let (mut b, mut c) = (0usize, 0usize);
+    let mut b = 0usize;
     for hunk in diff.hunks() {
         let (bs, be) = (hunk.before.start as usize, hunk.before.end as usize);
         let (cs, ce) = (hunk.after.start as usize, hunk.after.end as usize);
@@ -510,22 +508,20 @@ pub fn diff_lines(base: &str, current: &str) -> Vec<DiffLine> {
                 text: base_lines[b].to_string(),
             });
             b += 1;
-            c += 1;
         }
-        for i in b..be {
+        for text in &base_lines[b..be] {
             out.push(DiffLine {
                 kind: DiffLineKind::Delete,
-                text: base_lines[i].to_string(),
+                text: (*text).to_string(),
             });
         }
-        for j in cs..ce {
+        for text in &current_lines[cs..ce] {
             out.push(DiffLine {
                 kind: DiffLineKind::Insert,
-                text: current_lines[j].to_string(),
+                text: (*text).to_string(),
             });
         }
         b = be;
-        c = ce;
     }
     while b < base_lines.len() {
         out.push(DiffLine {

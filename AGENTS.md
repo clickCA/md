@@ -29,12 +29,16 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 
 ## Language & code rules
 
-### Rust (`core/vault-core`, `legacy/tauri-app/src-tauri`)
+### Rust (`core/vault-core`, `core/vault-client`, `core/vault-ffi`, `legacy/tauri-app/src-tauri`)
 - Edition 2024 (`md-app`) / workspace conventions in `Cargo.toml`; warnings are
   errors (`-D warnings`) — fix lints, don't `#[allow]` past them without a comment
   explaining why.
 - Keep the engine UI-free: `vault-core` never imports Tauri/React concerns; UI ⇄
-  core talks only through Tauri commands documented in `docs/api.md`.
+  core talks only through `vault-client` (stateless ops / `VaultSession`),
+  documented in `docs/api.md`. Legacy Tauri commands are thin delegates —
+  new application assembly belongs in `core/vault-client`, never in shells.
+  REL-11 path containment lives in `vault-core` (`resolve_inside`) — do not
+  re-implement it in adapters.
 - New engine behavior ships with tests in `core/vault-core/tests/` (sync state
   machine changes: cover crash/kill convergence — see `kill_tests.rs`).
 - Rustfmt is law (`cargo fmt`); keep `Cargo.lock` committed and consistent —

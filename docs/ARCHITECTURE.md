@@ -1,76 +1,76 @@
 # Architecture & Package Boundaries
 
-**Status:** Authoritative for Phase 1 (FND-09). The layout below reflects the repository
-as it exists; the plan's `apps/` + `packages/` sketch is a target, not a mandate — modules
-stay together until there is a real reuse or dependency-boundary benefit.
+**Status:** Authoritative. TDLib-style layering adopted 2026-12-13
+(`docs/adr/2026-12-13-tdlib-vault-client-architecture.md`, execution plan in
+`docs/TDLIB_ARCHITECTURE_PLAN.md`): one Rust application core, thin native
+UI per platform.
 
 ## Repository layout
 
 ```
-md/                          ← repo root: Cargo workspace + pnpm workspace
-├── crates/
-│   └── vault-core/          ← Rust domain core (engine)
-│       ├── src/vault.rs     ←   vault lifecycle, note ops, materialization
-│       ├── src/gix_backend.rs ←  Git transport (gix + libgit2 push), behind GitBackend
-│       ├── src/sync.rs      ←   sync state machine (fetch/merge/commit/push)
-│       ├── src/merge.rs     ←   line-level three-way merge (imara-diff)
-│       ├── src/exclude.rs   ←   `.quireignore` app-view path exclusions
-│       ├── src/history.rs   ←   git-log history browse + additive restore
-│       └── src/db.rs        ←   SQLite journal + conflict records (rebuildable index)
-├── legacy/tauri-app/                  ← Tauri 2 + web application (shared React UI)
-│   ├── src/                 ← React UI (presentation + hooks)
-│   │   ├── components/quire/   markdown editor, viewer, panels
-│   │   ├── hooks/useVault.ts   application state over the command surface
-│   │   └── lib/                pure helpers (ipc, vault model)
-│   ├── src-tauri/           ← Tauri shell (adapter layer)
-│   │   ├── src/commands/    ←   THE UI ⇄ Rust boundary (see docs/api.md)
-│   │   │   └── agent.rs     ←   coding-agent CLI integration (subprocess)
-│   │   └── src/error.rs     ←   structured AppError → { code, message }
-│   ├── web/                 ← browser build: Tauri-boundary shims + OPFS vault backend
-│   └── worker/              ← Cloudflare Worker serving the web PWA (see docs/WEB.md)
-└── docs/                    ← adr/, api.md, this file
+md/
+├── core/                        ← all domain logic (Rust, zero UI/Tauri)
+│   ├── vault-core/              ←   engine: vault lifecycle, git sync/merge,
+│   │   │                            search index, exclusions, history, journal
+│   │   ├── src/vault.rs         ←     note ops incl. REL-11 resolve_inside
+│   │   ├── src/sync.rs          ←     sync state machine (fetch/merge/commit/push)
+│   │   ├── src/error.rs         ←     THE error classifier (error_code)
+│   │   └── src/db.rs            ←     SQLite journal + conflicts (rebuildable)
+│   ├── vault-client/            ←   application layer ("TDLib client")
+│   │   ├── src/ops.rs           ←     full docs/api.md surface (stateless ops)
+│   │   ├── src/dto.rs           ←     canonical wire DTOs (camelCase serde)
+│   │   └── src/session.rs       ←     VaultSession: events, watcher, auto-sync
+│   ├── vault-ffi/               ←   UniFFI exports + JSON C ABI shim (cabi.rs)
+│   └── md-syntax/               ←   pure Markdown spans/outline/links/diff
+├── platforms/                   ← thin native shells (one per OS)
+│   ├── web/                     ←   React PWA + OPFS backend + Worker
+│   ├── android/                 ←   Kotlin/Compose over UniFFI VaultSession
+│   ├── ios/  macos/             ←   SwiftUI over shared packages/apple-ui
+│   ├── windows/                 ←   WinUI 3 over the C ABI (P/Invoke)
+│   ├── linux/                   ←   Rust+GTK4 flagship (direct vault-client)
+│   └── landing/                 ←   Astro site
+├── server/                      ← Axum static host for the web build (no sync)
+├── packages/                    ← design-tokens/ (+generated), ffi-bindings/
+├── legacy/tauri-app/            ← original Tauri+React app: PARITY REFERENCE
+│   │                              (commands delegate to vault-client;
+│   │                               agent/ai stay desktop-only here)
+│   ├── src/                     ←   React UI (parity spec for native editors)
+│   └── src-tauri/src/commands/  ←   thin wrappers + agent subprocess feature
+└── docs/                        ← adr/, api.md, NATIVE_PLAN.md, WEB.md
 ```
-
-## Native per-platform programme (target)
-
-Adopted 2026-12-12, re-amended same day to the VetCare architecture
-(ADRs in `docs/adr/2026-12-12-*.md`, plan in `docs/NATIVE_PLAN.md`):
-**shared Rust core + fully native UI per platform**. `core/vault-core`
-owns all domain logic (zero UI/Tauri), `core/vault-ffi` is the C ABI/JNI
-facade, `server/` is the Axum static web host (sync stays git),
-`platforms/{web,android,ios,windows,linux,macos}` are thin native apps,
-and `platforms/landing` + `packages/{design-tokens,ffi-bindings}` complete
-the layout. The legacy Tauri shell (`legacy/tauri-app/`) remains the parity
-reference until the native apps reach parity. Pipelines:
-`.github/workflows/native-ci.yml` (build gates),
-`native-release.yml` (gated tag releases), `release.yml` (legacy
-bundles), local twin `scripts/release-local.sh` (`make release-local`).
 
 ## Layers and dependency direction
 
 ```
-React UI (legacy/tauri-app/src)          TypeScript, no fs/git access
-      │  invoke("cmd", args)   only via the documented command surface
+platforms/<os>  (web React, Android Compose, SwiftUI, WinUI, GTK4)
+      │  UniFFI generated bindings (Kotlin/Swift) · C ABI (Windows) · direct crate (Linux)
       ▼
-Tauri commands (legacy/tauri-app/src-tauri/src/commands)   adapter: DTO ⇄ domain, AppError, tracing
-      │  vault-core public API
-      ▼
-vault-core (crates/)           Rust engine: knows nothing about Tauri
+core/vault-ffi            thin export layer: UniFFI + JSON C ABI, zero logic
       │
-      ├── gix + git2/libgit2    Git transports (in-process — never a git subprocess)
-      ├── rusqlite              journal, conflicts, metadata (rebuildable index)
-      └── imara-diff            merge
+      ▼
+core/vault-client         application assembly: VaultSession + ops + DTOs + ClientError
+      │  search/notes/git/history ops, auto-sync, watcher, events
+      ├── core/md-syntax    pure Markdown primitives (spans/outline/links/diff)
+      ▼
+core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 containment
+      ├── gix + git2/libgit2  transports (in-process, never a git subprocess)
+      ├── rusqlite            journal/conflicts/index (rebuildable)
+      └── imara-diff          merge + line diffs
 ```
+
+Legacy path (parity reference, deleted at parity):
+`legacy/tauri-app/src` → Tauri commands (thin) → `vault-client` → `vault-core`.
 
 **Rules (enforced by review, documented here per FND-09):**
 
 1. `vault-core` must not depend on Tauri, React, or anything UI — it is buildable and
    testable headlessly (`cargo test -p vault-core`), which keeps mobile ports possible.
-2. The UI never touches the filesystem or Git directly; every effect crosses
-   `commands/` (Tauri dialog/opener/clipboard-manager/updater/process plugins are the
-   only exceptions). The agent feature (`commands/agent.rs`) is the single deliberate
-   exception: it spawns the user's own coding-agent CLI as an external subprocess (see
-   `docs/adr/2026-11-06-coding-agent-panel.md`).
+2. No shell touches the filesystem or Git directly; every effect crosses
+   `vault-client` (stateless ops or `VaultSession`) — path containment is
+   enforced inside `vault-core` (REL-11), never re-implemented per shell.
+   The legacy agent feature (`commands/agent.rs`) is the single deliberate
+   exception: it spawns the user's own coding-agent CLI as an external
+   subprocess (see `docs/adr/2026-11-06-coding-agent-panel.md`).
 3. Every command, DTO field, and error code is part of the UI contract — documented in
    `docs/api.md`; rename in lockstep or not at all.
 4. Markdown files on disk are the source of truth; SQLite (`db.rs`) is a rebuildable

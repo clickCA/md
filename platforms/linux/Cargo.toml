@@ -18,7 +18,8 @@ path = "src/main.rs"
 [dependencies]
 gtk4 = { version = "0.10", features = ["v4_10"] }
 # Direct Rust crate import — the VetCare-table binding for Linux (zero FFI).
-vault-core = { path = "../../core/vault-core" }
+vault-client = { path = "../../core/vault-client" }
+md-syntax = { path = "../../core/md-syntax" }
 anyhow = "1"
 
 [profile.release]
