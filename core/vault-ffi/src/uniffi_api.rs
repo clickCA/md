@@ -9,7 +9,7 @@
 
 use vault_client::VaultClientError;
 
-use crate::{VaultCredentials, FfiError, SearchHit, SyncResult};
+use crate::{FfiError, SearchHit, SyncResult, VaultCredentials};
 
 fn map_err(e: FfiError) -> VaultClientError {
     vault_client::ClientError {

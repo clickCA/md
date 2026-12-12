@@ -31,7 +31,7 @@ use std::panic::AssertUnwindSafe;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{VaultCredentials, FfiError, FfiResult};
+use crate::{FfiError, FfiResult, VaultCredentials};
 
 /// Wire protocol version stamped on every response envelope. Bump on any
 /// breaking request/response shape change; clients must refuse unknown
