@@ -104,11 +104,11 @@ jobs:
       - name: Build
         run: make build-landing
 
-      # apps/landing/dist is committed on purpose (see AGENTS.md) — fail when a
+      # platforms/landing/dist is committed on purpose (see AGENTS.md) — fail when a
       # rebuild would change the committed tree, so src/docs edits that forget
       # `pnpm build:landing` can't land silently.
       - name: dist is in sync with src
-        run: git diff --exit-code -- apps/landing/dist
+        run: git diff --exit-code -- platforms/landing/dist
 
   rust:
     name: Rust (fmt · clippy · test)

@@ -220,7 +220,7 @@ jobs:
             echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
             echo "keyAlias=$ANDROID_KEY_ALIAS"
             echo "keyPassword=$ANDROID_KEY_PASSWORD"
-          } > md-app/src-tauri/gen/android/keystore.properties
+          } > legacy/tauri-app/src-tauri/gen/android/keystore.properties
 
       # `make android` is the single source of truth (compiler shims included),
       # so CI cannot drift from the local release build.
@@ -229,7 +229,7 @@ jobs:
 
       - name: Verify the APK signature
         run: |
-          APK=md-app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+          APK=legacy/tauri-app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
           test -f "$APK"
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | head -5
           cp "$APK" "$RUNNER_TEMP/md-app-android-arm64.apk"

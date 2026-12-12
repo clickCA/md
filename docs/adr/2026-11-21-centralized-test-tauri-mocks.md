@@ -2,7 +2,7 @@
 
 Date: 2026-11-21
 Status: accepted
-Scope: md-app browser tests (`md-app/src/test/`, `md-app/vitest.config.ts`, `*.test.*`)
+Scope: md-app browser tests (`legacy/tauri-app/src/test/`, `legacy/tauri-app/vitest.config.ts`, `*.test.*`)
 
 ## Context
 

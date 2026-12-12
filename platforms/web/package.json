@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Web/PWA build of md (browser backend + entry; shared React UI still in md-app/src until native parity — see docs/NATIVE_PLAN.md)",
+  "description": "Web/PWA build of md (browser backend + entry; shared React UI still in legacy/tauri-app/src until native parity — see docs/NATIVE_PLAN.md)",
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

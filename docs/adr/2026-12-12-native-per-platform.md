@@ -4,7 +4,7 @@
 
 ## Context
 
-`md` ships today as one Tauri 2 + React codebase (`md-app/`) producing
+`md` ships today as one Tauri 2 + React codebase (`legacy/tauri-app/`) producing
 Windows/macOS/Linux/Android binaries, plus a web/PWA build, all over the
 shared Rust engine in `core/vault-core`. iOS is still pending. The product
 decision is to give every platform a **fully native UI** instead of a
@@ -18,7 +18,7 @@ WebView shell.
 - Shared code shrinks to three things: `core/vault-core` (engine,
   unchanged), `core/vault-ffi` (new UniFFI facade mirroring the
   `docs/api.md` contract and its typed error codes), and
-  `packages/design-tokens` (extracted from `md-app/src/theme.css`).
+  `packages/design-tokens` (extracted from `legacy/tauri-app/src/theme.css`).
 - Folder restructure is big-bang; the legacy Tauri shell remains as the
   parity reference until each platform meets the parity definition in
   `docs/NATIVE_PLAN.md`, then is deleted.

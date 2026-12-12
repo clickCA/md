@@ -1,6 +1,6 @@
 packages:
-  - md-app
-  - apps/landing
+  - legacy/tauri-app
+  - platforms/landing
   - platforms/web
 
 # supply-chain guard: hold brand-new releases back; listed packages are pinned

@@ -3,7 +3,7 @@
 Engine bindings for `core/vault-ffi` (see
 `docs/adr/2026-12-12-same-ui-per-platform-shells.md`).
 
-The apps themselves all use the Tauri command layer (`md-app/src-tauri`)
+The apps themselves all use the Tauri command layer (`legacy/tauri-app/src-tauri`)
 over `vault-core` with the shared React UI — these bindings are for
 *embedders* of the engine and for contract testing:
 

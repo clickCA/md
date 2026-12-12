@@ -51,9 +51,9 @@ the same tag push when their feature flags/secrets are configured.
 
    Manual fallback from the same commit: `make android` (needs
    `~/Android/env.sh` and the gitignored
-   `md-app/src-tauri/gen/android/keystore.properties`), then upload the
+   `legacy/tauri-app/src-tauri/gen/android/keystore.properties`), then upload the
    `app-universal-release.apk` from
-   `md-app/src-tauri/gen/android/app/build/outputs/apk/universal/release/`
+   `legacy/tauri-app/src-tauri/gen/android/app/build/outputs/apk/universal/release/`
    to the release as `md-app-android-arm64.apk`. Do **not** use
    `ANDROID_BUILD_FLAGS=--debug` for a shipped artifact — that produces a
    debuggable, cleartext-allowed APK signed with the local debug key.
@@ -69,7 +69,7 @@ the same tag push when their feature flags/secrets are configured.
    | `CLOUDFLARE_API_TOKEN` | Cloudflare API token, **Pages: Edit** on `md-landing` + `md-repo` |
    | `RELEASE_PAT` | fine-grained PAT on `clickCA/md` — **Contents** and **Pull requests: read & write** (PRs opened with `GITHUB_TOKEN` don't trigger CI, so their required checks would never start) |
 
-   - **Landing**: bumps `Footer.astro` to the tag, rebuilds `apps/landing/dist`,
+   - **Landing**: bumps `Footer.astro` to the tag, rebuilds `platforms/landing/dist`,
      deploys `md-landing`, and opens an auto-merging bump PR (so the committed
      `dist` matches what the Pages project serves).
    - **Pacman**: waits for the `.deb`, then runs
@@ -79,7 +79,7 @@ the same tag push when their feature flags/secrets are configured.
      refuses and the PR waits for a human — nothing stale ships silently.
 
    Manual fallback (also what to do for a one-off fix): `pnpm build:landing` +
-   `wrangler pages deploy apps/landing/dist --project-name md-landing --branch main`
+   `wrangler pages deploy platforms/landing/dist --project-name md-landing --branch main`
    for the button, and **`make pacman-publish`** for the pacman repo (needs
    `gh`, `makepkg`, `repo-add`, and a `wrangler login`); publish.sh commits the
    `packaging/arch/PKGBUILD` bump to `main` when run there directly.

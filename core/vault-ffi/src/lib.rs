@@ -3,7 +3,7 @@
 //! see `docs/NATIVE_PLAN.md`).
 //!
 //! This crate is the single replacement for the Tauri command layer
-//! (`md-app/src-tauri/src/commands/`): it mirrors the `docs/api.md` DTOs and
+//! (`legacy/tauri-app/src-tauri/src/commands/`): it mirrors the `docs/api.md` DTOs and
 //! typed error codes with plain owned types — no `PathBuf`, no anyhow, no
 //! async — so UniFFI can generate Kotlin/Swift bindings from it and a C ABI
 //! can wrap it for Windows/Linux. Every function is synchronous and

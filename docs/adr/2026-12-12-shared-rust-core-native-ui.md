@@ -29,7 +29,7 @@ decision is VetCare-style — one Rust core, thin native UI per OS.
   windows, linux, macos) per the table in `docs/NATIVE_PLAN.md`, each
   calling core directly or through generated bindings, each with its
   platform-native storage sandbox.
-- Legacy Tauri shell (`md-app/`) remains the parity reference for the
+- Legacy Tauri shell (`legacy/tauri-app/`) remains the parity reference for the
   desktop/Android UI feature set until the native apps reach parity;
   it is not part of the target architecture.
 

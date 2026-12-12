@@ -22,7 +22,7 @@ CARGO ?= cargo
 ANDROID_BUILD_FLAGS ?=
 # Shipping APKs are arm64; the emulator e2e needs x86_64 (see android-debug).
 ANDROID_TARGET ?= aarch64
-ANDROID_E2E_APK ?= md-app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+ANDROID_E2E_APK ?= legacy/tauri-app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 
 BENCH_DIR   ?= /tmp/quire-bench
 BENCH_NOTES ?= 2000
@@ -96,7 +96,7 @@ build: build-js build-rust build-web ## Build everything
 build-js: ## Frontend production build
 	$(PNPM) build
 
-build-landing: ## Build the landing page (static site in apps/landing/dist)
+build-landing: ## Build the landing page (static site in platforms/landing/dist)
 	$(PNPM) build:landing
 
 build-web: ## Web/PWA bundle (platforms/web/dist-web) for the Worker deployment
@@ -222,4 +222,4 @@ check: lint format-check typecheck test build build-landing bundle-check ## Full
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
-	rm -rf md-app/dist platforms/web/dist-web apps/landing/dist dist-release; $(CARGO) clean --manifest-path platforms/linux/Cargo.toml 2>/dev/null || true
+	rm -rf legacy/tauri-app/dist platforms/web/dist-web platforms/landing/dist dist-release; $(CARGO) clean --manifest-path platforms/linux/Cargo.toml 2>/dev/null || true

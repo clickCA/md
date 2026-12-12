@@ -7,14 +7,14 @@
 
 The per-platform programme first chose fully native UIs (SwiftUI, Compose,
 WinUI 3, GTK 4). The resulting slices were rushed, low-quality, and could
-never match the polished shared React UI in `md-app/src` (editor, preview,
+never match the polished shared React UI in `legacy/tauri-app/src` (editor, preview,
 search, panels, AI surfaces) — re-implementing all of it five times is the
 expensive path for a worse product.
 
 ## Decision
 
-- **One UI everywhere:** `md-app/src` (React) is the only interface;
-  `md-app/src-tauri` (Tauri 2 commands over `core/vault-core`) is the
+- **One UI everywhere:** `legacy/tauri-app/src` (React) is the only interface;
+  `legacy/tauri-app/src-tauri` (Tauri 2 commands over `core/vault-core`) is the
   only shell. Each platform is a native binary built from that same code:
   Windows/macOS/Linux desktop, Android, iOS (pending signing), and the
   web/PWA build (`platforms/web`, TS backend behind the same command surface).
@@ -29,7 +29,7 @@ expensive path for a worse product.
   but the app shells use the Tauri command layer.
 - Folder layout from the earlier ADR stands: `apps/ + packages/ + crates/`
   (landing and web already moved; desktop/Android/iOS shells remain
-  generated inside `md-app/src-tauri/gen/` by Tauri tooling).
+  generated inside `legacy/tauri-app/src-tauri/gen/` by Tauri tooling).
 
 ## Consequences
 

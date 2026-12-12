@@ -1,7 +1,7 @@
 //! Shared wire DTOs (camelCase) crossing the UI ⇄ Rust boundary.
 //!
 //! These shapes are part of the UI contract (`docs/api.md`); they mirror the
-//! TypeScript types in `md-app/src/types.ts`. Field renames are breaking
+//! TypeScript types in `legacy/tauri-app/src/types.ts`. Field renames are breaking
 //! changes — keep both sides in sync.
 
 use serde::{Deserialize, Serialize};

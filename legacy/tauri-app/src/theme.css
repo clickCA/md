@@ -1,6 +1,6 @@
 /* Design-system core, shared by every surface that must look like `md`:
    the Tauri app (index.css imports this file) and the standalone landing
-   page (imports it as "md-app/theme.css" — exported in md-app/package.json).
+   page (imports it as "legacy/tauri-app/theme.css" — exported in legacy/tauri-app/package.json).
    Only tokens and theme-wide primitives live here; app shell chrome and
    component styles stay in each surface's own CSS. */
 

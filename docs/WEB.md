@@ -9,13 +9,13 @@ the PWA. See `docs/adr/2026-12-08-web-pwa-on-workers.md` for the decision.
 
 | Path                        | Purpose                                               |
 | --------------------------- | ----------------------------------------------------- |
-| `md-app/vite.web.config.ts` | web Vite config (`root: web/`, aliases Tauri modules) |
+| `legacy/tauri-app/vite.web.config.ts` | web Vite config (`root: web/`, aliases Tauri modules) |
 | `platforms/web/web/index.html`     | web entry                                             |
 | `platforms/web/web/src/main.tsx`   | mounts the shared `src/App.tsx`                       |
 | `platforms/web/web/src/tauri/`     | shims for `@tauri-apps/api/core` + plugins            |
 | `platforms/web/web/src/backend/`   | browser vault: OPFS filesystem, registry, commands    |
 | `platforms/web/worker/index.ts`    | Worker serving the built assets + `/api/health`       |
-| `md-app/wrangler.toml`      | Worker deployment (assets binding, SPA fallback)      |
+| `legacy/tauri-app/wrangler.toml`      | Worker deployment (assets binding, SPA fallback)      |
 | `platforms/web/web/public/`        | manifest, service worker, icons                       |
 
 ## Commands

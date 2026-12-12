@@ -1,8 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "../../../../md-app/src/App";
-import { applyTypography, loadTypography } from "../../../../md-app/src/lib/typography";
-import "../../../../md-app/src/index.css";
+import App from "../../../../legacy/tauri-app/src/App";
+import { applyTypography, loadTypography } from "../../../../legacy/tauri-app/src/lib/typography";
+import "../../../../legacy/tauri-app/src/index.css";
 import { installWebBackend } from "./backend/commands";
 
 // Register the browser implementation of the Tauri command surface before

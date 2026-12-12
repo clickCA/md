@@ -64,10 +64,10 @@ jobs:
           sed -i -E \
             -e "s#download/v[0-9]+\.[0-9]+\.[0-9]+[^/]*/#download/${TAG}/#g" \
             -e "s#· v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)? ·#· ${TAG} ·#g" \
-            apps/landing/src/components/Footer.astro
-          count=$(grep -cF -- "$TAG" apps/landing/src/components/Footer.astro || true)
+            platforms/landing/src/components/Footer.astro
+          count=$(grep -cF -- "$TAG" platforms/landing/src/components/Footer.astro || true)
           if [ "$count" -ne 2 ]; then
-            echo "::error::expected the tag in exactly 2 places (URL + label), found $count — check apps/landing/src/components/Footer.astro"
+            echo "::error::expected the tag in exactly 2 places (URL + label), found $count — check platforms/landing/src/components/Footer.astro"
             exit 1
           fi
 
@@ -97,9 +97,9 @@ jobs:
             echo "::error::missing secret CLOUDFLARE_API_TOKEN (Cloudflare API token, Pages: Edit on md-landing + md-repo) — see docs/RELEASING.md"
             exit 1
           fi
-          pnpm dlx wrangler pages deploy apps/landing/dist --project-name md-landing --branch main
+          pnpm dlx wrangler pages deploy platforms/landing/dist --project-name md-landing --branch main
 
-      # apps/landing/dist is committed on purpose (AGENTS.md) — PR the bump back
+      # platforms/landing/dist is committed on purpose (AGENTS.md) — PR the bump back
       # into main so the repo reflects what md-landing now serves.
       - uses: actions/checkout@v7
         with:
@@ -116,9 +116,9 @@ jobs:
             echo "::error::missing secret RELEASE_PAT (fine-grained PAT, Contents + Pull requests: read/write) — see docs/RELEASING.md"
             exit 1
           fi
-          cp ../apps/landing/src/components/Footer.astro apps/landing/src/components/Footer.astro
-          rm -rf apps/landing/dist
-          cp -r ../apps/landing/dist apps/landing/dist
+          cp ../platforms/landing/src/components/Footer.astro platforms/landing/src/components/Footer.astro
+          rm -rf platforms/landing/dist
+          cp -r ../platforms/landing/dist platforms/landing/dist
           git config user.name "md-release-bot"
           git config user.email "md@localhost"
           BR="release/landing-${TAG}"

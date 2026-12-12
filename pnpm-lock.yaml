@@ -166,35 +166,7 @@ importers:
 
   .: {}
 
-  apps/landing:
-    dependencies:
-      '@tailwindcss/vite':
-        specifier: ^4.3.3
-        version: 4.3.3(vite@8.3.5(jiti@2.7.0)(yaml@2.9.1))
-      astro:
-        specifier: 7.4.7
-        version: 7.4.7(jiti@2.7.0)(yaml@2.9.1)
-      md-app:
-        specifier: workspace:*
-        version: link:../../md-app
-      tailwindcss:
-        specifier: ^4.3.3
-        version: 4.3.3
-
-  platforms/web:
-    dependencies:
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
-    devDependencies:
-      vitest:
-        specifier: ^5.0.5
-        version: 5.0.5(@vitest/browser-playwright@5.0.5)(@vitest/ui@5.0.5)(vite@8.3.5(jiti@2.7.0)(yaml@2.9.1))
-
-  md-app:
+  legacy/tauri-app:
     dependencies:
       '@base-ui/react':
         specifier: ^1.9.0
@@ -326,6 +298,34 @@ importers:
       vitest-browser-react:
         specifier: ^2.3.0
         version: 2.3.0(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.0.5)
+
+  platforms/landing:
+    dependencies:
+      '@tailwindcss/vite':
+        specifier: ^4.3.3
+        version: 4.3.3(vite@8.3.5(jiti@2.7.0)(yaml@2.9.1))
+      astro:
+        specifier: 7.4.7
+        version: 7.4.7(jiti@2.7.0)(yaml@2.9.1)
+      md-app:
+        specifier: workspace:*
+        version: link:../../legacy/tauri-app
+      tailwindcss:
+        specifier: ^4.3.3
+        version: 4.3.3
+
+  platforms/web:
+    dependencies:
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@vitest/browser-playwright@5.0.5)(@vitest/ui@5.0.5)(vite@8.3.5(jiti@2.7.0)(yaml@2.9.1))
 
 packages:
 

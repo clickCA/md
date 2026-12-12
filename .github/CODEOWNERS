@@ -4,4 +4,4 @@
 /.github/CODEOWNERS                 @clickCA
 /docs/RELEASING.md                 @clickCA
 /packaging/                        @clickCA
-/md-app/src-tauri/tauri.conf.json   @clickCA
+/legacy/tauri-app/src-tauri/tauri.conf.json   @clickCA

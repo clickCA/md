@@ -1,6 +1,6 @@
 @import "tailwindcss";
 /* Design tokens + theme-wide primitives live in theme.css, shared with the
-   standalone landing page (exported as "md-app/theme.css"). This file holds
+   standalone landing page (exported as "legacy/tauri-app/theme.css"). This file holds
    only the app shell: layout locks and component styles. */
 @import "./theme.css";
 
