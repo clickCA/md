@@ -208,7 +208,7 @@ android-app: android-ffi-lib ## Build the native Android debug APK (Compose + JN
 
 windows-app: build-ffi ## Build the native Windows app (WinUI 3) — Windows hosts only
 	Copy-Item target\release\vault_ffi.dll platforms\windows\vault_ffi.dll -Force
-	dotnet build platforms\windows\Md.Windows.csproj -c Release
+	dotnet build platforms\windows\Md.Windows.csproj -c Release -r win-x64
 
 apple-app: ## Build iOS + macOS apps via XcodeGen — macOS hosts with Xcode only
 	@if [ "$$(uname)" != "Darwin" ]; then echo "apple-app: needs a macOS host with Xcode (see platforms/ios/README.md)" >&2; exit 1; fi; \

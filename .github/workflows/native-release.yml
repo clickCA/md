@@ -102,8 +102,8 @@ jobs:
       - name: Build engine DLL + app
         run: |
           cargo build --release -p vault-ffi
-          Copy-Item target\release\vault_ffi.dll apps\windows\vault_ffi.dll
-          dotnet publish apps\windows\Md.Windows.csproj -c Release -o publish-out
+          Copy-Item target\release\vault_ffi.dll platforms\windows\vault_ffi.dll
+          dotnet publish platforms\windows\Md.Windows.csproj -c Release -r win-x64 -o publish-out
       - name: Zip + upload
         shell: pwsh
         env:
