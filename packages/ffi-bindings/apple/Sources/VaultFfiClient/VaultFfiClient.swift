@@ -34,9 +34,11 @@ public actor VaultFfiClient {
         let data = try JSONSerialization.data(withJSONObject: request)
         let json = String(decoding: data, as: UTF8.self)
         return try await Task.detached(priority: .userInitiated) {
-            var cRequest = strdup(json)!
+            let cRequest = strdup(json)!
             defer { free(cRequest) }
-            let raw = vault_ffi_call(cRequest)
+            guard let raw = vault_ffi_call(cRequest) else {
+                throw VaultFfiError(code: "internal", message: "engine returned null")
+            }
             defer { vault_ffi_free_string(raw) }
             let text = String(cString: raw)
             let object = try JSONSerialization.jsonObject(with: Data(text.utf8))

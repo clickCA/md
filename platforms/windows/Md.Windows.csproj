@@ -2,7 +2,7 @@
 
   <!-- WinUI 3 unpackaged app. Build (Windows host/CI):
          dotnet build Md.Windows.csproj
-       requires vault_ffi.dll from `cargo build --release -p vault-ffi`
+       Requires vault_ffi.dll from a release cargo build of vault-ffi,
        staged next to the exe (see VaultFfi.cs / docs/NATIVE_PLAN.md). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
