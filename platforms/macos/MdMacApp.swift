@@ -20,7 +20,7 @@ private struct WindowPlaceholder: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("md — macOS (native scaffold)")
                 .font(.title2)
-            Text("Engine vault-ffi \(VaultFfiClient.version) — workspace lands per docs/NATIVE_PLAN.md parity checklist.")
+            Text("Engine vault-ffi (UniFFI bindings) — workspace lands per docs/NATIVE_PLAN.md parity checklist.")
                 .font(.body)
         }
         .padding()

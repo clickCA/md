@@ -62,6 +62,18 @@ jobs:
       - name: Tests
         run: cargo test -p vault-ffi -p md-server
 
+  bindings:
+    name: Bindings (UniFFI drift check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Regenerate bindings
+        run: ./scripts/gen-bindings.sh
+      - name: Generated bindings are in sync
+        run: git diff --exit-code -- packages/ffi-bindings
+
   web:
     name: Web (backend tests · PWA build)
     runs-on: ubuntu-latest
@@ -160,7 +172,7 @@ jobs:
       - name: Build + lipo vault-ffi staticlibs (simulator + macOS)
         run: ./scripts/build-apple-libs.sh
       - name: Shared Swift package builds
-        working-directory: packages/ffi-bindings/apple
+        working-directory: packages/ffi-bindings/swift
         run: swift build
       - name: iOS app builds (unsigned, CI compile gate)
         working-directory: platforms/ios

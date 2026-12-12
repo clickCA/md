@@ -7,7 +7,7 @@ options:
     iOS: "17.0"
 packages:
   VaultFfiClient:
-    path: ../../packages/ffi-bindings/apple
+    path: ../../packages/ffi-bindings/swift
 targets:
   Md:
     type: application

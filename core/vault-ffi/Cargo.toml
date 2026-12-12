@@ -17,6 +17,9 @@ vault-client = { version = "0.1.0", path = "../vault-client" }
 anyhow = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# UniFFI typed bindings (Kotlin/Swift generated into packages/ffi-bindings/);
+# the JSON C ABI in cabi.rs remains for Windows P/Invoke until C# codegen.
+uniffi = { version = "0.33", features = ["bindgen", "cli"] }
 
 # Android: JNI bridge used by platforms/android (Java_com_clickca_md_VaultFfi_nativeCall).
 # Mirrors the android-only deps vault-core already takes for TLS.

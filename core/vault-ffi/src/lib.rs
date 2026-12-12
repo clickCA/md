@@ -21,6 +21,11 @@
 //! their sandbox layout, so the engine does not derive paths from URLs.
 
 pub mod cabi;
+pub mod uniffi_api;
+
+// Per-crate UniFFI scaffolding (defines this crate's UniFfiTag, which
+// the Record derives below reference as crate::UniFfiTag).
+uniffi::setup_scaffolding!();
 
 /// `__chkstk_darwin` stub for iOS targets.
 ///
@@ -76,7 +81,7 @@ pub type FfiResult<T> = Result<T, FfiError>;
 
 /// Credentials for one sync/clone call. Used only for the duration of the
 /// call, never persisted or logged (same rule as `docs/api.md`).
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize, uniffi::Record)]
 pub struct Credentials {
     pub username: String,
     pub password: String,
@@ -91,7 +96,7 @@ impl From<&Credentials> for vault_core::git_backend::Credentials {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Conflict {
     pub path: String,
     pub conflict_copy: String,
@@ -101,7 +106,7 @@ pub struct Conflict {
     pub at: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SyncResult {
     pub action: String,
     pub head: Option<String>,
@@ -138,13 +143,13 @@ impl From<vault_client::ClientError> for FfiError {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SearchMatch {
     pub line: u32,
     pub snippet: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SearchHit {
     pub path: String,
     pub matches: Vec<SearchMatch>,

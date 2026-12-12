@@ -7,7 +7,7 @@ options:
     macOS: "14.0"
 packages:
   VaultFfiClient:
-    path: ../../packages/ffi-bindings/apple
+    path: ../../packages/ffi-bindings/swift
 targets:
   MdMac:
     type: application

@@ -26,18 +26,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.vault_client.VaultClientException
+import uniffi.vault_client.VaultEvent
+import uniffi.vault_client.VaultSession
 import java.io.File
 
 /**
- * Phase 3 vertical slice of the native Android app (docs/NATIVE_PLAN.md):
- * sandboxed vault (filesDir/vaults/default) → note list → editor with
- * guarded save (REL-7 `stale`) → sync. All engine calls cross into
- * libvault_ffi.so via [VaultFfi] on Dispatchers.IO — never the main thread.
- *
- * Scope note: single managed vault, no folder picker (scoped storage),
- * no clone/search/history yet — those land per the parity checklist.
+ * Phase 3 slice of the native Android app (docs/NATIVE_PLAN.md): sandboxed
+ * vault (filesDir/vaults/default) held by a UniFFI-generated `VaultSession`
+ * (core/vault-client) — typed bindings, strict errors, pull-based events.
+ * All engine calls run on Dispatchers.IO; the session owns threading,
+ * auto-sync state, and external-change polling (REL-5/9).
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,55 +58,78 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun VaultScreen(vaultRoot: String) {
     val scope = rememberCoroutineScope()
+    var session by remember { mutableStateOf<VaultSession?>(null) }
     var notes by remember { mutableStateOf<List<String>>(emptyList()) }
     var currentPath by remember { mutableStateOf<String?>(null) }
     var currentBase by remember { mutableStateOf<String?>(null) }
     var editorText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Opening vault…") }
 
-    fun refresh() {
+    fun fail(e: VaultClientException) {
+        status = "${e::class.simpleName}: ${e.message ?: "engine error"}"
+    }
+
+    fun refresh(s: VaultSession) {
         scope.launch {
             try {
-                val list = withContext(Dispatchers.IO) {
-                    VaultFfi.vaultCreate(vaultRoot)
-                    VaultFfi.noteList(vaultRoot)
-                }
-                notes = list
-                status = if (list.isEmpty()) "No notes yet" else "${list.size} notes"
-            } catch (e: VaultFfi.FfiException) {
-                status = "${e.code}: ${e.message}"
+                notes = withContext(Dispatchers.IO) { s.noteList() }
+                status = if (notes.isEmpty()) "No notes yet" else "${notes.size} notes"
+            } catch (e: VaultClientException) {
+                fail(e)
             }
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        try {
+            val s = withContext(Dispatchers.IO) { VaultSession.create(vaultRoot, null) }
+            session = s
+            refresh(s)
+            // Poll session events (external changes, sync results) on a timer.
+            while (true) {
+                delay(1000)
+                val events = withContext(Dispatchers.IO) { s.pollEvents() }
+                for (event in events) {
+                    when (event) {
+                        is VaultEvent.ExternalChanges -> {
+                            status = "External changes: ${event.paths.joinToString()}"
+                            refresh(s)
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        } catch (e: VaultClientException) {
+            fail(e)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("md", style = MaterialTheme.typography.headlineMedium)
         Text(status, style = MaterialTheme.typography.bodySmall)
         Row(modifier = Modifier.padding(vertical = 8.dp)) {
             Button(onClick = {
+                val s = session ?: return@Button
                 scope.launch {
                     try {
                         val name = "untitled-${System.currentTimeMillis()}.md"
-                        withContext(Dispatchers.IO) {
-                            VaultFfi.noteWrite(vaultRoot, name, "# Untitled\n", null)
-                        }
-                        refresh()
-                    } catch (e: VaultFfi.FfiException) {
-                        status = "${e.code}: ${e.message}"
+                        withContext(Dispatchers.IO) { s.noteWrite(name, "# Untitled\n", null) }
+                        refresh(s)
+                    } catch (e: VaultClientException) {
+                        fail(e)
                     }
                 }
             }) { Text("New note") }
             Button(
                 onClick = {
+                    val s = session ?: return@Button
                     scope.launch {
                         try {
-                            val action = withContext(Dispatchers.IO) { VaultFfi.vaultSync(vaultRoot) }
-                            status = action
-                            refresh()
-                        } catch (e: VaultFfi.FfiException) {
-                            status = "${e.code}: ${e.message}"
+                            val dto = withContext(Dispatchers.IO) { s.sync(null) }
+                            status = dto.action
+                            refresh(s)
+                        } catch (e: VaultClientException) {
+                            fail(e)
                         }
                     }
                 },
@@ -112,6 +137,7 @@ private fun VaultScreen(vaultRoot: String) {
             ) { Text("Sync") }
             Button(
                 onClick = {
+                    val s = session ?: return@Button
                     val path = currentPath
                     if (path == null) {
                         status = "No note open"
@@ -119,12 +145,12 @@ private fun VaultScreen(vaultRoot: String) {
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
-                                    VaultFfi.noteWrite(vaultRoot, path, editorText, currentBase)
+                                    s.noteWrite(path, editorText, currentBase)
                                 }
                                 currentBase = editorText
                                 status = "Saved $path"
-                            } catch (e: VaultFfi.FfiException) {
-                                status = "${e.code}: ${e.message}"
+                            } catch (e: VaultClientException) {
+                                fail(e)
                             }
                         }
                     }
@@ -151,17 +177,16 @@ private fun VaultScreen(vaultRoot: String) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
+                            val s = session ?: return@clickable
                             scope.launch {
                                 try {
-                                    val content = withContext(Dispatchers.IO) {
-                                        VaultFfi.noteRead(vaultRoot, path)
-                                    }
+                                    val content = withContext(Dispatchers.IO) { s.noteRead(path) }
                                     currentPath = path
                                     currentBase = content
                                     editorText = content
                                     status = "Opened $path"
-                                } catch (e: VaultFfi.FfiException) {
-                                    status = "${e.code}: ${e.message}"
+                                } catch (e: VaultClientException) {
+                                    fail(e)
                                 }
                             }
                         }

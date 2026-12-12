@@ -2,7 +2,7 @@
 
 Native macOS app per `docs/NATIVE_PLAN.md` (VetCare architecture): SwiftUI
 multiwindow shell sharing the `VaultFfiClient` package with iOS
-(`packages/ffi-bindings/apple`). Xcode project generated from
+(`packages/ffi-bindings/swift`). Xcode project generated from
 `project.yml` (XcodeGen) — macOS host + Xcode required.
 
 | | |

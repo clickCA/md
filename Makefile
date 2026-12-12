@@ -28,7 +28,7 @@ BENCH_DIR   ?= /tmp/quire-bench
 BENCH_NOTES ?= 2000
 BENCH_WORDS ?= 120
 
-.PHONY: help setup dev dev-landing dev-web lint lint-js lint-rust build-ffi build-server linux linux-run android-ffi-lib android-app windows-app apple-app release-local \
+.PHONY: help setup dev dev-landing dev-web lint lint-js lint-rust build-ffi build-server linux linux-run android-ffi-lib android-app windows-app apple-app gen-bindings gen-tokens release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke docker-ci android android-debug android-e2e android-log pacman-publish bench bench-check check clean
@@ -215,6 +215,9 @@ apple-app: ## Build iOS + macOS apps via XcodeGen — macOS hosts with Xcode onl
 	./scripts/build-apple-libs.sh; \
 	cd platforms/ios && xcodegen generate && xcodebuild -project Md.xcodeproj -scheme Md -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO; \
 	cd ../macos && xcodegen generate && xcodebuild -project MdMac.xcodeproj -scheme MdMac build CODE_SIGNING_ALLOWED=NO
+
+gen-bindings: ## Regenerate UniFFI Kotlin/Swift bindings into packages/ffi-bindings/
+	./scripts/gen-bindings.sh
 
 release-local: ## Assemble local release artifacts (web + linux + ffi + android) into dist-release/
 	./scripts/release-local.sh

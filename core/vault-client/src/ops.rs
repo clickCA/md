@@ -393,7 +393,7 @@ pub fn search_notes(dir: &Path, query: &str) -> ClientResult<Vec<SearchHitDto>> 
                 .matches
                 .into_iter()
                 .map(|m| SearchMatchDto {
-                    line: m.line,
+                    line: u32::try_from(m.line).unwrap_or(u32::MAX),
                     snippet: m.snippet,
                 })
                 .collect(),
@@ -410,7 +410,7 @@ pub fn broken_links(dir: &Path) -> ClientResult<Vec<BrokenLinkDto>> {
         .map(|l| BrokenLinkDto {
             source: l.source,
             target: l.target,
-            line: l.line,
+            line: u32::try_from(l.line).unwrap_or(u32::MAX),
             kind: l.kind.as_str().to_string(),
             text: l.text,
         })

@@ -2,7 +2,7 @@
 
 Native iOS app per `docs/NATIVE_PLAN.md` (VetCare architecture): SwiftUI
 calling the shared `VaultFfiClient` package
-(`packages/ffi-bindings/apple`, C ABI over `core/vault-ffi`; XCFramework
+(`packages/ffi-bindings/swift`, C ABI over `core/vault-ffi`; XCFramework
 linking lands with signing). Xcode project is generated from
 `project.yml` (XcodeGen) — macOS host + Xcode required.
 

@@ -34,7 +34,7 @@ pub const AUTOSYNC_DELAY: Duration = Duration::from_secs(5);
 /// Typed updates pushed to shells. Pull-based via `poll_events` and/or
 /// push-based via `VaultEventListener` — callbacks from Rust into
 /// foreign runtimes stay at this single trait boundary.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, uniffi::Enum)]
 pub enum VaultEvent {
     StatusChanged(StatusDto),
     SyncPhase { phase: SyncPhase },
@@ -48,7 +48,7 @@ pub enum VaultEvent {
 /// Coarse sync phases. The engine journals finer states internally
 /// (committing/fetching/merging/pushing in the sync journal); shells
 /// needing detail read them from `StatusDto.last_run`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SyncPhase {
     Committing,
     Fetching,
@@ -105,6 +105,7 @@ struct Inner {
     snapshot: BTreeMap<String, (i64, u64)>,
 }
 
+#[derive(uniffi::Object)]
 pub struct VaultSession {
     root: PathBuf,
     vault: Mutex<Vault>,
@@ -136,11 +137,11 @@ impl VaultSession {
     }
 
     /// Open an existing vault as a long-lived session.
-    pub fn open(root: &Path) -> ClientResult<Self> {
-        Self::open_with_listener(root, None)
+    pub fn open_path(root: &Path) -> ClientResult<Self> {
+        Self::open_path_with_listener(root, None)
     }
 
-    pub fn open_with_listener(
+    pub fn open_path_with_listener(
         root: &Path,
         listener: Option<Arc<dyn VaultEventListener>>,
     ) -> ClientResult<Self> {
@@ -149,16 +150,16 @@ impl VaultSession {
     }
 
     /// Create a new vault (or open-or-set-remote like `vault_make`).
-    pub fn create(
+    pub fn create_path(
         root: &Path,
         remote_url: Option<&str>,
         listener: Option<Arc<dyn VaultEventListener>>,
     ) -> ClientResult<Self> {
         crate::ops::vault_make(root, remote_url)?;
-        Self::open_with_listener(root, listener)
+        Self::open_path_with_listener(root, listener)
     }
 
-    pub fn root(&self) -> &Path {
+    pub fn root_path(&self) -> &Path {
         &self.root
     }
 
@@ -213,7 +214,7 @@ impl VaultSession {
     /// files created/edited/deleted outside the session since the last
     /// scan surface as one `ExternalChanges` event and mark the vault
     /// dirty (so the next `tick` auto-syncs them, like local writes).
-    pub fn poll_events(&self) -> Vec<VaultEvent> {
+    fn poll_events_inner(&self) -> Vec<VaultEvent> {
         let current = self.scan_snapshot();
         {
             let mut inner = self.inner.lock().unwrap();
@@ -264,25 +265,30 @@ impl VaultSession {
         if !due {
             return None;
         }
-        Some(self.sync(None))
+        Some(self.sync_inner(None))
     }
 
-    pub fn status(&self) -> ClientResult<StatusDto> {
+    pub fn status_inner(&self) -> ClientResult<StatusDto> {
         let vault = self.vault.lock().unwrap();
         crate::dto::status_dto(&vault)
     }
 
-    pub fn note_list(&self) -> ClientResult<Vec<String>> {
+    pub fn note_list_inner(&self) -> ClientResult<Vec<String>> {
         crate::ops::note_list(&self.root)
     }
 
-    pub fn note_read(&self, path: &str) -> ClientResult<String> {
+    pub fn note_read_inner(&self, path: &str) -> ClientResult<String> {
         crate::ops::note_read(&self.root, path)
     }
 
     /// Guarded write. A `stale` refusal also emits `NoteStale` so shells
     /// can surface reconciliation without string-matching errors.
-    pub fn note_write(&self, path: &str, content: &str, base: Option<&str>) -> ClientResult<()> {
+    pub fn note_write_inner(
+        &self,
+        path: &str,
+        content: &str,
+        base: Option<&str>,
+    ) -> ClientResult<()> {
         match crate::ops::note_write(&self.root, path, content, base) {
             Ok(()) => {
                 self.mark_dirty();
@@ -298,19 +304,19 @@ impl VaultSession {
         }
     }
 
-    pub fn note_delete(&self, path: &str) -> ClientResult<()> {
+    pub fn note_delete_inner(&self, path: &str) -> ClientResult<()> {
         crate::ops::note_delete(&self.root, path)?;
         self.mark_dirty();
         Ok(())
     }
 
-    pub fn note_move(&self, from: &str, to: &str) -> ClientResult<()> {
+    pub fn note_move_inner(&self, from: &str, to: &str) -> ClientResult<()> {
         crate::ops::note_move(&self.root, from, to)?;
         self.mark_dirty();
         Ok(())
     }
 
-    pub fn search(&self, query: &str) -> ClientResult<Vec<SearchHitDto>> {
+    pub fn search_inner(&self, query: &str) -> ClientResult<Vec<SearchHitDto>> {
         crate::ops::search_notes(&self.root, query)
     }
 
@@ -318,7 +324,7 @@ impl VaultSession {
     /// SyncFinished (+ ConflictsDetected when applicable) or SyncFailed.
     /// Concurrent calls serialize in the engine (REL-9); note editing
     /// via the stateless ops is never blocked by this call.
-    pub fn sync(&self, credentials: Option<&Credentials>) -> ClientResult<SyncDto> {
+    pub fn sync_inner(&self, credentials: Option<&Credentials>) -> ClientResult<SyncDto> {
         {
             let mut inner = self.inner.lock().unwrap();
             inner.last_attempt = Some(Instant::now());
@@ -366,4 +372,82 @@ impl VaultSession {
     /// Close the session (drops the held vault handle). REL-12: reopening
     /// the same root afterwards is a fresh session over intact state.
     pub fn close(self) {}
+}
+
+/// UniFFI-foreign surface: String/Record/Enum signatures only. Internal
+/// helpers above stay Rust-only; event delivery to foreign shells is
+/// pull-based via `poll_events` (no callbacks across the boundary).
+#[uniffi::export]
+impl VaultSession {
+    #[uniffi::constructor]
+    pub fn open(root: String) -> Result<Arc<Self>, crate::VaultClientError> {
+        Self::open_path(Path::new(&root))
+            .map(Arc::new)
+            .map_err(crate::VaultClientError::from)
+    }
+
+    #[uniffi::constructor]
+    pub fn create(
+        root: String,
+        remote_url: Option<String>,
+    ) -> Result<Arc<Self>, crate::VaultClientError> {
+        Self::create_path(Path::new(&root), remote_url.as_deref(), None)
+            .map(Arc::new)
+            .map_err(crate::VaultClientError::from)
+    }
+
+    pub fn root(&self) -> String {
+        self.root.to_string_lossy().into_owned()
+    }
+
+    pub fn status(&self) -> Result<StatusDto, crate::VaultClientError> {
+        self.status_inner().map_err(crate::VaultClientError::from)
+    }
+
+    pub fn note_list(&self) -> Result<Vec<String>, crate::VaultClientError> {
+        self.note_list_inner()
+            .map_err(crate::VaultClientError::from)
+    }
+
+    pub fn note_read(&self, path: String) -> Result<String, crate::VaultClientError> {
+        self.note_read_inner(&path)
+            .map_err(crate::VaultClientError::from)
+    }
+
+    pub fn note_write(
+        &self,
+        path: String,
+        content: String,
+        base: Option<String>,
+    ) -> Result<(), crate::VaultClientError> {
+        self.note_write_inner(&path, &content, base.as_deref())
+            .map_err(crate::VaultClientError::from)
+    }
+
+    pub fn note_delete(&self, path: String) -> Result<(), crate::VaultClientError> {
+        self.note_delete_inner(&path)
+            .map_err(crate::VaultClientError::from)
+    }
+
+    pub fn note_move(&self, from: String, to: String) -> Result<(), crate::VaultClientError> {
+        self.note_move_inner(&from, &to)
+            .map_err(crate::VaultClientError::from)
+    }
+
+    pub fn search(&self, query: String) -> Result<Vec<SearchHitDto>, crate::VaultClientError> {
+        self.search_inner(&query)
+            .map_err(crate::VaultClientError::from)
+    }
+
+    pub fn sync(
+        &self,
+        credentials: Option<crate::Credentials>,
+    ) -> Result<SyncDto, crate::VaultClientError> {
+        self.sync_inner(credentials.as_ref())
+            .map_err(crate::VaultClientError::from)
+    }
+
+    pub fn poll_events(&self) -> Vec<VaultEvent> {
+        self.poll_events_inner()
+    }
 }
