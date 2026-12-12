@@ -32,10 +32,10 @@
 
   <!-- Fail loudly instead of shipping a binary that crashes on first
        engine call: vault_ffi.dll must be staged next to this project
-       (cargo build --release -p vault-ffi, then copy from target/release). -->
+       (release cargo build of vault-ffi, copied from target/release). -->
   <Target Name="RequireVaultFfiDll" BeforeTargets="Build">
     <Error Condition="!Exists('vault_ffi.dll')"
-           Text="vault_ffi.dll is missing next to Md.Windows.csproj — build it first: cargo build --release -p vault-ffi (see VaultFfi.cs)." />
+           Text="vault_ffi.dll is missing next to Md.Windows.csproj — build it first with cargo (release profile, vault-ffi) and copy it here (see VaultFfi.cs)." />
   </Target>
 
 </Project>

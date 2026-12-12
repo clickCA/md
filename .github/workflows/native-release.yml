@@ -129,7 +129,7 @@ jobs:
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
       - name: Build Rust engine (Apple Silicon)
-        run: cargo build --release -p vault-ffi --target aarch64-apple-darwin
+        run: ./scripts/build-apple-libs.sh
       - name: Build iOS + macOS apps and zip them
         run: |
           (cd platforms/ios && xcodegen generate && xcodebuild -project Md.xcodeproj -scheme Md -configuration Release -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO)

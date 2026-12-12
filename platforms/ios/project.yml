@@ -25,3 +25,6 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
+        # Fat staticlib from scripts/build-apple-libs.sh (make apple-app / CI).
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../../target/apple-sim"
+        OTHER_LDFLAGS: "$(inherited) -lvault_ffi"

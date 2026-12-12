@@ -157,8 +157,8 @@ jobs:
         with:
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-      - name: Rust engine compiles for Apple Silicon
-        run: cargo build --release -p vault-ffi --target aarch64-apple-darwin
+      - name: Build + lipo vault-ffi staticlibs (simulator + macOS)
+        run: ./scripts/build-apple-libs.sh
       - name: Shared Swift package builds
         working-directory: packages/ffi-bindings/apple
         run: swift build

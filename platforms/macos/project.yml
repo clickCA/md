@@ -24,3 +24,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.clickca.md.mac
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
+        # Fat staticlib from scripts/build-apple-libs.sh (make apple-app / CI).
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../../target/apple-mac"
+        OTHER_LDFLAGS: "$(inherited) -lvault_ffi"

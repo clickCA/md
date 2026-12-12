@@ -212,6 +212,7 @@ windows-app: build-ffi ## Build the native Windows app (WinUI 3) — Windows hos
 
 apple-app: ## Build iOS + macOS apps via XcodeGen — macOS hosts with Xcode only
 	@if [ "$$(uname)" != "Darwin" ]; then echo "apple-app: needs a macOS host with Xcode (see platforms/ios/README.md)" >&2; exit 1; fi; \
+	./scripts/build-apple-libs.sh; \
 	cd platforms/ios && xcodegen generate && xcodebuild -project Md.xcodeproj -scheme Md -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO; \
 	cd ../macos && xcodegen generate && xcodebuild -project MdMac.xcodeproj -scheme MdMac build CODE_SIGNING_ALLOWED=NO
 
