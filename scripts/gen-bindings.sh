@@ -20,11 +20,11 @@ cargo run -q -p vault-ffi --bin uniffi-bindgen -- generate \
   --library "$LIB" --language swift --out-dir "$TMP"
 
 SWIFT="packages/ffi-bindings/swift/Sources"
-cp "$TMP/vault_client.swift" "$TMP/vault_ffi.swift" "$SWIFT/VaultFfiClient/"
+cp "$TMP"/*.swift "$SWIFT/VaultFfiClient/"
 # SPM C targets expect public headers (and the modulemap) under include/.
-cp "$TMP/vault_clientFFI.h" "$SWIFT/vault_clientFFI/include/"
-cp "$TMP/vault_ffiFFI.h" "$SWIFT/vault_ffiFFI/include/"
-cp "$TMP/vault_clientFFI.modulemap" "$SWIFT/vault_clientFFI/include/module.modulemap"
-cp "$TMP/vault_ffiFFI.modulemap" "$SWIFT/vault_ffiFFI/include/module.modulemap"
+for module in vault_client vault_ffi md_syntax; do
+  cp "$TMP/${module}FFI.h" "$SWIFT/${module}FFI/include/"
+  cp "$TMP/${module}FFI.modulemap" "$SWIFT/${module}FFI/include/module.modulemap"
+done
 
 echo "gen-bindings: packages/ffi-bindings/{kotlin,swift} regenerated"

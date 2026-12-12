@@ -16,9 +16,10 @@ let package = Package(
     targets: [
         .target(name: "vault_clientFFI", path: "Sources/vault_clientFFI"),
         .target(name: "vault_ffiFFI", path: "Sources/vault_ffiFFI"),
+        .target(name: "md_syntaxFFI", path: "Sources/md_syntaxFFI"),
         .target(
             name: "VaultFfiClient",
-            dependencies: ["vault_clientFFI", "vault_ffiFFI"],
+            dependencies: ["vault_clientFFI", "vault_ffiFFI", "md_syntaxFFI"],
             path: "Sources/VaultFfiClient"
         ),
     ]
