@@ -27,4 +27,4 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         # Fat staticlib from scripts/build-apple-libs.sh (make apple-app / CI).
         LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../../target/apple-sim"
-        OTHER_LDFLAGS: "$(inherited) -lvault_ffi"
+        OTHER_LDFLAGS: "$(inherited) -lvault_ffi -lz -framework Security -framework SystemConfiguration -framework CoreFoundation"

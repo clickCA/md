@@ -4,16 +4,18 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="md">
-    <Grid Padding="16">
-        <StackPanel>
+    <!-- Layout only; events are wired in code-behind (MainWindow.xaml.cs)
+         to keep the markup compiler surface minimal. -->
+    <Grid>
+        <StackPanel Margin="16">
             <TextBlock Text="md — Windows (native)" FontSize="24" FontWeight="SemiBold" />
             <TextBlock x:Name="StatusText" Text="Opening vault…" Margin="0,8,0,0" />
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0" Spacing="8">
-                <Button x:Name="NewNoteButton" Content="New note" Click="OnNewNote" />
-                <Button x:Name="SaveButton" Content="Save" Click="OnSave" />
-                <Button x:Name="SyncButton" Content="Sync" Click="OnSync" />
+                <Button x:Name="NewNoteButton" Content="New note" />
+                <Button x:Name="SaveButton" Content="Save" />
+                <Button x:Name="SyncButton" Content="Sync" />
             </StackPanel>
-            <ListView x:Name="NotesList" Margin="0,12,0,0" SelectionChanged="OnNoteSelected" />
+            <ListView x:Name="NotesList" Margin="0,12,0,0" />
             <TextBox x:Name="EditorBox" Margin="0,12,0,0" MinHeight="240"
                      AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Consolas" />
         </StackPanel>

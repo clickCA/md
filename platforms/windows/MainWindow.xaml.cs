@@ -17,6 +17,10 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Title = "md";
+        NewNoteButton.Click += OnNewNote;
+        SaveButton.Click += OnSave;
+        SyncButton.Click += OnSync;
+        NotesList.SelectionChanged += OnNoteSelected;
         _vaultRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "md", "vaults", "default");
