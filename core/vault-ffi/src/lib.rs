@@ -22,6 +22,20 @@
 
 pub mod cabi;
 
+/// `__chkstk_darwin` stub for iOS targets.
+///
+/// libgit2's C objects (built via cc/cmake for arm64) emit calls to the
+/// stack-probe helper `__chkstk_darwin`, which macOS libSystem provides
+/// but iOS libSystem does not — linking any iOS binary that includes
+/// libgit2 then fails with undefined symbols. The probe only touches
+/// guard pages for very large frames; vault-core's call depth is modest
+/// and bounded, so a no-op stub is the standard workaround (the same one
+/// Tauri/UniFFI iOS apps use for libgit2). iOS-only: macOS resolves the
+/// symbol from libSystem and must not see a duplicate.
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn __chkstk_darwin() {}
+
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
