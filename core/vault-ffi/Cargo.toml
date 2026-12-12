@@ -1,0 +1,26 @@
+[package]
+name = "vault-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "FFI facade over vault-core for the native per-platform apps (see docs/NATIVE_PLAN.md)"
+
+[lib]
+name = "vault_ffi"
+# rlib for Rust consumers (Linux GTK app/tests), cdylib+staticlib for the
+# UniFFI/C-ABI bindings consumed by Android, iOS, macOS, and Windows.
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+vault-core = { version = "0.1.0", path = "../vault-core" }
+anyhow = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Android: JNI bridge used by platforms/android (Java_com_clickca_md_VaultFfi_nativeCall).
+# Mirrors the android-only deps vault-core already takes for TLS.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
+[dev-dependencies]
+tempfile = { workspace = true }

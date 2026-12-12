@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- WinUI 3 unpackaged app. Build (Windows host/CI):
+         dotnet build Md.Windows.csproj
+       Requires vault_ffi.dll from a release cargo build of vault-ffi,
+       staged next to the exe (see VaultFfi.cs / docs/NATIVE_PLAN.md). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Md.Windows</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x86;x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="vault_ffi.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!-- Fail loudly instead of shipping a binary that crashes on first
+       engine call: vault_ffi.dll must be staged next to this project
+       (release cargo build of vault-ffi, copied from target/release). -->
+  <Target Name="RequireVaultFfiDll" BeforeTargets="Build">
+    <Error Condition="!Exists('vault_ffi.dll')"
+           Text="vault_ffi.dll is missing next to Md.Windows.csproj — build it first with cargo (release profile, vault-ffi) and copy it here (see VaultFfi.cs)." />
+  </Target>
+
+</Project>

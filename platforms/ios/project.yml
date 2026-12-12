@@ -1,0 +1,30 @@
+# XcodeGen spec for the iOS app (CI: brew install xcodegen && xcodegen generate).
+# See docs/NATIVE_PLAN.md — the app builds on macOS runners only.
+name: Md
+options:
+  bundleIdPrefix: com.clickca
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  VaultFfiClient:
+    path: ../../packages/ffi-bindings/apple
+targets:
+  Md:
+    type: application
+    platform: iOS
+    sources:
+      - path: .
+        excludes:
+          - project.yml
+          - README.md
+    dependencies:
+      - package: VaultFfiClient
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.clickca.md
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        # Fat staticlib from scripts/build-apple-libs.sh (make apple-app / CI).
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../../target/apple-sim"
+        OTHER_LDFLAGS: "$(inherited) -lvault_ffi"

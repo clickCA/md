@@ -2,6 +2,12 @@
 
 `main` is integration; `release` is what ships.
 
+**Is it one click?** No. The promote step is one click, but it only moves
+`main` → `release`. Shipping still needs a locally cut tag (tag pushes made with
+`GITHUB_TOKEN` do not trigger workflows), and then the Release workflow runs by
+itself. Distribution surfaces (landing button, pacman repo, Android APK) follow
+the same tag push when their feature flags/secrets are configured.
+
 ## Flow
 
 1. **Land work on `main`** — PRs only, CI gates every change.
@@ -45,9 +51,9 @@
 
    Manual fallback from the same commit: `make android` (needs
    `~/Android/env.sh` and the gitignored
-   `md-app/src-tauri/gen/android/keystore.properties`), then upload the
+   `legacy/tauri-app/src-tauri/gen/android/keystore.properties`), then upload the
    `app-universal-release.apk` from
-   `md-app/src-tauri/gen/android/app/build/outputs/apk/universal/release/`
+   `legacy/tauri-app/src-tauri/gen/android/app/build/outputs/apk/universal/release/`
    to the release as `md-app-android-arm64.apk`. Do **not** use
    `ANDROID_BUILD_FLAGS=--debug` for a shipped artifact — that produces a
    debuggable, cleartext-allowed APK signed with the local debug key.
@@ -63,7 +69,7 @@
    | `CLOUDFLARE_API_TOKEN` | Cloudflare API token, **Pages: Edit** on `md-landing` + `md-repo` |
    | `RELEASE_PAT` | fine-grained PAT on `clickCA/md` — **Contents** and **Pull requests: read & write** (PRs opened with `GITHUB_TOKEN` don't trigger CI, so their required checks would never start) |
 
-   - **Landing**: bumps `Footer.astro` to the tag, rebuilds `landing/dist`,
+   - **Landing**: bumps `Footer.astro` to the tag, rebuilds `platforms/landing/dist`,
      deploys `md-landing`, and opens an auto-merging bump PR (so the committed
      `dist` matches what the Pages project serves).
    - **Pacman**: waits for the `.deb`, then runs
@@ -73,10 +79,38 @@
      refuses and the PR waits for a human — nothing stale ships silently.
 
    Manual fallback (also what to do for a one-off fix): `pnpm build:landing` +
-   `wrangler pages deploy landing/dist --project-name md-landing --branch main`
+   `wrangler pages deploy platforms/landing/dist --project-name md-landing --branch main`
    for the button, and **`make pacman-publish`** for the pacman repo (needs
    `gh`, `makepkg`, `repo-add`, and a `wrangler login`); publish.sh commits the
    `packaging/arch/PKGBUILD` bump to `main` when run there directly.
+
+## Access control (maintainers only)
+
+Anyone who can push a `v*` tag can ship a release, so the tag namespace is the
+real release permission. Keep it maintainer-only.
+
+**In place (verified 2026-12-10):**
+
+- `v*` tags: ruleset *v\* tags: maintainers only* blocks creation, update and
+  deletion for everyone except the admin/maintain repository roles. This is
+  what actually stops a non-maintainer from publishing, and it also prevents
+  re-pointing a tag while its release is in flight.
+- `release` environment: required reviewer approval, deployments restricted to
+  `v*` tags. `release.yml` and `publish-distributions.yml` reference it, so an
+  unapproved tag push builds and publishes nothing.
+- `main`: PR required, required CI checks (Frontend, Landing, Rust), force-push
+  and deletion blocked.
+- `release`: force-push and deletion blocked.
+- `.github/CODEOWNERS` covers the workflows, this document, `packaging/` and
+  `tauri.conf.json`, so release-critical changes request a maintainer review.
+
+**One manual step left:** move the signing/keystore/Cloudflare secrets from
+repository secrets to *Settings → Environments → release → Secrets* (their
+values are not readable from the API, so this is done in the UI). Until then
+the builds still work from repository secrets, but the approval gate is the
+only barrier around them. Keep write access to maintainers: the *maintain*
+role cannot manage secrets or environments, so release authority follows the
+admin role (or a dedicated release team).
 
 ## Pre-release reliability scorecard
 

@@ -56,7 +56,7 @@ make bench      # large-workspace perf snapshot (release; 2k notes by
 That's the product. For a distributable binary:
 
 ```bash
-pnpm --filter md-app tauri build    # installer/bundle under md-app/src-tauri/target/release/bundle/
+pnpm --filter md-app tauri build    # installer/bundle under legacy/tauri-app/src-tauri/target/release/bundle/
 ```
 
 ## 4. First run — what you will see

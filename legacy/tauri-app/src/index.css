@@ -1,0 +1,129 @@
+@import "tailwindcss";
+/* Design tokens + theme-wide primitives live in theme.css, shared with the
+   standalone landing page (exported as "legacy/tauri-app/theme.css"). This file holds
+   only the app shell: layout locks and component styles. */
+@import "./theme.css";
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full overflow-hidden;
+    /* Android edge-to-edge: the system pull-to-refresh / overscroll stretch
+       fights the app's own edge-swipe gestures (MobileDrawer edge pull) and
+       rubber-bands the locked shell. Kill the scroll chain at the root; inner
+       scrollers (editor, panels) keep native behavior. */
+    overscroll-behavior: none;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    /* Android WebView defaults that make an app feel like a web page: the
+       grey tap flash and the long-press callout on links/buttons. Content
+       surfaces (editor, preview) keep native selection and callouts. */
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* First tap acts: no 300 ms double-tap-zoom wait on any control. */
+  button,
+  a,
+  input,
+  textarea,
+  select,
+  summary,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"] {
+    touch-action: manipulation;
+  }
+  /* Chrome is not selectable (long-press / swipe must not highlight labels);
+     text surfaces stay selectable because they are not matched here. */
+  button,
+  a,
+  label,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  /* While dragging the sidebar edge: lock the cursor and kill text selection
+     app-wide so fast drags over the editor never select text or flicker. */
+  .resizing-sidebar,
+  .resizing-sidebar * {
+    cursor: col-resize !important;
+    user-select: none !important;
+  }
+}
+
+/* ── note typography ────────────────────────────────────────────────────
+   Runtime defaults. lib/typography.ts overrides these as inline custom
+   properties on <html>, so changing a setting updates every surface live
+   without remounting CodeMirror or re-rendering the preview. */
+:root {
+  --editor-font-family:
+    "Avenir Next", "Segoe UI Variable Text", "Adwaita Sans", "Noto Sans", "Helvetica Neue",
+    sans-serif;
+  --editor-font-size: 16px;
+  --preview-font-family:
+    "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Charter, "Sitka Text",
+    Georgia, "Noto Serif", serif;
+  --preview-font-size: 17px;
+  --code-font-family:
+    "JetBrains Mono", "GeistMono Nerd Font Mono", "FiraCode Nerd Font Mono", "Cascadia Code",
+    "SFMono-Regular", Menlo, Consolas, "Noto Sans Mono", monospace;
+  --code-font-size: 14px;
+}
+
+.md-preview {
+  font-family: var(--preview-font-family);
+  font-size: var(--preview-font-size);
+  line-height: 1.7;
+  font-kerning: normal;
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
+}
+
+.md-inline-code {
+  font-family: var(--code-font-family);
+  font-size: var(--code-font-size);
+  font-variant-ligatures: contextual;
+  line-height: 1;
+  padding: 0.14em 0.36em;
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: 0.32rem;
+  background: color-mix(in oklab, var(--muted) 62%, transparent);
+  color: var(--primary);
+  white-space: break-spaces;
+}
+
+.md-code-block-wrap {
+  margin: 1.25rem 0;
+  padding: 1rem 1.15rem;
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  border-radius: 0.55rem;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--panel) 92%, var(--foreground) 3%),
+    color-mix(in oklab, var(--panel) 98%, var(--background))
+  );
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 5%, transparent);
+  overflow-x: auto;
+}
+
+.md-code-block {
+  display: block;
+  font-family: var(--code-font-family);
+  font-size: var(--code-font-size);
+  font-variant-ligatures: contextual;
+  line-height: 1.65;
+  color: color-mix(in oklab, var(--foreground) 88%, transparent);
+  tab-size: 2;
+  white-space: pre;
+}
+
+/* Mobile drawer motion (spring slide + pull-follow gestures) lives in
+   MobileDrawer.tsx — it drives transform/opacity directly and unmounts the
+   drawer when hidden, so no keyframe classes are needed here. */

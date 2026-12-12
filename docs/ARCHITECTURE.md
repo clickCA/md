@@ -17,7 +17,7 @@ md/                          ← repo root: Cargo workspace + pnpm workspace
 │       ├── src/exclude.rs   ←   `.quireignore` app-view path exclusions
 │       ├── src/history.rs   ←   git-log history browse + additive restore
 │       └── src/db.rs        ←   SQLite journal + conflict records (rebuildable index)
-├── md-app/                  ← Tauri 2 + web application (shared React UI)
+├── legacy/tauri-app/                  ← Tauri 2 + web application (shared React UI)
 │   ├── src/                 ← React UI (presentation + hooks)
 │   │   ├── components/quire/   markdown editor, viewer, panels
 │   │   ├── hooks/useVault.ts   application state over the command surface
@@ -31,13 +31,28 @@ md/                          ← repo root: Cargo workspace + pnpm workspace
 └── docs/                    ← adr/, api.md, this file
 ```
 
+## Native per-platform programme (target)
+
+Adopted 2026-12-12, re-amended same day to the VetCare architecture
+(ADRs in `docs/adr/2026-12-12-*.md`, plan in `docs/NATIVE_PLAN.md`):
+**shared Rust core + fully native UI per platform**. `core/vault-core`
+owns all domain logic (zero UI/Tauri), `core/vault-ffi` is the C ABI/JNI
+facade, `server/` is the Axum static web host (sync stays git),
+`platforms/{web,android,ios,windows,linux,macos}` are thin native apps,
+and `platforms/landing` + `packages/{design-tokens,ffi-bindings}` complete
+the layout. The legacy Tauri shell (`legacy/tauri-app/`) remains the parity
+reference until the native apps reach parity. Pipelines:
+`.github/workflows/native-ci.yml` (build gates),
+`native-release.yml` (gated tag releases), `release.yml` (legacy
+bundles), local twin `scripts/release-local.sh` (`make release-local`).
+
 ## Layers and dependency direction
 
 ```
-React UI (md-app/src)          TypeScript, no fs/git access
+React UI (legacy/tauri-app/src)          TypeScript, no fs/git access
       │  invoke("cmd", args)   only via the documented command surface
       ▼
-Tauri commands (md-app/src-tauri/src/commands)   adapter: DTO ⇄ domain, AppError, tracing
+Tauri commands (legacy/tauri-app/src-tauri/src/commands)   adapter: DTO ⇄ domain, AppError, tracing
       │  vault-core public API
       ▼
 vault-core (crates/)           Rust engine: knows nothing about Tauri
@@ -63,7 +78,7 @@ vault-core (crates/)           Rust engine: knows nothing about Tauri
 5. Frontend shared helpers (`src/lib/*`) stay pure TypeScript — no Tauri `invoke` calls
    except `lib/ipc.ts`-style adapters and components that own their data loading.
 
-### Android shell behavior (md-app/src)
+### Android shell behavior (legacy/tauri-app/src)
 
 - **Edge-to-edge:** `MainActivity` calls `enableEdgeToEdge()` and the web page uses
   `viewport-fit=cover`, so the app draws behind the Android status bar; every
@@ -111,7 +126,7 @@ vault-core (crates/)           Rust engine: knows nothing about Tauri
 | Everything       | `make check`                | all except supply-chain, plus landing + budget |
 
 CI runs the same gates on `ubuntu-latest` (`.github/workflows/ci.yml`). Tauri's Linux
-system prerequisites (GTK/WebKit) are needed to compile `md-app/src-tauri` locally on
+system prerequisites (GTK/WebKit) are needed to compile `legacy/tauri-app/src-tauri` locally on
 Debian/Ubuntu; CI provides them via the `ghcr.io/clickca/md-ci` builder image
 (`docker/ci/Dockerfile`) — the Rust job runs inside it instead of installing them
 per run (`make docker-ci` builds it locally; see docs/adr/2026-11-06-ci-builder-image.md).

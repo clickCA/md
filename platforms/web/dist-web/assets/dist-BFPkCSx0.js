@@ -1,0 +1,1 @@
+export{a as markdown}from"./Workspace-DBv4Qvu4.js";

@@ -1,0 +1,26 @@
+[package]
+name = "md-linux"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "md native Linux app (GTK 4) — direct vault-core import, zero FFI (docs/NATIVE_PLAN.md)"
+
+# Detached from the root workspace on purpose: gtk4-rs needs system GTK 4
+# dev libraries that the md-ci container (Tauri/webkit stack) may not have;
+# `make check` at the root must not depend on them. Build with
+# `cargo build --release --manifest-path platforms/linux/Cargo.toml`.
+[workspace]
+
+[[bin]]
+name = "md"
+path = "src/main.rs"
+
+[dependencies]
+gtk4 = { version = "0.10", features = ["v4_10"] }
+# Direct Rust crate import — the VetCare-table binding for Linux (zero FFI).
+vault-core = { path = "../../core/vault-core" }
+anyhow = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1

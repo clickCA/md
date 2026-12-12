@@ -1,0 +1,34 @@
+[package]
+name = "md-app"
+version = "0.1.0"
+description = "Personal Markdown vault with Git sync"
+authors = ["clickCA"]
+edition = "2024"
+license.workspace = true
+
+[lib]
+name = "md_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+vault-core = { version = "0.1.0", path = "../../../core/vault-core" }
+anyhow = "1"
+base64 = "0.23"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+tauri-plugin-haptics = "2.4.2"
+
+[dev-dependencies]
+tempfile = { workspace = true }
