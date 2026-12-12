@@ -18,7 +18,9 @@ let package = Package(
     targets: [
         .target(
             name: "AppleUI",
-            dependencies: [.product(name: "VaultFfiClient", package: "VaultFfiClient")],
+            // SPM package identity is the folder name ("swift"), not the
+            // declared Package(name:) — product name stays VaultFfiClient.
+            dependencies: [.product(name: "VaultFfiClient", package: "swift")],
             path: "Sources/AppleUI"
         )
     ]
