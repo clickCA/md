@@ -243,6 +243,26 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_FN_FUNC_MD_DIFF_LINES
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_FN_FUNC_MD_DIFF_LINES
+RustBuffer uniffi_vault_ffi_fn_func_md_diff_lines(RustBuffer base, RustBuffer current, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_FN_FUNC_MD_EXTRACT_LINKS
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_FN_FUNC_MD_EXTRACT_LINKS
+RustBuffer uniffi_vault_ffi_fn_func_md_extract_links(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_FN_FUNC_MD_EXTRACT_OUTLINE
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_FN_FUNC_MD_EXTRACT_OUTLINE
+RustBuffer uniffi_vault_ffi_fn_func_md_extract_outline(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_FN_FUNC_MD_PARSE_SPANS
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_FN_FUNC_MD_PARSE_SPANS
+RustBuffer uniffi_vault_ffi_fn_func_md_parse_spans(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_FN_FUNC_NOTE_DELETE
 #define UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_FN_FUNC_NOTE_DELETE
 void uniffi_vault_ffi_fn_func_note_delete(RustBuffer root, RustBuffer path, RustCallStatus *_Nonnull out_status
@@ -546,6 +566,30 @@ void ffi_vault_ffi_rust_future_free_void(uint64_t handle
 #ifndef UNIFFI_FFIDEF_FFI_VAULT_FFI_RUST_FUTURE_COMPLETE_VOID
 #define UNIFFI_FFIDEF_FFI_VAULT_FFI_RUST_FUTURE_COMPLETE_VOID
 void ffi_vault_ffi_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_CHECKSUM_FUNC_MD_DIFF_LINES
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_CHECKSUM_FUNC_MD_DIFF_LINES
+uint16_t uniffi_vault_ffi_checksum_func_md_diff_lines(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_CHECKSUM_FUNC_MD_EXTRACT_LINKS
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_CHECKSUM_FUNC_MD_EXTRACT_LINKS
+uint16_t uniffi_vault_ffi_checksum_func_md_extract_links(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_CHECKSUM_FUNC_MD_EXTRACT_OUTLINE
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_CHECKSUM_FUNC_MD_EXTRACT_OUTLINE
+uint16_t uniffi_vault_ffi_checksum_func_md_extract_outline(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_CHECKSUM_FUNC_MD_PARSE_SPANS
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_CHECKSUM_FUNC_MD_PARSE_SPANS
+uint16_t uniffi_vault_ffi_checksum_func_md_parse_spans(void
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_FFI_CHECKSUM_FUNC_NOTE_DELETE

@@ -1,0 +1,10 @@
+[package]
+name = "md-syntax"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure Markdown syntax primitives (spans, outline, links, line diff) shared by every native editor — no filesystem, WASM-safe"
+
+[dependencies]
+imara-diff = { workspace = true }
+uniffi = "0.33"

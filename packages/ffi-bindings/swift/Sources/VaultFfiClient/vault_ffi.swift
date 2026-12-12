@@ -944,6 +944,106 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDiffLine: FfiConverterRustBuffer {
+    typealias SwiftType = [DiffLine]
+
+    public static func write(_ value: [DiffLine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDiffLine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DiffLine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DiffLine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDiffLine.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeHeadingItem: FfiConverterRustBuffer {
+    typealias SwiftType = [HeadingItem]
+
+    public static func write(_ value: [HeadingItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHeadingItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HeadingItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HeadingItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHeadingItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeParsedLink: FfiConverterRustBuffer {
+    typealias SwiftType = [ParsedLink]
+
+    public static func write(_ value: [ParsedLink], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeParsedLink.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ParsedLink] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ParsedLink]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeParsedLink.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSyntaxSpan: FfiConverterRustBuffer {
+    typealias SwiftType = [SyntaxSpan]
+
+    public static func write(_ value: [SyntaxSpan], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSyntaxSpan.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SyntaxSpan] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SyntaxSpan]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSyntaxSpan.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeConflict: FfiConverterRustBuffer {
     typealias SwiftType = [Conflict]
 
@@ -1014,6 +1114,39 @@ fileprivate struct FfiConverterSequenceTypeSearchMatch: FfiConverterRustBuffer {
         }
         return seq
     }
+}
+public func mdDiffLines(base: String, current: String) -> [DiffLine]  {
+    return try!  FfiConverterSequenceTypeDiffLine.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vault_ffi_fn_func_md_diff_lines(
+        FfiConverterString.lower(base),
+        FfiConverterString.lower(current),uniffiCallStatus
+    )
+})
+}
+public func mdExtractLinks(text: String) -> [ParsedLink]  {
+    return try!  FfiConverterSequenceTypeParsedLink.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vault_ffi_fn_func_md_extract_links(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func mdExtractOutline(text: String) -> [HeadingItem]  {
+    return try!  FfiConverterSequenceTypeHeadingItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vault_ffi_fn_func_md_extract_outline(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func mdParseSpans(text: String) -> [SyntaxSpan]  {
+    return try!  FfiConverterSequenceTypeSyntaxSpan.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vault_ffi_fn_func_md_parse_spans(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
 }
 public func noteDelete(root: String, path: String)throws   {try rustCallWithError(FfiConverterTypeVaultClientError_lift) {
         uniffiCallStatus in
@@ -1112,6 +1245,18 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_vault_ffi_checksum_func_md_diff_lines() != 61830) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vault_ffi_checksum_func_md_extract_links() != 27278) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vault_ffi_checksum_func_md_extract_outline() != 20717) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vault_ffi_checksum_func_md_parse_spans() != 19027) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_vault_ffi_checksum_func_note_delete() != 61014) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1140,6 +1285,7 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiEnsureMdSyntaxInitialized()
     uniffiEnsureVaultClientInitialized()
     return InitializationResult.ok
 }()

@@ -30,8 +30,20 @@ import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
+import uniffi.md_syntax.DiffLine
+import uniffi.md_syntax.FfiConverterTypeDiffLine
+import uniffi.md_syntax.FfiConverterTypeHeadingItem
+import uniffi.md_syntax.FfiConverterTypeParsedLink
+import uniffi.md_syntax.FfiConverterTypeSyntaxSpan
+import uniffi.md_syntax.HeadingItem
+import uniffi.md_syntax.ParsedLink
+import uniffi.md_syntax.SyntaxSpan
 import uniffi.vault_client.FfiConverterTypeVaultClientError
 import uniffi.vault_client.VaultClientException
+import uniffi.md_syntax.RustBuffer as RustBufferDiffLine
+import uniffi.md_syntax.RustBuffer as RustBufferHeadingItem
+import uniffi.md_syntax.RustBuffer as RustBufferParsedLink
+import uniffi.md_syntax.RustBuffer as RustBufferSyntaxSpan
 import uniffi.vault_client.RustBuffer as RustBufferVaultClientError
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
@@ -735,6 +747,14 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_vault_ffi_checksum_func_md_diff_lines(
+    ): Int
+    external fun uniffi_vault_ffi_checksum_func_md_extract_links(
+    ): Int
+    external fun uniffi_vault_ffi_checksum_func_md_extract_outline(
+    ): Int
+    external fun uniffi_vault_ffi_checksum_func_md_parse_spans(
+    ): Int
     external fun uniffi_vault_ffi_checksum_func_note_delete(
     ): Int
     external fun uniffi_vault_ffi_checksum_func_note_list(
@@ -765,11 +785,20 @@ internal object UniffiLib {
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "vault_ffi"))
         uniffiEnsureInitialized()
+        uniffi.md_syntax.uniffiEnsureInitialized()
         uniffi.vault_client.uniffiEnsureInitialized()
         
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_vault_ffi_fn_func_md_diff_lines(`base`: RustBuffer.ByValue,`current`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vault_ffi_fn_func_md_extract_links(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vault_ffi_fn_func_md_extract_outline(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vault_ffi_fn_func_md_parse_spans(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_vault_ffi_fn_func_note_delete(`root`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_vault_ffi_fn_func_note_list(`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -907,6 +936,18 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_vault_ffi_checksum_func_md_diff_lines() and 0xFFFF) != 61830) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_func_md_extract_links() and 0xFFFF) != 27278) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_func_md_extract_outline() and 0xFFFF) != 20717) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_func_md_parse_spans() and 0xFFFF) != 19027) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_vault_ffi_checksum_func_note_delete() and 0xFFFF) != 61014) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1446,6 +1487,118 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeDiffLine: FfiConverterRustBuffer<List<DiffLine>> {
+    override fun read(buf: ByteBuffer): List<DiffLine> {
+        val len = buf.getInt()
+        return List<DiffLine>(len) {
+            FfiConverterTypeDiffLine.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DiffLine>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDiffLine.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DiffLine>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDiffLine.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHeadingItem: FfiConverterRustBuffer<List<HeadingItem>> {
+    override fun read(buf: ByteBuffer): List<HeadingItem> {
+        val len = buf.getInt()
+        return List<HeadingItem>(len) {
+            FfiConverterTypeHeadingItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HeadingItem>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHeadingItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HeadingItem>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHeadingItem.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeParsedLink: FfiConverterRustBuffer<List<ParsedLink>> {
+    override fun read(buf: ByteBuffer): List<ParsedLink> {
+        val len = buf.getInt()
+        return List<ParsedLink>(len) {
+            FfiConverterTypeParsedLink.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ParsedLink>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeParsedLink.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ParsedLink>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeParsedLink.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSyntaxSpan: FfiConverterRustBuffer<List<SyntaxSpan>> {
+    override fun read(buf: ByteBuffer): List<SyntaxSpan> {
+        val len = buf.getInt()
+        return List<SyntaxSpan>(len) {
+            FfiConverterTypeSyntaxSpan.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SyntaxSpan>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSyntaxSpan.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SyntaxSpan>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSyntaxSpan.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeConflict: FfiConverterRustBuffer<List<Conflict>> {
     override fun read(buf: ByteBuffer): List<Conflict> {
         val len = buf.getInt()
@@ -1526,6 +1679,14 @@ public object FfiConverterSequenceTypeSearchMatch: FfiConverterRustBuffer<List<S
 
 
 
+
+
+
+
+
+
+
+
 object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<VaultClientException> {
     override fun lift(error_buf: RustBuffer.ByValue): VaultClientException =
         uniffi.vault_client.VaultClientException.ErrorHandler.lift(
@@ -1535,7 +1696,52 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
                 data = error_buf.data
             }
         )
+} fun `mdDiffLines`(`base`: kotlin.String, `current`: kotlin.String): List<DiffLine> {
+            return FfiConverterSequenceTypeDiffLine.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_func_md_diff_lines(
+    
+        
+        FfiConverterString.lower(`base`),
+        FfiConverterString.lower(`current`),_status)
 }
+    )
+    }
+    
+ fun `mdExtractLinks`(`text`: kotlin.String): List<ParsedLink> {
+            return FfiConverterSequenceTypeParsedLink.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_func_md_extract_links(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+ fun `mdExtractOutline`(`text`: kotlin.String): List<HeadingItem> {
+            return FfiConverterSequenceTypeHeadingItem.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_func_md_extract_outline(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+ fun `mdParseSpans`(`text`: kotlin.String): List<SyntaxSpan> {
+            return FfiConverterSequenceTypeSyntaxSpan.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_func_md_parse_spans(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
     @Throws(VaultClientException::class) fun `noteDelete`(`root`: kotlin.String, `path`: kotlin.String)
         = 
     uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->

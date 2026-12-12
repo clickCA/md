@@ -216,6 +216,9 @@ apple-app: ## Build iOS + macOS apps via XcodeGen — macOS hosts with Xcode onl
 	cd platforms/ios && xcodegen generate && xcodebuild -project Md.xcodeproj -scheme Md -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO; \
 	cd ../macos && xcodegen generate && xcodebuild -project MdMac.xcodeproj -scheme MdMac build CODE_SIGNING_ALLOWED=NO
 
+gen-tokens: ## Regenerate native design tokens from packages/design-tokens/tokens.json
+	node scripts/gen-tokens.mjs
+
 gen-bindings: ## Regenerate UniFFI Kotlin/Swift bindings into packages/ffi-bindings/
 	./scripts/gen-bindings.sh
 
