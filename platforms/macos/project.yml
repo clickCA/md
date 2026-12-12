@@ -1,0 +1,26 @@
+# XcodeGen spec for the macOS app (CI: brew install xcodegen && xcodegen generate).
+# See docs/NATIVE_PLAN.md — the app builds on macOS runners only.
+name: MdMac
+options:
+  bundleIdPrefix: com.clickca
+  deploymentTarget:
+    macOS: "14.0"
+packages:
+  VaultFfiClient:
+    path: ../../packages/ffi-bindings/apple
+targets:
+  MdMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: .
+        excludes:
+          - project.yml
+          - README.md
+    dependencies:
+      - package: VaultFfiClient
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.clickca.md.mac
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES

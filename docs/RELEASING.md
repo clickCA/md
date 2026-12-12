@@ -69,7 +69,7 @@ the same tag push when their feature flags/secrets are configured.
    | `CLOUDFLARE_API_TOKEN` | Cloudflare API token, **Pages: Edit** on `md-landing` + `md-repo` |
    | `RELEASE_PAT` | fine-grained PAT on `clickCA/md` — **Contents** and **Pull requests: read & write** (PRs opened with `GITHUB_TOKEN` don't trigger CI, so their required checks would never start) |
 
-   - **Landing**: bumps `Footer.astro` to the tag, rebuilds `landing/dist`,
+   - **Landing**: bumps `Footer.astro` to the tag, rebuilds `apps/landing/dist`,
      deploys `md-landing`, and opens an auto-merging bump PR (so the committed
      `dist` matches what the Pages project serves).
    - **Pacman**: waits for the `.deb`, then runs
@@ -79,7 +79,7 @@ the same tag push when their feature flags/secrets are configured.
      refuses and the PR waits for a human — nothing stale ships silently.
 
    Manual fallback (also what to do for a one-off fix): `pnpm build:landing` +
-   `wrangler pages deploy landing/dist --project-name md-landing --branch main`
+   `wrangler pages deploy apps/landing/dist --project-name md-landing --branch main`
    for the button, and **`make pacman-publish`** for the pacman repo (needs
    `gh`, `makepkg`, `repo-add`, and a `wrangler login`); publish.sh commits the
    `packaging/arch/PKGBUILD` bump to `main` when run there directly.

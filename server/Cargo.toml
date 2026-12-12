@@ -1,0 +1,19 @@
+[package]
+name = "md-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Static web hosting for the md PWA (Axum) — sync itself is git, never this server (docs/NATIVE_PLAN.md)"
+
+[[bin]]
+name = "md-server"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+tower-http = { version = "0.6", features = ["fs"] }
+serde_json = "1"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

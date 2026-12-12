@@ -28,9 +28,9 @@ BENCH_DIR   ?= /tmp/quire-bench
 BENCH_NOTES ?= 2000
 BENCH_WORDS ?= 120
 
-.PHONY: help setup dev dev-landing dev-web lint lint-js lint-rust \
+.PHONY: help setup dev dev-landing dev-web lint lint-js lint-rust build-ffi build-server linux linux-run android-ffi-lib android-app windows-app apple-app release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
-        typecheck test test-js test-rust test-web test-property soak build build-js build-landing build-web build-rust \
+        typecheck test test-js test-rust test-ffi test-web test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke docker-ci android android-debug android-e2e android-log pacman-publish bench bench-check check clean
 
 help: ## Show available targets
@@ -88,15 +88,18 @@ test-web: ## Browser-vault backend tests for the web build (Vitest, node)
 test-rust: ## cargo test over the workspace
 	$(CARGO) test --workspace
 
+test-ffi: ## cargo test for the native-app FFI facade (core/vault-ffi, docs/NATIVE_PLAN.md)
+	$(CARGO) test -p vault-ffi
+
 build: build-js build-rust build-web ## Build everything
 
 build-js: ## Frontend production build
 	$(PNPM) build
 
-build-landing: ## Build the landing page (static site in landing/dist)
+build-landing: ## Build the landing page (static site in apps/landing/dist)
 	$(PNPM) build:landing
 
-build-web: ## Web/PWA bundle (md-app/dist-web) for the Worker deployment
+build-web: ## Web/PWA bundle (platforms/web/dist-web) for the Worker deployment
 	$(PNPM) --filter md-app build:web
 
 deploy-web: ## Deploy the web build to Cloudflare Workers (needs wrangler login)
@@ -167,8 +170,56 @@ android-e2e: ## Run the Android e2e suite on a booted emulator/device (installs 
 android-log: ## Follow the app's logcat output for a connected device
 	$(HOME)/Android/Sdk/platform-tools/adb logcat --pid=$$($(HOME)/Android/Sdk/platform-tools/adb shell pidof -s com.clickca.md)
 
+build-ffi: ## Build the vault-ffi C ABI/JNI library (release) for native apps
+	$(CARGO) build --release -p vault-ffi
+
+build-server: ## Build the Axum static web server (server/)
+	$(CARGO) build --release -p md-server
+
+# Shared Rust core + fully native UI per platform (docs/NATIVE_PLAN.md):
+# core/ owns all domain logic; platforms/<os>/ are thin native shells.
+linux: ## Build the native Linux app (Rust + GTK4, direct vault-core import)
+	$(CARGO) build --release --manifest-path platforms/linux/Cargo.toml
+
+linux-run: linux ## Run the native Linux app (needs a display)
+	platforms/linux/target/release/md
+
+android-ffi-lib: ## Cross-build libvault_ffi.so (arm64) into platforms/android jniLibs — needs Android SDK/NDK
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; fi; \
+	[ -n "$${NDK_HOME:-}" ] || { echo "android-ffi-lib: set NDK_HOME (or create ~/Android/env.sh)" >&2; exit 1; }; \
+	TC="$$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" && \
+	SHIMS="$$HOME/.cache/md/android-shims" && mkdir -p "$$SHIMS" && \
+	for tool in clang clang++; do \
+	  printf '#!/bin/sh\nexec %s/%s21-%s "$$@"\n' "$$TC" aarch64-linux-android "$$tool" > "$$SHIMS/aarch64-linux-android-$$tool"; \
+	  chmod +x "$$SHIMS/aarch64-linux-android-$$tool"; \
+	done && \
+	for tool in ar ranlib nm strip objcopy as ld; do ln -sf "$$TC/llvm-$$tool" "$$SHIMS/aarch64-linux-android-$$tool"; done && \
+	PATH="$$SHIMS:$$PATH" \
+	CC_aarch64_linux_android="$$SHIMS/aarch64-linux-android-clang" \
+	AR_aarch64_linux_android="$$SHIMS/aarch64-linux-android-ar" \
+	RUSTFLAGS="-C linker=$$SHIMS/aarch64-linux-android-clang" \
+	$(CARGO) build --release -p vault-ffi --target aarch64-linux-android && \
+	mkdir -p platforms/android/app/src/main/jniLibs/arm64-v8a && \
+	cp target/aarch64-linux-android/release/libvault_ffi.so platforms/android/app/src/main/jniLibs/arm64-v8a/
+
+android-app: android-ffi-lib ## Build the native Android debug APK (Compose + JNI; JDK 17 + Android SDK)
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
+	cd platforms/android && ./gradlew :app:assembleDebug --console=plain
+
+windows-app: build-ffi ## Build the native Windows app (WinUI 3) — Windows hosts only
+	Copy-Item target\release\vault_ffi.dll platforms\windows\vault_ffi.dll -Force
+	dotnet build platforms\windows\Md.Windows.csproj -c Release
+
+apple-app: ## Build iOS + macOS apps via XcodeGen — macOS hosts with Xcode only
+	@if [ "$$(uname)" != "Darwin" ]; then echo "apple-app: needs a macOS host with Xcode (see platforms/ios/README.md)" >&2; exit 1; fi; \
+	cd platforms/ios && xcodegen generate && xcodebuild -project Md.xcodeproj -scheme Md -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO; \
+	cd ../macos && xcodegen generate && xcodebuild -project MdMac.xcodeproj -scheme MdMac build CODE_SIGNING_ALLOWED=NO
+
+release-local: ## Assemble local release artifacts (web + linux + ffi + android) into dist-release/
+	./scripts/release-local.sh
+
 check: lint format-check typecheck test build build-landing bundle-check ## Full verification suite (mirrors CI)
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
-	rm -rf md-app/dist md-app/dist-web landing/dist
+	rm -rf md-app/dist platforms/web/dist-web apps/landing/dist dist-release; $(CARGO) clean --manifest-path platforms/linux/Cargo.toml 2>/dev/null || true

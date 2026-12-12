@@ -43,7 +43,7 @@ sudo pacman -Syu md-app
 ┌──────────────────────────────────────────────┐
 │  md-app/  Tauri 2 + React + TypeScript UI    │
 ├──────────────────────────────────────────────┤
-│  crates/vault-core  (shared Rust engine)     │
+│  core/vault-core  (shared Rust engine)     │
 │    vault      notes CRUD, FS scan            │
 │    git        GitBackend trait               │
 │               ├ gix: objects/fetch/merge     │
@@ -52,7 +52,7 @@ sudo pacman -Syu md-app
 │    sync       state machine + recovery       │
 │    db         SQLite journal + conflicts     │
 ├──────────────────────────────────────────────┤
-│  crates/vault-core  bin: vault-cli           │
+│  core/vault-core  bin: vault-cli           │
 │    (test harness + crash-injection tests)    │
 └──────────────────────────────────────────────┘
 Files + SQLite index per vault · standard Git remote · single main branch

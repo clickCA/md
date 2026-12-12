@@ -1,7 +1,7 @@
 # AGENTS.md — working rules for coding agents (and humans) in this repo
 
 `md` is a personal Markdown vault: Tauri 2 + React UI (`md-app/`) on a shared Rust
-core (`crates/vault-core/`), plus an Astro landing page (`landing/`). Notes are
+core (`core/vault-core/`), plus an Astro landing page (`landing/`). Notes are
 plain files; syncing is any standard git remote; conflicts become conflict-copies.
 
 ## Command map — `make` owns orchestration
@@ -29,13 +29,13 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 
 ## Language & code rules
 
-### Rust (`crates/vault-core`, `md-app/src-tauri`)
+### Rust (`core/vault-core`, `md-app/src-tauri`)
 - Edition 2024 (`md-app`) / workspace conventions in `Cargo.toml`; warnings are
   errors (`-D warnings`) — fix lints, don't `#[allow]` past them without a comment
   explaining why.
 - Keep the engine UI-free: `vault-core` never imports Tauri/React concerns; UI ⇄
   core talks only through Tauri commands documented in `docs/api.md`.
-- New engine behavior ships with tests in `crates/vault-core/tests/` (sync state
+- New engine behavior ships with tests in `core/vault-core/tests/` (sync state
   machine changes: cover crash/kill convergence — see `kill_tests.rs`).
 - Rustfmt is law (`cargo fmt`); keep `Cargo.lock` committed and consistent —
   `cargo tree -q >/dev/null` after any manifest edit.
@@ -51,10 +51,10 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 - Browser tests live next to components (`*.test.tsx`, Vitest browser mode on
   Playwright Chromium). Add tests for viewer/editor behavior changes.
 
-### Landing (`landing/`)
+### Landing (`apps/landing/`)
 - Astro + Tailwind; reuse tokens from `md-app`'s `theme.css` export — don't fork
-  the design system. Rebuild `landing/dist` (`pnpm build:landing`) whenever
-  `landing/src` changes; `dist` is committed on purpose.
+  the design system. Rebuild `apps/landing/dist` (`pnpm build:landing`) whenever
+  `apps/landing/src` changes; `dist` is committed on purpose.
 
 ## Git, branches, commits
 

@@ -8,7 +8,7 @@ gap where none exist. Gap closure is ordered in `docs/IMPLEMENTATION_BACKLOG.md`
 
 | Layer | Where | Notes |
 | --- | --- | --- |
-| Rust engine integration | `crates/vault-core/tests/*.rs` (75 tests) | real temp repos + real bare remotes; no Git mocking; includes foreign-git interop, proptest and bounded soak |
+| Rust engine integration | `core/vault-core/tests/*.rs` (75 tests) | real temp repos + real bare remotes; no Git mocking; includes foreign-git interop, proptest and bounded soak |
 | Crash injection | `VAULT_SPIKE_ABORT_STATE` abort hook (`lib.rs`), driven via `vault-cli` subprocesses | aborts at `fetching/merging/committing/pushing` (sync) and `writing` (note save) |
 | Rust unit | in-src (`exclude`, `links`, `gix_backend`) + `md-app/src-tauri` (argv/parsing pins) | |
 | Browser component tests | `md-app/src/**/*.test.tsx` | Vitest in Playwright Chromium; Tauri boundary mocked once (`src/test/setup.ts`) |

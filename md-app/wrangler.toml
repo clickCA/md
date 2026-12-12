@@ -2,12 +2,12 @@
 # Build first (`pnpm --filter md-app build:web`), then deploy from this dir:
 #   pnpm dlx wrangler deploy
 name = "md-web"
-main = "worker/index.ts"
+main = "../platforms/web/worker/index.ts"
 compatibility_date = "2026-12-01"
 
-# The built client (md-app/web + md-app/src) lands in dist-web/.
+# The built client (platforms/web/web + md-app/src) lands in platforms/web/dist-web/.
 [assets]
-directory = "./dist-web"
+directory = "../platforms/web/dist-web"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api", "/api/*"]

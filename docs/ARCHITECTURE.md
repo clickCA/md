@@ -31,6 +31,21 @@ md/                          ← repo root: Cargo workspace + pnpm workspace
 └── docs/                    ← adr/, api.md, this file
 ```
 
+## Native per-platform programme (target)
+
+Adopted 2026-12-12, re-amended same day to the VetCare architecture
+(ADRs in `docs/adr/2026-12-12-*.md`, plan in `docs/NATIVE_PLAN.md`):
+**shared Rust core + fully native UI per platform**. `core/vault-core`
+owns all domain logic (zero UI/Tauri), `core/vault-ffi` is the C ABI/JNI
+facade, `server/` is the Axum static web host (sync stays git),
+`platforms/{web,android,ios,windows,linux,macos}` are thin native apps,
+and `apps/landing` + `packages/{design-tokens,ffi-bindings}` complete
+the layout. The legacy Tauri shell (`md-app/`) remains the parity
+reference until the native apps reach parity. Pipelines:
+`.github/workflows/native-ci.yml` (build gates),
+`native-release.yml` (gated tag releases), `release.yml` (legacy
+bundles), local twin `scripts/release-local.sh` (`make release-local`).
+
 ## Layers and dependency direction
 
 ```

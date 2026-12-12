@@ -1,7 +1,7 @@
 # md-app — Tauri 2 + React + TypeScript
 
 Desktop (and future mobile) shell for the `md` vault. The UI is thin: all vault,
-sync, and conflict logic lives in `crates/vault-core`; this crate only exposes it
+sync, and conflict logic lives in `core/vault-core`; this crate only exposes it
 as Tauri commands.
 
 ## Prerequisites

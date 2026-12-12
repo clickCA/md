@@ -247,3 +247,4 @@ jobs:
           done
           gh release view "$TAG" >/dev/null
           gh release upload "$TAG" "$RUNNER_TEMP/md-app-android-arm64.apk" --clobber
+

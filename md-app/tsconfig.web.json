@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["vite/client"]
   },
-  "include": ["web/src", "worker"]
+  "include": ["../platforms/web/web/src", "../platforms/web/worker"]
 }
