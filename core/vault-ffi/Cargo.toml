@@ -14,6 +14,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [dependencies]
 vault-core = { version = "0.1.0", path = "../vault-core" }
 anyhow = { workspace = true }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Android: JNI bridge used by platforms/android (Java_com_clickca_md_VaultFfi_nativeCall).

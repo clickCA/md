@@ -10,10 +10,15 @@
 //! blocking (disk/Git/SQLite work); native callers must invoke it off the
 //! main thread, exactly like the old `commands::blocking` pool.
 //!
-//! Phase 0 scope: vault create/open-check, note list/read/write/delete,
-//! search, sync, and clone. The remaining `docs/api.md` surface (git
-//! state/branches/remotes, history, images) lands with the UniFFI wiring in
-//! Phase 2 of the plan — DTO names here are chosen to match it field-for-field.
+//! Scope: vault create/open-check/clone, note list/read/write/delete,
+//! search, and sync. The remaining `docs/api.md` surface (git
+//! state/branches/remotes, history, images) lands incrementally.
+//!
+//! Known deltas from `docs/api.md` (documented, not accidental):
+//! `Conflict.at` is `null` here (the journal timestamp is surfaced only by
+//! the Tauri layer), and clone takes an explicit sandbox `root` +
+//! `remoteUrl` instead of `url` + derived `name` — native shells own
+//! their sandbox layout, so the engine does not derive paths from URLs.
 
 pub mod cabi;
 
@@ -22,7 +27,6 @@ use std::path::{Component, Path, PathBuf};
 
 use vault_core::sync::SyncOutcome;
 use vault_core::sync::sync_with;
-use vault_core::vault::StaleBase;
 use vault_core::{Vault, clone_with};
 
 /// Engine version reported to native shells (workspace version, e.g. `0.1.0`).
@@ -48,24 +52,11 @@ impl FfiError {
     }
 
     fn vault(error: anyhow::Error) -> Self {
-        // Typed markers first (same classification as the old command layer),
-        // then a message fallback for transport errors without a marker.
-        if error.downcast_ref::<StaleBase>().is_some() {
-            return Self::new("stale", error.to_string());
-        }
-        if error
-            .downcast_ref::<vault_core::git_backend::AuthRequired>()
-            .is_some()
-        {
-            return Self::new("auth", error.to_string());
-        }
-        let message = error.to_string();
-        let lower = message.to_ascii_lowercase();
-        if lower.contains("auth") || lower.contains("401") || lower.contains("403") {
-            Self::new("auth", message)
-        } else {
-            Self::new("vault", message)
-        }
+        // Single classification site: vault_core::error_code (shared with
+        // the Tauri layer — see core/vault-core/src/error.rs). Message is
+        // the full causal chain, matching the Tauri adapter.
+        let code = vault_core::error::error_code(&error);
+        Self::new(code, format!("{error:#}"))
     }
 
     fn io(error: std::io::Error) -> Self {
@@ -85,7 +76,7 @@ pub type FfiResult<T> = Result<T, FfiError>;
 
 /// Credentials for one sync/clone call. Used only for the duration of the
 /// call, never persisted or logged (same rule as `docs/api.md`).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Deserialize)]
 pub struct Credentials {
     pub username: String,
     pub password: String,
@@ -105,6 +96,9 @@ pub struct Conflict {
     pub path: String,
     pub conflict_copy: String,
     pub winner: String,
+    /// Journal timestamp (`docs/api.md` `Conflict.at`); `None` on this
+    /// surface until the journal read lands here (Tauri layer fills it).
+    pub at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,6 +122,7 @@ impl From<SyncOutcome> for SyncResult {
                     path: c.path,
                     conflict_copy: c.conflict_copy,
                     winner: c.winner,
+                    at: None,
                 })
                 .collect(),
         }
@@ -257,9 +252,26 @@ pub fn vault_sync(root: &str, credentials: Option<&Credentials>) -> FfiResult<Sy
         .map_err(FfiError::vault)
 }
 
-/// Clone-like initial pull into a freshly created vault.
+/// Clone-like initial pull into a freshly created vault (vault must
+/// already exist with its remote configured — see [`vault_clone_url`]).
 pub fn vault_clone(root: &str, credentials: Option<&Credentials>) -> FfiResult<SyncResult> {
     let vault = open_vault(root)?;
+    let creds = credentials.map(vault_core::git_backend::Credentials::from);
+    clone_with(&vault, creds.as_ref())
+        .map(SyncResult::from)
+        .map_err(FfiError::vault)
+}
+
+/// Create a vault at `root` with `remote_url` as origin, then clone into
+/// it — the FFI counterpart of `vault_clone(url, …)` in `docs/api.md`,
+/// with the destination path explicit (sandbox layout is the shell's).
+pub fn vault_clone_url(
+    root: &str,
+    remote_url: &str,
+    credentials: Option<&Credentials>,
+) -> FfiResult<SyncResult> {
+    Vault::validate_remote_url(remote_url).map_err(FfiError::vault)?;
+    let vault = Vault::create(Path::new(root), Some(remote_url)).map_err(FfiError::vault)?;
     let creds = credentials.map(vault_core::git_backend::Credentials::from);
     clone_with(&vault, creds.as_ref())
         .map(SyncResult::from)

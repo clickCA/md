@@ -1,0 +1,4 @@
+{
+  "request": { "op": "note_read", "root": "__ROOT__" },
+  "expect": { "ok": false, "code": "invalid-input" }
+}

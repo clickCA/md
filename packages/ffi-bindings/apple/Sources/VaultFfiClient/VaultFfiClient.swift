@@ -46,6 +46,10 @@ public actor VaultFfiClient {
                   let ok = dict["ok"] as? Bool else {
                 throw VaultFfiError(code: "internal", message: "malformed engine response")
             }
+            // Fail closed on protocol drift — never guess at a new shape.
+            guard (dict["protocol"] as? Int) == 1 else {
+                throw VaultFfiError(code: "internal", message: "engine protocol mismatch, expected 1")
+            }
             if !ok {
                 let error = dict["error"] as? [String: Any]
                 throw VaultFfiError(
@@ -53,18 +57,27 @@ public actor VaultFfiClient {
                     message: error?["message"] as? String ?? "engine error"
                 )
             }
-            return dict["result"] ?? NSNull()
+            guard let result = dict["result"] else {
+                throw VaultFfiError(code: "internal", message: "ok response without result")
+            }
+            return result
         }.value
     }
 
     public func noteList() async throws -> [String] {
         let result = try await callRaw(["op": "note_list", "root": root])
-        return result as? [String] ?? []
+        guard let list = result as? [String] else {
+            throw VaultFfiError(code: "internal", message: "note_list result is not a string array")
+        }
+        return list
     }
 
     public func noteRead(path: String) async throws -> String {
         let result = try await callRaw(["op": "note_read", "root": root, "path": path])
-        return result as? String ?? ""
+        guard let text = result as? String else {
+            throw VaultFfiError(code: "internal", message: "note_read result is not a string")
+        }
+        return text
     }
 
     /// Guarded write: `base` is the content last seen; a mismatch throws
@@ -77,6 +90,9 @@ public actor VaultFfiClient {
 
     public func vaultSync() async throws -> String {
         let result = try await callRaw(["op": "vault_sync", "root": root]) as? [String: Any]
-        return result?["action"] as? String ?? "synced"
+        guard let action = result?["action"] as? String, !action.isEmpty else {
+            throw VaultFfiError(code: "internal", message: "vault_sync result missing action")
+        }
+        return action
     }
 }

@@ -61,25 +61,23 @@ impl Serialize for AppError {
 
 impl From<anyhow::Error> for AppError {
     fn from(e: anyhow::Error) -> Self {
-        // Backends raise `AuthRequired` deep inside gix/libgit2 wrappers;
-        // walk the source chain so the UI gets a typed `auth` code instead of
-        // regex-matching free-form text.
-        if e.chain().any(|c| {
-            c.downcast_ref::<vault_core::git_backend::AuthRequired>()
-                .is_some()
-        }) {
-            return AppError::Auth;
+        // Single classification site: vault_core::error_code (shared with
+        // the vault-ffi C ABI — both adapters must agree on every code).
+        // It walks the whole chain for typed markers (AuthRequired buried
+        // under gix/libgit2 contexts, StaleBase) and falls back to text
+        // signals for marker-less transport failures.
+        match vault_core::error::error_code(&e) {
+            "auth" => AppError::Auth,
+            "stale" => {
+                let path = e
+                    .chain()
+                    .find_map(|c| c.downcast_ref::<vault_core::vault::StaleBase>())
+                    .map(|s| s.path.clone())
+                    .unwrap_or_default();
+                AppError::Stale(path)
+            }
+            _ => AppError::Vault(format!("{e:#}")),
         }
-        // libgit2 (push path) reports auth failures as plain text; classify by
-        // message so both transports produce the same typed code. Use the full
-        // `anyhow` chain (`{e:#}`): the outer context alone ("libgit2 push")
-        // hides the cause from both this classifier and the UI.
-        let msg = format!("{e:#}");
-        let lower = msg.to_lowercase();
-        if lower.contains("auth") || lower.contains("credential") {
-            return AppError::Auth;
-        }
-        AppError::Vault(msg)
     }
 }
 

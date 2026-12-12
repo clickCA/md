@@ -1,82 +1,183 @@
-//! C ABI for the Windows (P/Invoke) and Linux (direct link) native apps.
-//! One JSON-in/JSON-out entry point keeps the boundary identical across
-//! languages while UniFFI bindings are generated for Kotlin/Swift:
+//! C ABI for the Windows (P/Invoke) native app and the JNI bridge for
+//! Android. One JSON-in/JSON-out entry point keeps the boundary identical
+//! across languages; the request shape is a serde-tagged enum (derived,
+//! not hand-transcribed), and every response carries a protocol version
+//! so a stale binary fails loudly instead of looking like a caller bug:
 //!
 //! ```text
 //! vault_ffi_call('{"op":"note_list","root":"/vault"}')
-//!   -> '{"ok":true,"result":["a.md"]}'
-//!   -> '{"ok":false,"error":{"code":"vault","message":"..."}}'
+//!   -> '{"ok":true,"protocol":1,"result":["a.md"]}'
+//!   -> '{"ok":false,"protocol":1,"error":{"code":"vault","message":"..."}}'
 //! ```
 //!
 //! The returned string is owned by the caller and freed with
 //! `vault_ffi_free_string`. Error codes are the `docs/api.md` vocabulary
-//! (see `FfiError` in lib.rs). Header: `packages/ffi-bindings/c/vault_ffi.h`.
+//! (see `FfiError` in lib.rs), classified in ONE place
+//! (`vault_core::error::error_code`). Header:
+//! `packages/ffi-bindings/c/vault_ffi.h`.
+//!
+//! Panic policy: the workspace release profile builds with
+//! `panic = "abort"`, so an engine panic aborts the host process rather
+//! than unwinding into it. That is deliberate and safe here — vault-core
+//! is crash-convergent by design (REL-4: a kill at any sync state
+//! converges on the next run), so "panic = crash" loses no data. The
+//! `catch_unwind` below additionally converts panics into a typed
+//! `internal` envelope on any profile that builds with unwinding.
 
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int};
+use std::panic::AssertUnwindSafe;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{Credentials, FfiError, FfiResult};
 
-fn err_value(error: &FfiError) -> Value {
-    json!({ "ok": false, "error": { "code": error.code, "message": error.message } })
+/// Wire protocol version stamped on every response envelope. Bump on any
+/// breaking request/response shape change; clients must refuse unknown
+/// versions (fail closed) rather than guess.
+pub const PROTOCOL_VERSION: u32 = 1;
+
+#[derive(Serialize)]
+struct ErrorBody<'a> {
+    code: &'a str,
+    message: &'a str,
 }
 
-fn ok_value(result: Value) -> Value {
-    json!({ "ok": true, "result": result })
+/// The one response shape for both entry points (C ABI + JNI).
+#[derive(Serialize)]
+struct Envelope<'a> {
+    ok: bool,
+    protocol: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<ErrorBody<'a>>,
 }
 
-fn invalid(message: &str) -> FfiError {
+fn ok_text(result: Value) -> String {
+    serde_json::to_string(&Envelope {
+        ok: true,
+        protocol: PROTOCOL_VERSION,
+        result: Some(result),
+        error: None,
+    })
+    .expect("envelope serializes")
+}
+
+fn err_text(error: &FfiError) -> String {
+    serde_json::to_string(&Envelope {
+        ok: false,
+        protocol: PROTOCOL_VERSION,
+        result: None,
+        error: Some(ErrorBody {
+            code: &error.code,
+            message: &error.message,
+        }),
+    })
+    .expect("envelope serializes")
+}
+
+fn invalid(message: String) -> FfiError {
     FfiError {
         code: "invalid-input".to_string(),
-        message: message.to_string(),
+        message,
     }
 }
 
-fn creds_of(request: &Value) -> Option<Credentials> {
-    let creds = request.get("credentials")?;
-    Some(Credentials {
-        username: creds.get("username")?.as_str()?.to_string(),
-        password: creds.get("password")?.as_str()?.to_string(),
+/// Derived request shape — serde is the single transcription of the wire
+/// format (no per-field hand parsing). Unknown ops and missing fields are
+/// `invalid-input` by construction.
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum Request {
+    Version,
+    VaultCreate {
+        root: String,
+        #[serde(rename = "remoteUrl", default)]
+        remote_url: Option<String>,
+    },
+    VaultIsVault {
+        root: String,
+    },
+    NoteList {
+        root: String,
+    },
+    NoteRead {
+        root: String,
+        path: String,
+    },
+    NoteWrite {
+        root: String,
+        path: String,
+        content: String,
+        #[serde(default)]
+        base: Option<String>,
+    },
+    NoteDelete {
+        root: String,
+        path: String,
+    },
+    SearchNotes {
+        root: String,
+        query: String,
+        #[serde(default)]
+        limit: Option<u32>,
+    },
+    VaultSync {
+        root: String,
+        #[serde(default)]
+        credentials: Option<Credentials>,
+    },
+    /// Create-with-remote + clone in one call (`docs/api.md` vault_clone,
+    /// with the destination root explicit — see lib.rs).
+    VaultClone {
+        root: String,
+        #[serde(rename = "remoteUrl")]
+        remote_url: String,
+        #[serde(default)]
+        credentials: Option<Credentials>,
+    },
+}
+
+fn sync_json(outcome: &crate::SyncResult) -> Value {
+    json!({
+        "action": outcome.action,
+        "head": outcome.head,
+        "remote": outcome.remote,
+        "conflicts": outcome.conflicts.iter().map(|c| json!({
+            "path": c.path,
+            "conflictCopy": c.conflict_copy,
+            "winner": c.winner,
+            "at": c.at,
+        })).collect::<Vec<_>>(),
     })
 }
 
-fn dispatch(request: &Value) -> FfiResult<Value> {
-    let op = request
-        .get("op")
-        .and_then(Value::as_str)
-        .ok_or_else(|| invalid("request needs an \"op\" string"))?;
-    let str_arg = |key: &str| -> FfiResult<String> {
-        request
-            .get(key)
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .ok_or_else(|| invalid(&format!("request needs a \"{key}\" string")))
-    };
-    let root = str_arg("root")?;
-
-    let result = match op {
-        "version" => json!(crate::ffi_version()),
-        "vault_create" => {
-            let remote = request.get("remoteUrl").and_then(Value::as_str);
-            json!(crate::vault_create(&root, remote)?)
+fn dispatch(request: &Request) -> FfiResult<Value> {
+    let result = match request {
+        Request::Version => json!(crate::ffi_version()),
+        Request::VaultCreate { root, remote_url } => {
+            json!(crate::vault_create(root, remote_url.as_deref())?)
         }
-        "vault_is_vault" => json!(crate::vault_is_vault(&root)),
-        "note_list" => json!(crate::note_list(&root)?),
-        "note_read" => json!(crate::note_read(&root, &str_arg("path")?)?),
-        "note_write" => {
-            let base = request.get("base").and_then(Value::as_str);
-            crate::note_write(&root, &str_arg("path")?, &str_arg("content")?, base)?;
+        Request::VaultIsVault { root } => json!(crate::vault_is_vault(root)),
+        Request::NoteList { root } => json!(crate::note_list(root)?),
+        Request::NoteRead { root, path } => json!(crate::note_read(root, path)?),
+        Request::NoteWrite {
+            root,
+            path,
+            content,
+            base,
+        } => {
+            crate::note_write(root, path, content, base.as_deref())?;
             Value::Null
         }
-        "note_delete" => {
-            crate::note_delete(&root, &str_arg("path")?)?;
+        Request::NoteDelete { root, path } => {
+            crate::note_delete(root, path)?;
             Value::Null
         }
-        "search_notes" => {
-            let limit = request.get("limit").and_then(Value::as_u64).unwrap_or(200);
-            let hits = crate::search_notes(&root, &str_arg("query")?, limit as u32)?;
+        Request::SearchNotes { root, query, limit } => {
+            let hits = crate::search_notes(root, query, limit.unwrap_or(200))?;
             json!(
                 hits.iter()
                     .map(|hit| json!({
@@ -88,22 +189,18 @@ fn dispatch(request: &Value) -> FfiResult<Value> {
                     .collect::<Vec<_>>()
             )
         }
-        "vault_sync" | "vault_clone" => {
-            let outcome = if op == "vault_sync" {
-                crate::vault_sync(&root, creds_of(request).as_ref())?
-            } else {
-                crate::vault_clone(&root, creds_of(request).as_ref())?
-            };
-            json!({
-                "action": outcome.action,
-                "head": outcome.head,
-                "remote": outcome.remote,
-                "conflicts": outcome.conflicts.iter().map(|c| json!({
-                    "path": c.path, "conflictCopy": c.conflict_copy, "winner": c.winner
-                })).collect::<Vec<_>>(),
-            })
+        Request::VaultSync { root, credentials } => {
+            let outcome = crate::vault_sync(root, credentials.as_ref())?;
+            sync_json(&outcome)
         }
-        other => return Err(invalid(&format!("unknown op: {other}"))),
+        Request::VaultClone {
+            root,
+            remote_url,
+            credentials,
+        } => {
+            let outcome = crate::vault_clone_url(root, remote_url, credentials.as_ref())?;
+            sync_json(&outcome)
+        }
     };
     Ok(result)
 }
@@ -115,6 +212,14 @@ pub extern "C" fn vault_ffi_version() -> *const c_char {
     VERSION
         .get_or_init(|| CString::new(crate::ffi_version()).expect("version is ASCII"))
         .as_ptr()
+}
+
+/// Wire protocol version (`PROTOCOL_VERSION`). Clients compare this
+/// against the version they were built for and refuse to proceed on a
+/// mismatch — a stale binary must fail loudly, not misreport ops.
+#[unsafe(no_mangle)]
+pub extern "C" fn vault_ffi_protocol() -> c_int {
+    PROTOCOL_VERSION as c_int
 }
 
 /// Dispatch one JSON request; returns an owned JSON response string.
@@ -136,19 +241,28 @@ pub unsafe extern "C" fn vault_ffi_call(request: *const c_char) -> *mut c_char {
 /// Safe core of the C ABI: JSON text in, JSON text out. The C and JNI
 /// wrappers below are the only unsafe surface (pointer/VM marshalling).
 pub(crate) fn call_text(text: &str) -> String {
-    let parsed: Value = match serde_json::from_str(text) {
-        Ok(value) => value,
-        Err(e) => return err_value(&invalid(&format!("malformed JSON request: {e}"))).to_string(),
+    let parsed: Result<Request, _> = serde_json::from_str(text);
+    let request = match parsed {
+        Ok(request) => request,
+        Err(e) => return err_text(&invalid(format!("malformed request: {e}"))),
     };
-    match dispatch(&parsed) {
-        Ok(result) => ok_value(result).to_string(),
-        Err(error) => err_value(&error).to_string(),
+    // Inert under the workspace's panic=abort release profile (a panic
+    // aborts the process and vault crash-convergence applies); converts
+    // panics to a typed envelope on unwind builds.
+    let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| dispatch(&request)));
+    match outcome {
+        Ok(Ok(result)) => ok_text(result),
+        Ok(Err(error)) => err_text(&error),
+        Err(_) => err_text(&FfiError {
+            code: "internal".to_string(),
+            message: "engine panic".to_string(),
+        }),
     }
 }
 
 fn call_inner(request: *const c_char) -> String {
     if request.is_null() {
-        return err_value(&invalid("null request")).to_string();
+        return err_text(&invalid("null request".to_string()));
     }
     let text = unsafe { CStr::from_ptr(request) }.to_string_lossy();
     call_text(&text)
@@ -189,7 +303,7 @@ pub unsafe extern "system" fn Java_com_clickca_md_VaultFfi_nativeCall(
         Ok(s) => s.into(),
         Err(_) => {
             return env
-                .new_string(err_value(&invalid("unreadable JNI string")).to_string())
+                .new_string(err_text(&invalid("unreadable JNI string".to_string())))
                 .map(|s| s.into_raw())
                 .unwrap_or(std::ptr::null_mut());
         }
@@ -220,16 +334,22 @@ mod tests {
     fn version_and_bad_requests_are_typed_errors() {
         let version = unsafe { CStr::from_ptr(vault_ffi_version()) }.to_string_lossy();
         assert!(!version.is_empty());
+        assert_eq!(vault_ffi_protocol(), PROTOCOL_VERSION as c_int);
 
         let bad_op = call(r#"{"op":"nope","root":"/tmp"}"#);
         assert_eq!(bad_op["ok"], false);
+        assert_eq!(bad_op["protocol"], PROTOCOL_VERSION);
         assert_eq!(bad_op["error"]["code"], "invalid-input");
+
+        let missing_field = call(r#"{"op":"note_read","root":"/tmp"}"#);
+        assert_eq!(missing_field["error"]["code"], "invalid-input");
 
         let malformed = call("not json");
         assert_eq!(malformed["error"]["code"], "invalid-input");
 
         let null_req = call_inner(std::ptr::null());
         assert!(null_req.contains("invalid-input"));
+        assert!(null_req.contains(&format!("\"protocol\":{PROTOCOL_VERSION}")));
     }
 
     #[test]
@@ -238,6 +358,7 @@ mod tests {
         let root = dir.path().join("v").to_string_lossy().into_owned();
         let created = call(&format!(r#"{{"op":"vault_create","root":"{root}"}}"#));
         assert_eq!(created["ok"], true, "{created}");
+        assert_eq!(created["protocol"], PROTOCOL_VERSION);
 
         let written = call(&format!(
             r#"{{"op":"note_write","root":"{root}","path":"a.md","content":"hi\n"}}"#
@@ -251,5 +372,51 @@ mod tests {
             r#"{{"op":"note_read","root":"{root}","path":"a.md"}}"#
         ));
         assert_eq!(read["result"], "hi\n");
+    }
+
+    /// Shared wire fixtures: every client (Kotlin/Swift/C#) tests against
+    /// these same files so a shape drift fails everywhere at once.
+    #[test]
+    fn shared_fixtures_match_the_wire_contract() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("v").to_string_lossy().into_owned();
+        crate::vault_create(&root, None).expect("fixture vault");
+
+        let fixtures_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/ffi-bindings/fixtures");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&fixtures_dir).expect("fixtures dir") {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            seen += 1;
+            let text = std::fs::read_to_string(&path).unwrap();
+            let fixture: Value = serde_json::from_str(&text).unwrap();
+            let request_text = fixture["request"].to_string().replace("__ROOT__", &root);
+            let response: Value =
+                serde_json::from_str(&call_text(&request_text)).expect("response JSON");
+            assert_eq!(
+                response["protocol"],
+                PROTOCOL_VERSION,
+                "fixture {} must carry the protocol version",
+                path.display()
+            );
+            assert_eq!(
+                response["ok"],
+                fixture["expect"]["ok"],
+                "fixture {}",
+                path.display()
+            );
+            if let Some(code) = fixture["expect"]["code"].as_str() {
+                assert_eq!(
+                    response["error"]["code"],
+                    code,
+                    "fixture {}",
+                    path.display()
+                );
+            }
+        }
+        assert!(seen >= 4, "expected the shared fixtures, found {seen}");
     }
 }

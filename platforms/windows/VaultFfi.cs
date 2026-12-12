@@ -38,6 +38,12 @@ public static partial class VaultFfi
             string text = Marshal.PtrToStringUTF8(raw) ?? "{}";
             using JsonDocument doc = JsonDocument.Parse(text);
             JsonElement root = doc.RootElement.Clone();
+            // Fail closed on protocol drift — never guess at a new shape.
+            if (!root.TryGetProperty("protocol", out JsonElement protocol)
+                || protocol.GetInt32() != 1)
+            {
+                throw new FfiException("internal", "engine protocol mismatch, expected 1");
+            }
             if (!root.GetProperty("ok").GetBoolean())
             {
                 JsonElement error = root.GetProperty("error");
@@ -62,9 +68,15 @@ public static partial class VaultFfi
     public static List<string> NoteList(string root)
     {
         JsonElement result = CallRaw(Req("note_list", root));
+        if (result.ValueKind != JsonValueKind.Array)
+            throw new FfiException("internal", "note_list result is not an array");
         var list = new List<string>();
         foreach (JsonElement item in result.EnumerateArray())
-            list.Add(item.GetString() ?? "");
+        {
+            if (item.ValueKind != JsonValueKind.String)
+                throw new FfiException("internal", "note_list entry is not a string");
+            list.Add(item.GetString()!);
+        }
         return list;
     }
 
@@ -72,7 +84,10 @@ public static partial class VaultFfi
     {
         var req = Req("note_read", root);
         req["path"] = path;
-        return CallRaw(req).GetString() ?? "";
+        JsonElement result = CallRaw(req);
+        if (result.ValueKind != JsonValueKind.String)
+            throw new FfiException("internal", "note_read result is not a string");
+        return result.GetString()!;
     }
 
     public static void NoteWrite(string root, string path, string content, string? baseContent)
@@ -87,6 +102,12 @@ public static partial class VaultFfi
     public static string VaultSync(string root)
     {
         JsonElement result = CallRaw(Req("vault_sync", root));
-        return result.GetProperty("action").GetString() ?? "synced";
+        if (!result.TryGetProperty("action", out JsonElement action)
+            || action.ValueKind != JsonValueKind.String
+            || string.IsNullOrEmpty(action.GetString()))
+        {
+            throw new FfiException("internal", "vault_sync result missing action");
+        }
+        return action.GetString()!;
     }
 }

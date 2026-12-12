@@ -9,6 +9,7 @@ extern "C" {
 #endif
 
 const char *vault_ffi_version(void);
+int vault_ffi_protocol(void);
 char *vault_ffi_call(const char *request_json);
 void vault_ffi_free_string(char *ptr);
 int vault_ffi_ping(void);

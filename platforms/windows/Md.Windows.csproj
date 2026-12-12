@@ -25,9 +25,17 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="vault_ffi.dll" Condition="Exists('vault_ffi.dll')">
+    <Content Include="vault_ffi.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+
+  <!-- Fail loudly instead of shipping a binary that crashes on first
+       engine call: vault_ffi.dll must be staged next to this project
+       (cargo build --release -p vault-ffi, then copy from target/release). -->
+  <Target Name="RequireVaultFfiDll" BeforeTargets="Build">
+    <Error Condition="!Exists('vault_ffi.dll')"
+           Text="vault_ffi.dll is missing next to Md.Windows.csproj — build it first: cargo build --release -p vault-ffi (see VaultFfi.cs)." />
+  </Target>
 
 </Project>

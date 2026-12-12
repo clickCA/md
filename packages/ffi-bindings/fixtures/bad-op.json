@@ -1,0 +1,4 @@
+{
+  "request": { "op": "nope", "root": "__ROOT__" },
+  "expect": { "ok": false, "code": "invalid-input" }
+}
