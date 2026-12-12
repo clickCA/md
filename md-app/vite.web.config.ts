@@ -17,14 +17,26 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: "@tauri-apps/api/core", replacement: r("../platforms/web/web/src/tauri/core.ts") },
-      { find: "@tauri-apps/plugin-opener", replacement: r("../platforms/web/web/src/tauri/opener.ts") },
-      { find: "@tauri-apps/plugin-dialog", replacement: r("../platforms/web/web/src/tauri/dialog.ts") },
+      {
+        find: "@tauri-apps/plugin-opener",
+        replacement: r("../platforms/web/web/src/tauri/opener.ts"),
+      },
+      {
+        find: "@tauri-apps/plugin-dialog",
+        replacement: r("../platforms/web/web/src/tauri/dialog.ts"),
+      },
       {
         find: "@tauri-apps/plugin-clipboard-manager",
         replacement: r("../platforms/web/web/src/tauri/clipboard.ts"),
       },
-      { find: "@tauri-apps/plugin-updater", replacement: r("../platforms/web/web/src/tauri/updater.ts") },
-      { find: "@tauri-apps/plugin-process", replacement: r("../platforms/web/web/src/tauri/process.ts") },
+      {
+        find: "@tauri-apps/plugin-updater",
+        replacement: r("../platforms/web/web/src/tauri/updater.ts"),
+      },
+      {
+        find: "@tauri-apps/plugin-process",
+        replacement: r("../platforms/web/web/src/tauri/process.ts"),
+      },
       { find: "@", replacement: r("./src") },
     ],
   },
