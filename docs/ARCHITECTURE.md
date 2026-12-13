@@ -124,9 +124,10 @@ hosted now lives in `platforms/web/src` over the same vault-client ops.
 | Everything       | `make check`                | all except supply-chain, plus landing + budget |
 
 CI runs the same gates on `ubuntu-latest` (`.github/workflows/ci.yml`), plus
-per-platform build gates in `.github/workflows/native-ci.yml` (Linux GTK4 deps
-are apt-installed there; the Rust job runs in the `ghcr.io/clickca/md-ci` builder
-image, `docker/ci/Dockerfile` — see docs/adr/2026-11-06-ci-builder-image.md).
+per-platform build gates in `.github/workflows/native-ci.yml` (the GTK4 Linux
+app's deps are apt-installed there; the Rust jobs need no system deps beyond
+a C toolchain). The former `md-ci` builder image was removed — see
+`docs/adr/2026-12-13-remove-ci-builder-image.md`.
 
 ## Decision records
 

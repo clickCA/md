@@ -24,10 +24,10 @@ the same tag push when their feature flags/secrets are configured.
    ```
 4. **The Release workflow builds everything** — Windows (MSI/NSIS), macOS
    (universal `.dmg`), Linux (deb/rpm/AppImage) — and attaches them to a
-   GitHub **Pre-release** named after the tag. Linux builds run inside the
-   `md-ci` builder image (deps baked in — see `docker/ci/Dockerfile` and
-   ADR 2026-11-06); if a Linux toolchain/dep bump is needed, change that
-   Dockerfile, merge, and CI rebuilds the image automatically.
+   GitHub **Pre-release** named after the tag. Linux builds run on the
+   `ubuntu-latest` host and apt-install `libgtk-4-dev pkg-config` for the
+   GTK 4 app (see `release.yml`); there is no builder-image rebuild step (the
+   former `md-ci` image was removed — see ADR 2026-12-13).
 5. **Android APK** — the Release workflow's native Android job builds the
    Compose app (`make android-app`: engine `.so` via cargo-ndk shims +
    Gradle) and attaches it as `md-android-arm64-native-debug.apk`

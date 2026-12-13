@@ -24,7 +24,7 @@ BENCH_WORDS ?= 120
 .PHONY: help setup dev dev-landing dev-web lint lint-js lint-rust build-ffi build-server linux linux-run android-ffi-lib android-app windows-app apple-app gen-bindings gen-tokens release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-property soak build build-js build-landing build-web build-rust \
-        bundle-check supply-chain deploy-web web-smoke docker-ci android-log pacman-publish bench bench-check check clean
+        bundle-check supply-chain deploy-web web-smoke android-log pacman-publish bench bench-check check clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -109,9 +109,6 @@ bundle-check: ## Enforce the frontend bundle budget (run after make build-js)
 
 supply-chain: ## Rust supply-chain policy (cargo-deny: advisories, licenses, bans, sources) — needs cargo-deny
 	$(CARGO) deny check
-
-docker-ci: ## Build the CI builder image (baked Rust/GTK deps) — used by ci.yml rust job
-	docker build -t ghcr.io/clickca/md-ci:latest ./docker/ci
 
 bench: ## Large-workspace perf snapshot (release; NOT part of make test)
 	rm -rf $(BENCH_DIR)

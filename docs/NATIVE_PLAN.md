@@ -141,7 +141,7 @@ An app counts as *done* — and its legacy counterpart deletable — when all of
   platform needs its own Markdown editing surface. Budget accordingly —
   this, not the FFI, is the long pole.
 - **iOS/macOS builds need a Mac.** No iOS/macOS artifact can be compiled on
-  the current Linux host or in the `md-ci` container; those legs need
+  the current Linux host; those legs need
   `macos-latest` GitHub runners and an Apple Developer account for device
   installs/TestFlight.
 - **Windows/macOS remain unsigned** until a signing decision is made
