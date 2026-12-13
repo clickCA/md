@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Assemble a local release bundle for the shared-core + native-UI apps
-# (docs/NATIVE_PLAN.md). Local twin of .github/workflows/native-release.yml:
+# (docs/NATIVE_PLAN.md). Local twin of .github/workflows/release.yml:
 # same artifacts, staged under dist-release/md-<version>/ with SHA256SUMS +
 # draft notes. Windows/iOS/macOS artifacts come from the macOS/Windows CI
 # runners (not producible on a Linux host). Publishing stays a deliberate
@@ -61,7 +61,7 @@ the web build statically.
 - \`ffi/\` — libvault_ffi + header (+ md-server binary) for embedders/hosting.
 
 Windows (WinUI 3), iOS/macOS (SwiftUI) artifacts are built by
-native-release.yml on GitHub-hosted runners. Legacy Tauri bundles keep
+release.yml on GitHub-hosted runners. Legacy Tauri bundles keep
 shipping via release.yml until native parity.
 EOF
 
