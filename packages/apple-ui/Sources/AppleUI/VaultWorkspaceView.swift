@@ -46,6 +46,9 @@ public struct VaultWorkspaceView: View {
                 }
             }
             .padding()
+            // Same look as every platform (generated design tokens).
+            .background(MdTokens.backgroundDark)
+            .foregroundStyle(MdTokens.foregroundDark)
         }
         .task { await openSession() }
     }

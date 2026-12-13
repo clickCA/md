@@ -13,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import com.clickca.md.theme.MdTokens
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,7 +48,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val vaultRoot = File(filesDir, "vaults/default").absolutePath
         setContent {
-            MaterialTheme {
+            // Same look as every platform: generated design tokens.
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = MdTokens.PrimaryDark,
+                    background = MdTokens.BackgroundDark,
+                    surface = MdTokens.PanelDark,
+                    onBackground = MdTokens.ForegroundDark,
+                    onSurface = MdTokens.ForegroundDark,
+                ),
+            ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     VaultScreen(vaultRoot)
                 }

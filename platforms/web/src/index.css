@@ -1,4 +1,9 @@
 @import "tailwindcss";
+/* The UI sources live outside the Vite root (web/), so automatic content
+   detection misses them and the deployed CSS loses every utility class
+   (alpha.13 regression — unstyled white page). Scan explicitly. */
+@source "../src";
+@source "../web";
 /* Design tokens + theme-wide primitives live in theme.css, shared with the
    standalone landing page (exported as "legacy/tauri-app/theme.css"). This file holds
    only the app shell: layout locks and component styles. */
