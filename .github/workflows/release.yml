@@ -53,7 +53,7 @@ jobs:
       # One toolchain, pinned: build on the exact channel rust-toolchain.toml
       # selects (1.99.1) rather than latest-stable — the repo pin wins inside
       # the tree either way, and this avoids a second toolchain download.
-      - uses: dtolnay/rust-toolchain@1.120.0
+      - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
 
@@ -111,7 +111,7 @@ jobs:
       # One toolchain, pinned: build on the exact channel rust-toolchain.toml
       # selects (1.99.1) rather than latest-stable — the repo pin wins inside
       # the tree either way, and this avoids a second toolchain download.
-      - uses: dtolnay/rust-toolchain@1.120.0
+      - uses: dtolnay/rust-toolchain@stable
 
       # macOS: build a universal binary (Apple Silicon + Intel)
       - name: Add macOS Rust targets
@@ -181,7 +181,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: dtolnay/rust-toolchain@1.120.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
 

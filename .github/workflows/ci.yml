@@ -135,7 +135,7 @@ jobs:
       # exactly that (with the tools the gates need) instead of latest-stable,
       # which never compiles anything here — the old setup downloaded both.
       # Bump this ref in the same commit as a rust-toolchain.toml pin change.
-      - uses: dtolnay/rust-toolchain@1.120.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
