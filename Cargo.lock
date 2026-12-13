@@ -3911,6 +3911,7 @@ name = "md-syntax"
 version = "0.1.0"
 dependencies = [
  "imara-diff",
+ "serde",
  "uniffi",
 ]
 
@@ -7107,6 +7108,15 @@ dependencies = [
  "uniffi",
  "vault-client",
  "vault-core",
+]
+
+[[package]]
+name = "vault-wasm"
+version = "0.1.0"
+dependencies = [
+ "md-syntax",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

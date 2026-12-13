@@ -82,9 +82,10 @@ jobs:
         run: |
           APK=platforms/android/app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
+          cp "$APK" md-android-arm64-native-debug.apk
           for _ in $(seq 1 60); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 10; done
           gh release view "$TAG" >/dev/null
-          gh release upload "$TAG" "$APK#md-android-arm64-native-debug.apk" --clobber
+          gh release upload "$TAG" md-android-arm64-native-debug.apk --clobber
 
   windows:
     name: Windows native (zip)
@@ -139,13 +140,18 @@ jobs:
           test -n "$APP"
           ditto -c -k --keepParent "$APP" md-macos-native.zip
           test -f md-macos-native.zip
+          IOSAPP=$(find ~/Library/Developer/Xcode/DerivedData -name "Md.app" -path "*Release-iphonesimulator*" | head -n 1)
+          echo "found ios app: $IOSAPP"
+          test -n "$IOSAPP"
+          ditto -c -k --keepParent "$IOSAPP" md-ios-native.zip
+          test -f md-ios-native.zip
       - name: Wait for the release, then upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for _ in $(seq 1 60); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 10; done
           gh release view "$TAG" >/dev/null
-          gh release upload "$TAG" md-macos-native.zip --clobber   # iOS ships via TestFlight once signing lands
+          gh release upload "$TAG" md-macos-native.zip md-ios-native.zip --clobber   # iOS zip is a Simulator build; device/TestFlight awaits signing
 
   web:
     name: Web native (PWA tarball)

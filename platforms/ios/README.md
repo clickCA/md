@@ -10,5 +10,6 @@ linking lands with signing). Xcode project is generated from
 | --- | --- |
 | Build (macOS host) | `make apple-app` |
 | Storage | App Sandbox container Documents |
+| Release artifact | `md-ios-native.zip` on the GitHub release — **Simulator build** (run via Xcode Simulator on a Mac); device/TestFlight awaits Apple signing |
 | CI | `native-ci.yml` apple job (unsigned compile gate) |
 | Status | 🔶 written; needs Apple Developer account for device/TestFlight |

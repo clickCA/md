@@ -733,6 +733,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_vault_client_checksum_method_vaultsession_cancel_job(
+    ): Int
     external fun uniffi_vault_client_checksum_method_vaultsession_note_delete(
     ): Int
     external fun uniffi_vault_client_checksum_method_vaultsession_note_list(
@@ -745,6 +747,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vault_client_checksum_method_vaultsession_poll_events(
     ): Int
+    external fun uniffi_vault_client_checksum_method_vaultsession_poll_job(
+    ): Int
     external fun uniffi_vault_client_checksum_method_vaultsession_root(
     ): Int
     external fun uniffi_vault_client_checksum_method_vaultsession_search(
@@ -752,6 +756,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_vault_client_checksum_method_vaultsession_status(
     ): Int
     external fun uniffi_vault_client_checksum_method_vaultsession_sync(
+    ): Int
+    external fun uniffi_vault_client_checksum_method_vaultsession_sync_start(
     ): Int
     external fun uniffi_vault_client_checksum_constructor_vaultsession_create(
     ): Int
@@ -786,6 +792,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_vault_client_fn_constructor_vaultsession_open(`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_vault_client_fn_method_vaultsession_cancel_job(`ptr`: Long,`id`: Long,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_vault_client_fn_method_vaultsession_note_delete(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_vault_client_fn_method_vaultsession_note_list(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -798,6 +806,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_vault_client_fn_method_vaultsession_poll_events(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_vault_client_fn_method_vaultsession_poll_job(`ptr`: Long,`id`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_vault_client_fn_method_vaultsession_root(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_vault_client_fn_method_vaultsession_search(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -806,6 +816,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_vault_client_fn_method_vaultsession_sync(`ptr`: Long,`credentials`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_vault_client_fn_method_vaultsession_sync_start(`ptr`: Long,`credentials`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
     external fun ffi_vault_client_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_vault_client_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -925,6 +937,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_vault_client_checksum_method_vaultsession_cancel_job() and 0xFFFF) != 45763) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_vault_client_checksum_method_vaultsession_note_delete() and 0xFFFF) != 21404) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -943,6 +958,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vault_client_checksum_method_vaultsession_poll_events() and 0xFFFF) != 60733) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_vault_client_checksum_method_vaultsession_poll_job() and 0xFFFF) != 59904) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_vault_client_checksum_method_vaultsession_root() and 0xFFFF) != 43338) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -953,6 +971,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vault_client_checksum_method_vaultsession_sync() and 0xFFFF) != 60188) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_client_checksum_method_vaultsession_sync_start() and 0xFFFF) != 19023) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vault_client_checksum_constructor_vaultsession_create() and 0xFFFF) != 30516) {
@@ -1363,7 +1384,14 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 //
 
 
+/**
+ * Foreign-facing session handle: owns the shared core plus the sync-job
+ * worker thread. Pull-based job API (start/poll/cancel) — no callbacks
+ * cross the FFI boundary into foreign runtimes.
+ */
 public interface VaultSessionInterface {
+    
+    fun `cancelJob`(`id`: kotlin.ULong): kotlin.Boolean
     
     fun `noteDelete`(`path`: kotlin.String)
     
@@ -1377,6 +1405,8 @@ public interface VaultSessionInterface {
     
     fun `pollEvents`(): List<VaultEvent>
     
+    fun `pollJob`(`id`: kotlin.ULong): SyncJobStatus?
+    
     fun `root`(): kotlin.String
     
     fun `search`(`query`: kotlin.String): List<SearchHitDto>
@@ -1385,9 +1415,21 @@ public interface VaultSessionInterface {
     
     fun `sync`(`credentials`: Credentials?): SyncDto
     
+    /**
+     * Start an asynchronous sync cycle on the session worker thread.
+     * Returns the job id; observe progress with `poll_job` and events
+     * via `poll_events`. Concurrent starts queue behind the worker.
+     */
+    fun `syncStart`(`credentials`: Credentials?): kotlin.ULong
+    
     companion object
 }
 
+/**
+ * Foreign-facing session handle: owns the shared core plus the sync-job
+ * worker thread. Pull-based job API (start/poll/cancel) — no callbacks
+ * cross the FFI boundary into foreign runtimes.
+ */
 open class VaultSession: Disposable, AutoCloseable, VaultSessionInterface
 {
 
@@ -1494,6 +1536,20 @@ open class VaultSession: Disposable, AutoCloseable, VaultSessionInterface
         }
     }
 
+    override fun `cancelJob`(`id`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_client_fn_method_vaultsession_cancel_job(
+        it,
+        
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
     
     @Throws(VaultClientException::class)override fun `noteDelete`(`path`: kotlin.String)
         = 
@@ -1581,6 +1637,20 @@ open class VaultSession: Disposable, AutoCloseable, VaultSessionInterface
     }
     
 
+    override fun `pollJob`(`id`: kotlin.ULong): SyncJobStatus? {
+            return FfiConverterOptionalTypeSyncJobStatus.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_client_fn_method_vaultsession_poll_job(
+        it,
+        
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
     override fun `root`(): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
@@ -1629,6 +1699,25 @@ open class VaultSession: Disposable, AutoCloseable, VaultSessionInterface
     callWithHandle {
     uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_client_fn_method_vaultsession_sync(
+        it,
+        
+        FfiConverterOptionalTypeCredentials.lower(`credentials`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Start an asynchronous sync cycle on the session worker thread.
+     * Returns the job id; observe progress with `poll_job` and events
+     * via `poll_events`. Concurrent starts queue behind the worker.
+     */override fun `syncStart`(`credentials`: Credentials?): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_client_fn_method_vaultsession_sync_start(
         it,
         
         FfiConverterOptionalTypeCredentials.lower(`credentials`),_status)
@@ -2600,6 +2689,67 @@ public object FfiConverterTypeSyncDto: FfiConverterRustBuffer<SyncDto> {
 
 
 
+data class SyncJobStatus (
+    var `id`: kotlin.ULong
+    , 
+    var `state`: JobState
+    , 
+    /**
+     * Coarse phase label (see SyncPhase); `queued`/`cancelled` while pending.
+     */
+    var `phase`: kotlin.String
+    , 
+    var `result`: SyncDto?
+    , 
+    var `errorCode`: kotlin.String
+    , 
+    var `errorMessage`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSyncJobStatus: FfiConverterRustBuffer<SyncJobStatus> {
+    override fun read(buf: ByteBuffer): SyncJobStatus {
+        return SyncJobStatus(
+            FfiConverterULong.read(buf),
+            FfiConverterTypeJobState.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeSyncDto.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SyncJobStatus) = (
+            FfiConverterULong.allocationSize(value.`id`) +
+            FfiConverterTypeJobState.allocationSize(value.`state`) +
+            FfiConverterString.allocationSize(value.`phase`) +
+            FfiConverterOptionalTypeSyncDto.allocationSize(value.`result`) +
+            FfiConverterString.allocationSize(value.`errorCode`) +
+            FfiConverterString.allocationSize(value.`errorMessage`)
+    )
+
+    override fun write(value: SyncJobStatus, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`id`, buf)
+            FfiConverterTypeJobState.write(value.`state`, buf)
+            FfiConverterString.write(value.`phase`, buf)
+            FfiConverterOptionalTypeSyncDto.write(value.`result`, buf)
+            FfiConverterString.write(value.`errorCode`, buf)
+            FfiConverterString.write(value.`errorMessage`, buf)
+    }
+}
+
+
+
 data class VaultInfoDto (
     var `name`: kotlin.String
     , 
@@ -2645,6 +2795,43 @@ public object FfiConverterTypeVaultInfoDto: FfiConverterRustBuffer<VaultInfoDto>
             FfiConverterOptionalULong.write(value.`noteCount`, buf)
     }
 }
+
+
+
+
+enum class JobState {
+    
+    QUEUED,
+    RUNNING,
+    FINISHED,
+    FAILED,
+    CANCELLED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeJobState: FfiConverterRustBuffer<JobState> {
+    override fun read(buf: ByteBuffer) = try {
+        JobState.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: JobState) = 4UL
+
+    override fun write(value: JobState, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -3217,6 +3404,70 @@ public object FfiConverterOptionalTypeJournalDto: FfiConverterRustBuffer<Journal
         } else {
             buf.put(1)
             FfiConverterTypeJournalDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeSyncDto: FfiConverterRustBuffer<SyncDto?> {
+    override fun read(buf: ByteBuffer): SyncDto? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSyncDto.read(buf)
+    }
+
+    override fun allocationSize(value: SyncDto?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSyncDto.allocationSize(value)
+        }
+    }
+
+    override fun write(value: SyncDto?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSyncDto.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeSyncJobStatus: FfiConverterRustBuffer<SyncJobStatus?> {
+    override fun read(buf: ByteBuffer): SyncJobStatus? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSyncJobStatus.read(buf)
+    }
+
+    override fun allocationSize(value: SyncJobStatus?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSyncJobStatus.allocationSize(value)
+        }
+    }
+
+    override fun write(value: SyncJobStatus?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSyncJobStatus.write(value, buf)
         }
     }
 }

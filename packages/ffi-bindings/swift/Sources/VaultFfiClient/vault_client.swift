@@ -605,7 +605,14 @@ fileprivate struct FfiConverterString: FfiConverter {
 
 
 
+/**
+ * Foreign-facing session handle: owns the shared core plus the sync-job
+ * worker thread. Pull-based job API (start/poll/cancel) — no callbacks
+ * cross the FFI boundary into foreign runtimes.
+ */
 public protocol VaultSessionProtocol: AnyObject, Sendable {
+    
+    func cancelJob(id: UInt64)  -> Bool
     
     func noteDelete(path: String) throws 
     
@@ -619,6 +626,8 @@ public protocol VaultSessionProtocol: AnyObject, Sendable {
     
     func pollEvents()  -> [VaultEvent]
     
+    func pollJob(id: UInt64)  -> SyncJobStatus?
+    
     func root()  -> String
     
     func search(query: String) throws  -> [SearchHitDto]
@@ -627,7 +636,19 @@ public protocol VaultSessionProtocol: AnyObject, Sendable {
     
     func sync(credentials: Credentials?) throws  -> SyncDto
     
+    /**
+     * Start an asynchronous sync cycle on the session worker thread.
+     * Returns the job id; observe progress with `poll_job` and events
+     * via `poll_events`. Concurrent starts queue behind the worker.
+     */
+    func syncStart(credentials: Credentials?)  -> UInt64
+    
 }
+/**
+ * Foreign-facing session handle: owns the shared core plus the sync-job
+ * worker thread. Pull-based job API (start/poll/cancel) — no callbacks
+ * cross the FFI boundary into foreign runtimes.
+ */
 open class VaultSession: VaultSessionProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -700,6 +721,16 @@ public static func `open`(root: String)throws  -> VaultSession  {
     
 
     
+open func cancelJob(id: UInt64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vault_client_fn_method_vaultsession_cancel_job(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(id),uniffiCallStatus
+    )
+})
+}
+    
 open func noteDelete(path: String)throws   {try rustCallWithError(FfiConverterTypeVaultClientError_lift) {
         uniffiCallStatus in
     uniffi_vault_client_fn_method_vaultsession_note_delete(
@@ -758,6 +789,16 @@ open func pollEvents() -> [VaultEvent]  {
 })
 }
     
+open func pollJob(id: UInt64) -> SyncJobStatus?  {
+    return try!  FfiConverterOptionTypeSyncJobStatus.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vault_client_fn_method_vaultsession_poll_job(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(id),uniffiCallStatus
+    )
+})
+}
+    
 open func root() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
@@ -790,6 +831,21 @@ open func sync(credentials: Credentials?)throws  -> SyncDto  {
     return try  FfiConverterTypeSyncDto_lift(try rustCallWithError(FfiConverterTypeVaultClientError_lift) {
         uniffiCallStatus in
     uniffi_vault_client_fn_method_vaultsession_sync(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeCredentials.lower(credentials),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Start an asynchronous sync cycle on the session worker thread.
+     * Returns the job id; observe progress with `poll_job` and events
+     * via `poll_events`. Concurrent starts queue behind the worker.
+     */
+open func syncStart(credentials: Credentials?) -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_vault_client_fn_method_vaultsession_sync_start(
             self.uniffiCloneHandle(),
         FfiConverterOptionTypeCredentials.lower(credentials),uniffiCallStatus
     )
@@ -2043,6 +2099,82 @@ public func FfiConverterTypeSyncDto_lift(_ buf: RustBuffer) throws -> SyncDto {
 }
 
 
+public struct SyncJobStatus: Equatable, Hashable {
+    public var id: UInt64
+    public var state: JobState
+    /**
+     * Coarse phase label (see SyncPhase); `queued`/`cancelled` while pending.
+     */
+    public var phase: String
+    public var result: SyncDto?
+    public var errorCode: String
+    public var errorMessage: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: UInt64, state: JobState, 
+        /**
+         * Coarse phase label (see SyncPhase); `queued`/`cancelled` while pending.
+         */phase: String, result: SyncDto?, errorCode: String, errorMessage: String) {
+        self.id = id
+        self.state = state
+        self.phase = phase
+        self.result = result
+        self.errorCode = errorCode
+        self.errorMessage = errorMessage
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SyncJobStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncJobStatus: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncJobStatus {
+        return
+            try SyncJobStatus(
+                id: FfiConverterUInt64.read(from: &buf), 
+                state: FfiConverterTypeJobState.read(from: &buf), 
+                phase: FfiConverterString.read(from: &buf), 
+                result: FfiConverterOptionTypeSyncDto.read(from: &buf), 
+                errorCode: FfiConverterString.read(from: &buf), 
+                errorMessage: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SyncJobStatus, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.id, into: &buf)
+        FfiConverterTypeJobState.write(value.state, into: &buf)
+        FfiConverterString.write(value.phase, into: &buf)
+        FfiConverterOptionTypeSyncDto.write(value.result, into: &buf)
+        FfiConverterString.write(value.errorCode, into: &buf)
+        FfiConverterString.write(value.errorMessage, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncJobStatus_lift(_ buf: RustBuffer) throws -> SyncJobStatus {
+    return try FfiConverterTypeSyncJobStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSyncJobStatus_lower(_ value: SyncJobStatus) -> RustBuffer {
+    return FfiConverterTypeSyncJobStatus.lower(value)
+}
+
+
 public struct VaultInfoDto: Equatable, Hashable {
     public var name: String
     public var dir: String
@@ -2103,6 +2235,93 @@ public func FfiConverterTypeVaultInfoDto_lift(_ buf: RustBuffer) throws -> Vault
 @Sendable public func FfiConverterTypeVaultInfoDto_lower(_ value: VaultInfoDto) -> RustBuffer {
     return FfiConverterTypeVaultInfoDto.lower(value)
 }
+
+
+
+public enum JobState: Equatable, Hashable {
+    
+    case queued
+    case running
+    case finished
+    case failed
+    case cancelled
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension JobState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeJobState: FfiConverterRustBuffer {
+    typealias SwiftType = JobState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> JobState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .queued
+        
+        case 2: return .running
+        
+        case 3: return .finished
+        
+        case 4: return .failed
+        
+        case 5: return .cancelled
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: JobState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .queued:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .running:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .finished:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .cancelled:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJobState_lift(_ buf: RustBuffer) throws -> JobState {
+    return try FfiConverterTypeJobState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeJobState_lower(_ value: JobState) -> RustBuffer {
+    return FfiConverterTypeJobState.lower(value)
+}
+
 
 
 /**
@@ -2563,6 +2782,54 @@ fileprivate struct FfiConverterOptionTypeJournalDto: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeSyncDto: FfiConverterRustBuffer {
+    typealias SwiftType = SyncDto?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSyncDto.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSyncDto.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSyncJobStatus: FfiConverterRustBuffer {
+    typealias SwiftType = SyncJobStatus?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSyncJobStatus.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSyncJobStatus.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -2750,6 +3017,9 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_vault_client_checksum_method_vaultsession_cancel_job() != 45763) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_vault_client_checksum_method_vaultsession_note_delete() != 21404) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2768,6 +3038,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_vault_client_checksum_method_vaultsession_poll_events() != 60733) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_vault_client_checksum_method_vaultsession_poll_job() != 59904) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_vault_client_checksum_method_vaultsession_root() != 43338) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2778,6 +3051,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vault_client_checksum_method_vaultsession_sync() != 60188) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_vault_client_checksum_method_vaultsession_sync_start() != 19023) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_vault_client_checksum_constructor_vaultsession_create() != 30516) {

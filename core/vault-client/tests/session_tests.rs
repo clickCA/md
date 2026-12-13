@@ -43,6 +43,34 @@ fn session_write_read_and_stale_event() {
 }
 
 #[test]
+fn sync_job_lifecycle_start_poll_finish() {
+    use vault_client::session::JobState;
+    let dir = tempfile::tempdir().unwrap();
+    let root = remote_vault(&dir);
+    let session = VaultSession::open_path(&root).unwrap();
+    session.note_write_inner("job.md", "job\n", None).unwrap();
+
+    let id = session.sync_start(None);
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        let status = session.poll_job(id).expect("job exists");
+        if status.state == JobState::Finished || status.state == JobState::Failed {
+            break status;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "job never finished: {status:?}"
+        );
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    assert_eq!(status.state, JobState::Finished);
+    assert!(status.result.is_some(), "finished job carries the SyncDto");
+    assert!(session.poll_job(999_999).is_none());
+    assert!(!session.cancel_job(999_999));
+    assert!(!session.cancel_job(id), "finished jobs cannot be cancelled");
+}
+
+#[test]
 fn external_edit_surfaces_as_event() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("v");

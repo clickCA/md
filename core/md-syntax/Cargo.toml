@@ -7,4 +7,5 @@ description = "Pure Markdown syntax primitives (spans, outline, links, line diff
 
 [dependencies]
 imara-diff = { workspace = true }
+serde = { version = "1", features = ["derive"] }
 uniffi = "0.33"

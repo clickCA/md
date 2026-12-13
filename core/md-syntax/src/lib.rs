@@ -11,7 +11,7 @@
 // Per-crate UniFFI scaffolding (defines this crate's UniFfiTag).
 uniffi::setup_scaffolding!();
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
 pub enum SpanKind {
     Heading { level: u32 },
     Bold,
@@ -29,7 +29,7 @@ pub enum SpanKind {
 
 /// One styled range. Offsets are start-inclusive/end-exclusive in both
 /// UTF-8 bytes and UTF-16 code units (counted from the document start).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct SyntaxSpan {
     pub kind: SpanKind,
     pub start_utf8: u32,
@@ -38,7 +38,7 @@ pub struct SyntaxSpan {
     pub end_utf16: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct HeadingItem {
     pub level: u32,
     pub text: String,
@@ -48,14 +48,14 @@ pub struct HeadingItem {
     pub start_utf16: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
 pub enum LinkKind {
     Wiki,
     Markdown,
     Image,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct ParsedLink {
     pub kind: LinkKind,
     /// Link text as written (alias side for wikilinks).
@@ -70,14 +70,14 @@ pub struct ParsedLink {
     pub end_utf16: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
 pub enum DiffLineKind {
     Equal,
     Insert,
     Delete,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct DiffLine {
     pub kind: DiffLineKind,
     pub text: String,
