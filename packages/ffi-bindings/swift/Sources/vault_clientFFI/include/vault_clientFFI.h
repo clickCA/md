@@ -263,6 +263,11 @@ uint64_t uniffi_vault_client_fn_constructor_vaultsession_create(RustBuffer root,
 uint64_t uniffi_vault_client_fn_constructor_vaultsession_open(RustBuffer root, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_CANCEL_JOB
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_CANCEL_JOB
+int8_t uniffi_vault_client_fn_method_vaultsession_cancel_job(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_NOTE_DELETE
 #define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_NOTE_DELETE
 void uniffi_vault_client_fn_method_vaultsession_note_delete(uint64_t ptr, RustBuffer path, RustCallStatus *_Nonnull out_status
@@ -293,6 +298,11 @@ void uniffi_vault_client_fn_method_vaultsession_note_write(uint64_t ptr, RustBuf
 RustBuffer uniffi_vault_client_fn_method_vaultsession_poll_events(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_POLL_JOB
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_POLL_JOB
+RustBuffer uniffi_vault_client_fn_method_vaultsession_poll_job(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_ROOT
 #define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_ROOT
 RustBuffer uniffi_vault_client_fn_method_vaultsession_root(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -311,6 +321,11 @@ RustBuffer uniffi_vault_client_fn_method_vaultsession_status(uint64_t ptr, RustC
 #ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_SYNC
 #define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_SYNC
 RustBuffer uniffi_vault_client_fn_method_vaultsession_sync(uint64_t ptr, RustBuffer credentials, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_SYNC_START
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_FN_METHOD_VAULTSESSION_SYNC_START
+uint64_t uniffi_vault_client_fn_method_vaultsession_sync_start(uint64_t ptr, RustBuffer credentials, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_VAULT_CLIENT_RUSTBUFFER_ALLOC
@@ -573,6 +588,12 @@ void ffi_vault_client_rust_future_free_void(uint64_t handle
 void ffi_vault_client_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_CANCEL_JOB
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_CANCEL_JOB
+uint16_t uniffi_vault_client_checksum_method_vaultsession_cancel_job(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_NOTE_DELETE
 #define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_NOTE_DELETE
 uint16_t uniffi_vault_client_checksum_method_vaultsession_note_delete(void
@@ -609,6 +630,12 @@ uint16_t uniffi_vault_client_checksum_method_vaultsession_poll_events(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_POLL_JOB
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_POLL_JOB
+uint16_t uniffi_vault_client_checksum_method_vaultsession_poll_job(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_ROOT
 #define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_ROOT
 uint16_t uniffi_vault_client_checksum_method_vaultsession_root(void
@@ -630,6 +657,12 @@ uint16_t uniffi_vault_client_checksum_method_vaultsession_status(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_SYNC
 #define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_SYNC
 uint16_t uniffi_vault_client_checksum_method_vaultsession_sync(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_SYNC_START
+#define UNIFFI_FFIDEF_UNIFFI_VAULT_CLIENT_CHECKSUM_METHOD_VAULTSESSION_SYNC_START
+uint16_t uniffi_vault_client_checksum_method_vaultsession_sync_start(void
     
 );
 #endif

@@ -103,23 +103,89 @@ struct Inner {
     last_attempt: Option<Instant>,
     auto_sync: bool,
     snapshot: BTreeMap<String, (i64, u64)>,
+    jobs: BTreeMap<u64, JobRecord>,
+    next_job: u64,
 }
 
-#[derive(uniffi::Object)]
-pub struct VaultSession {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum JobState {
+    Queued,
+    Running,
+    Finished,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SyncJobStatus {
+    pub id: u64,
+    pub state: JobState,
+    /// Coarse phase label (see SyncPhase); `queued`/`cancelled` while pending.
+    pub phase: String,
+    pub result: Option<crate::dto::SyncDto>,
+    pub error_code: String,
+    pub error_message: String,
+}
+
+#[derive(Debug, Clone)]
+struct JobRecord {
+    state: JobState,
+    cancel_requested: bool,
+    result: Option<crate::dto::SyncDto>,
+    error: Option<crate::ClientError>,
+}
+
+struct JobRequest {
+    id: u64,
+    credentials: Option<crate::Credentials>,
+}
+
+fn run_job(core: &SessionCore, id: u64, credentials: Option<crate::Credentials>) {
+    {
+        let mut inner = core.inner.lock().unwrap();
+        match inner.jobs.get_mut(&id) {
+            Some(rec) if rec.state == JobState::Queued && !rec.cancel_requested => {
+                rec.state = JobState::Running;
+            }
+            _ => return,
+        }
+    }
+    let outcome = core.sync_inner(credentials.as_ref());
+    let mut inner = core.inner.lock().unwrap();
+    if let Some(rec) = inner.jobs.get_mut(&id) {
+        if rec.cancel_requested {
+            rec.state = JobState::Cancelled;
+            rec.result = None;
+            rec.error = None;
+        } else {
+            match outcome {
+                Ok(dto) => {
+                    rec.state = JobState::Finished;
+                    rec.result = Some(dto);
+                }
+                Err(e) => {
+                    rec.state = JobState::Failed;
+                    rec.error = Some(e);
+                }
+            }
+        }
+    }
+}
+
+pub struct SessionCore {
     root: PathBuf,
     vault: Mutex<Vault>,
     inner: Mutex<Inner>,
     listener: Option<Arc<dyn VaultEventListener>>,
 }
 
-impl VaultSession {
+impl SessionCore {
     fn from_vault(
         root: PathBuf,
         vault: Vault,
         listener: Option<Arc<dyn VaultEventListener>>,
-    ) -> Self {
-        let session = Self {
+    ) -> Arc<Self> {
+        let core = Arc::new(Self {
             root,
             vault: Mutex::new(vault),
             inner: Mutex::new(Inner {
@@ -129,24 +195,109 @@ impl VaultSession {
                 last_attempt: None,
                 auto_sync: true,
                 snapshot: BTreeMap::new(),
+                jobs: BTreeMap::new(),
+                next_job: 1,
             }),
             listener,
+        });
+        core.refresh_snapshot();
+        core
+    }
+
+    /// Poll a job started with `sync_start` (via VaultSession).
+    pub fn poll_job(&self, id: u64) -> Option<SyncJobStatus> {
+        let inner = self.inner.lock().unwrap();
+        let rec = inner.jobs.get(&id)?;
+        let (state, phase) = match rec.state {
+            JobState::Queued => (JobState::Queued, "queued".to_string()),
+            JobState::Running => (JobState::Running, "fetching".to_string()),
+            JobState::Finished => (JobState::Finished, "idle".to_string()),
+            JobState::Failed => (JobState::Failed, "failed".to_string()),
+            JobState::Cancelled => (JobState::Cancelled, "cancelled".to_string()),
         };
-        session.refresh_snapshot();
-        session
+        Some(SyncJobStatus {
+            id,
+            state,
+            phase,
+            result: rec.result.clone(),
+            error_code: rec
+                .error
+                .as_ref()
+                .map(|e| e.code.clone())
+                .unwrap_or_default(),
+            error_message: rec
+                .error
+                .as_ref()
+                .map(|e| e.message.clone())
+                .unwrap_or_default(),
+        })
+    }
+
+    /// Cancel a queued job (returns true) or request cancellation of a
+    /// running one (returns false — an in-flight engine cycle cannot be
+    /// interrupted safely; its result is discarded when it lands and the
+    /// job ends Cancelled). Unknown/finished ids return false.
+    pub fn cancel_job(&self, id: u64) -> bool {
+        let mut inner = self.inner.lock().unwrap();
+        match inner.jobs.get_mut(&id) {
+            Some(rec) if rec.state == JobState::Queued => {
+                rec.state = JobState::Cancelled;
+                true
+            }
+            Some(rec) if rec.state == JobState::Running => {
+                rec.cancel_requested = true;
+                false
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Foreign-facing session handle: owns the shared core plus the sync-job
+/// worker thread. Pull-based job API (start/poll/cancel) — no callbacks
+/// cross the FFI boundary into foreign runtimes.
+#[derive(uniffi::Object)]
+pub struct VaultSession {
+    core: Arc<SessionCore>,
+    job_tx: Mutex<Option<std::sync::mpsc::Sender<JobRequest>>>,
+    worker: Mutex<Option<std::thread::JoinHandle<()>>>,
+}
+
+impl std::ops::Deref for VaultSession {
+    type Target = SessionCore;
+    fn deref(&self) -> &SessionCore {
+        &self.core
+    }
+}
+
+impl VaultSession {
+    fn new(core: Arc<SessionCore>) -> Self {
+        let (job_tx, job_rx) = std::sync::mpsc::channel::<JobRequest>();
+        let worker_core = Arc::clone(&core);
+        let handle = std::thread::spawn(move || {
+            while let Ok(req) = job_rx.recv() {
+                run_job(&worker_core, req.id, req.credentials);
+            }
+        });
+        Self {
+            core,
+            job_tx: Mutex::new(Some(job_tx)),
+            worker: Mutex::new(Some(handle)),
+        }
     }
 
     /// Open an existing vault as a long-lived session.
-    pub fn open_path(root: &Path) -> ClientResult<Self> {
+    pub fn open_path(root: &Path) -> ClientResult<VaultSession> {
         Self::open_path_with_listener(root, None)
     }
 
     pub fn open_path_with_listener(
         root: &Path,
         listener: Option<Arc<dyn VaultEventListener>>,
-    ) -> ClientResult<Self> {
+    ) -> ClientResult<VaultSession> {
         let vault = Vault::open(root).map_err(ClientError::from)?;
-        Ok(Self::from_vault(root.to_path_buf(), vault, listener))
+        let core = SessionCore::from_vault(root.to_path_buf(), vault, listener);
+        Ok(VaultSession::new(core))
     }
 
     /// Create a new vault (or open-or-set-remote like `vault_make`).
@@ -154,11 +305,24 @@ impl VaultSession {
         root: &Path,
         remote_url: Option<&str>,
         listener: Option<Arc<dyn VaultEventListener>>,
-    ) -> ClientResult<Self> {
+    ) -> ClientResult<VaultSession> {
         crate::ops::vault_make(root, remote_url)?;
         Self::open_path_with_listener(root, listener)
     }
 
+    /// Close the session: stop the job worker and drop the core.
+    /// REL-12: reopening the same root afterwards is a fresh session.
+    pub fn close(self) {
+        if let Some(tx) = self.job_tx.lock().unwrap().take() {
+            drop(tx);
+        }
+        if let Some(handle) = self.worker.lock().unwrap().take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl SessionCore {
     pub fn root_path(&self) -> &Path {
         &self.root
     }
@@ -368,10 +532,6 @@ impl VaultSession {
             }
         }
     }
-
-    /// Close the session (drops the held vault handle). REL-12: reopening
-    /// the same root afterwards is a fresh session over intact state.
-    pub fn close(self) {}
 }
 
 /// UniFFI-foreign surface: String/Record/Enum signatures only. Internal
@@ -449,5 +609,54 @@ impl VaultSession {
 
     pub fn poll_events(&self) -> Vec<VaultEvent> {
         self.poll_events_inner()
+    }
+
+    /// Start an asynchronous sync cycle on the session worker thread.
+    /// Returns the job id; observe progress with `poll_job` and events
+    /// via `poll_events`. Concurrent starts queue behind the worker.
+    pub fn sync_start(&self, credentials: Option<crate::Credentials>) -> u64 {
+        let id = {
+            let mut inner = self.core.inner.lock().unwrap();
+            let id = inner.next_job;
+            inner.next_job += 1;
+            inner.jobs.insert(
+                id,
+                JobRecord {
+                    state: JobState::Queued,
+                    cancel_requested: false,
+                    result: None,
+                    error: None,
+                },
+            );
+            id
+        };
+        let tx = self.job_tx.lock().unwrap().clone();
+        match tx {
+            Some(tx) => {
+                if tx.send(JobRequest { id, credentials }).is_err() {
+                    let mut inner = self.core.inner.lock().unwrap();
+                    if let Some(rec) = inner.jobs.get_mut(&id) {
+                        rec.state = JobState::Failed;
+                        rec.error = Some(crate::ClientError::internal("sync worker stopped"));
+                    }
+                }
+            }
+            None => {
+                let mut inner = self.core.inner.lock().unwrap();
+                if let Some(rec) = inner.jobs.get_mut(&id) {
+                    rec.state = JobState::Failed;
+                    rec.error = Some(crate::ClientError::internal("session closed"));
+                }
+            }
+        }
+        id
+    }
+
+    pub fn poll_job(&self, id: u64) -> Option<SyncJobStatus> {
+        self.core.poll_job(id)
+    }
+
+    pub fn cancel_job(&self, id: u64) -> bool {
+        self.core.cancel_job(id)
     }
 }

@@ -74,6 +74,18 @@ jobs:
       - name: Generated bindings are in sync
         run: git diff --exit-code -- packages/ffi-bindings
 
+  wasm:
+    name: WASM (vault-wasm compiles for wasm32)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build vault-wasm for the browser target
+        run: cargo build -p vault-wasm --target wasm32-unknown-unknown
+
   web:
     name: Web (backend tests · PWA build)
     runs-on: ubuntu-latest

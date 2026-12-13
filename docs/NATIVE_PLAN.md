@@ -180,8 +180,9 @@ is the gated publishing twin.
 | 3 — per-platform apps | 🔶 slices: web ✅ · linux ✅ flagship · android ✅ · windows 🔶 CI · ios/macos 🔶 CI |
 | 4 — legacy Tauri deletion | ⬜ gated on per-platform parity (TDLib Phase E order) |
 | TDLib A — REL-11 in core + `vault-client` consolidation | ✅ done |
-| TDLib B — `VaultSession` + events/watcher/auto-sync | ✅ done (Linux on worker thread) |
+| TDLib B — `VaultSession` + events/watcher/auto-sync + sync jobs (`sync_start`/`poll_job`/`cancel_job`) | ✅ done (Linux on worker thread) |
 | TDLib C — UniFFI typed bindings (Kotlin/Swift) | ✅ done (C# via JSON shim until bindgen-cs in CI) |
 | TDLib D — `core/md-syntax` | ✅ done (spans/outline/links/diff, UTF-8+16 tests) |
-| TDLib E — tokens codegen + `packages/apple-ui` | ✅ done (Linux flagship; Apple CI-verified) |
+| TDLib E — tokens codegen + `packages/apple-ui` + `core/vault-wasm` (md-syntax on web) | ✅ done (Linux flagship; Apple CI-verified; web WASM wiring pending storage trait) |
+| Release six platforms (`alpha.12`) | ✅ web · linux · android · windows · macos artifacts + iOS **Simulator** zip (device/TestFlight awaits signing) |
 | TDLib F — docs/ADR hygiene | ✅ done (this table + ADR 2026-12-13) |
