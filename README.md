@@ -1,7 +1,9 @@
 # md
 
-Personal Markdown vault with a Git-backed sync engine. Target: one portable vault on
-macOS, Linux, iOS/iPadOS, and Android — Tauri 2 + React UI on a shared Rust core.
+Personal Markdown vault with a Git-backed sync engine. One portable vault on
+macOS, Linux, Windows, Android, and the web — Tauri desktop + web sharing one
+React UI, native Android, all on one shared Rust core
+(`docs/adr/2026-12-14-tauri-desktop-native-android.md`).
 
 Plain `.md` files on disk, a standard git remote for syncing, conflicts preserved as
 files — no lock-in, no proprietary format, no database of record.
@@ -15,56 +17,40 @@ Prebuilt builds live at
 
 | Platform | Artifact | Notes |
 | -------- | -------- | ----- |
-| Windows x64 | `md-windows-x64-native.zip` | native WinUI 3 app, unsigned — SmartScreen: *More info → Run anyway* |
-| macOS (Apple Silicon + Intel) | `md-macos-native.zip` | native SwiftUI app, unsigned — right-click → **Open** on first launch |
-| Linux x86_64 | `md-linux-x86_64-native.tar.gz` | native GTK 4 app (`usr/bin/md`); needs libgtk-4 |
+| Windows x64 | Tauri bundle (`.msi`/`.exe`) | desktop app, unsigned — SmartScreen: *More info → Run anyway* |
+| macOS (Apple Silicon + Intel) | Tauri bundle (`.dmg`) | desktop app, unsigned — right-click → **Open** on first launch |
+| Linux x86_64 | Tauri bundle (`.deb`/`.rpm`/AppImage) | desktop app; needs WebKitGTK 4.1 at runtime |
 | Android (arm64) | `md-android-arm64-native-debug.apk` | native Compose debug APK, sideload; Android 8.0+ |
-| iOS | `md-ios-native.zip` | **Simulator** build (run in Xcode Simulator on a Mac); device/TestFlight pending signing |
 | Web | `md-web-native.tar.gz` / live PWA | https://md-web.chanakorn-aramsak.workers.dev |
 
-Older releases (alpha.12 and earlier) also carry the legacy Tauri
-bundles (`.deb`/`.rpm`/`.AppImage`/`.dmg`/`-setup.exe`); those are no
-longer produced after the legacy shell was deleted.
-
-### Arch Linux (pacman repo)
-
-```bash
-sudo tee -a /etc/pacman.conf <<'EOF'
-
-[md]
-Server = https://md-repo.pages.dev/os/x86_64
-SigLevel = Optional TrustAll
-EOF
-
-sudo pacman -Syu md-app
-```
-
-`pacman -Syu` picks up new versions as releases land (package now installs the native GTK 4 binary from the release tarball).
+Older alpha releases built from the short-lived fully-native shells
+(GTK4/WinUI3/SwiftUI, alpha.13–17) are superseded by the Tauri desktop
+again as of 2026-12-14 — see the ADR above.
 
 ## Repository map
 
 ```
 core/                     ← all domain logic (Rust, zero UI)
 ├── vault-core/           ←   engine: vault, git sync, merge, search, history
-├── vault-ffi/            ←   C ABI/JNI facade for native shells
-└── vault-wasm/           ←   planned web binding (see docs/NATIVE_PLAN.md)
-platforms/                ← one thin native app per OS
-├── web/                  ←   React PWA (OPFS backend + Worker)
-├── android/  ios/  windows/  linux/  macos/   ← native UI shells over core/
+├── vault-client/         ←   application assembly (ops + VaultSession + DTOs)
+├── vault-ffi/            ←   UniFFI facade for Android
+└── vault-wasm/           ←   planned web binding (see docs/adr/2026-12-14-*.md)
+apps/                     ← md-desktop / md-android (future repo split)
+├── desktop/              ←   Tauri 2 shell (src-tauri) + React UI, also the web PWA (OPFS backend + Worker)
+├── android/              ←   Jetpack Compose over UniFFI
 └── landing/              ←   Astro landing page
-server/                   ← Axum static host for the web build (sync stays git)
-packages/                 ← design-tokens/, ffi-bindings/ (shared, UI-adjacent)
-(legacy Tauri app deleted in alpha.13 — see docs/NATIVE_PLAN.md)
-docs/  scripts/  packaging/  docker/  bench/   ← docs, release tooling, CI image, perf budget
+packages/                 ← design-tokens/ (CSS+Kotlin), ffi-bindings/ (Kotlin)
+docs/  scripts/  bench/   ← docs, release tooling, perf budget
 ```
 
-Start at `docs/NATIVE_PLAN.md` for the architecture and sequencing.
+Start at `docs/adr/2026-12-14-tauri-desktop-native-android.md` for the
+app split, `docs/ARCHITECTURE.md` for layering.
 
 ## Architecture
 
 ```
 ┌──────────────────────────────────────────────┐
-│  platforms/web/  React UI + native shells → vault-client  │
+│  desktop (Tauri) · web (PWA) · android        │
 ├──────────────────────────────────────────────┤
 │  core/vault-core  (shared Rust engine)     │
 │    vault      notes CRUD, FS scan            │
@@ -114,7 +100,7 @@ Files + SQLite index per vault · standard Git remote · single main branch
 | Tauri 2 desktop app wired to the core | ✅ done |
 | Editor UX, search index, image viewer, background scheduling | ✅ done |
 | Alpha shipping: Android + Windows + macOS + Linux | ✅ `v0.1.0-alpha.N` |
-| iOS / iPadOS | ⬜ next |
+| iOS / iPadOS | ⬜ deferred (future `md-ios`, follows Android pattern) |
 | Signed installers + auto-updates | ⬜ backlog |
 
 Full design + gitoxide evaluation log:
@@ -128,9 +114,8 @@ Full design + gitoxide evaluation log:
 2. **Actions → "Promote to release"** (manual dispatch) merges `main` → `release`
 3. cut a tag from the release branch — CI then builds Windows, macOS, and Linux
    bundles and attaches them to a GitHub Pre-release
-4. finish the per-platform bits (Android APK, pacman repo, landing link) per
-   [docs/RELEASING.md](docs/RELEASING.md) — `make pacman-publish` refreshes the
-   Arch repo in one command
+4. finish the per-platform bits (Android APK is in the same workflow;
+   landing link bump is automated) per [docs/RELEASING.md](docs/RELEASING.md)
 
 Artifacts carry numeric semver (`0.1.0`); prerelease-ness is the tag suffix
 (`v0.1.0-alpha.N`) plus the GitHub Pre-release flag.
@@ -144,21 +129,29 @@ Rust invocations, and neither duplicates the other):
 | Command             | Purpose                                   |
 | ------------------- | ----------------------------------------- |
 | `make setup`        | Install dependencies (pnpm + cargo fetch) |
-| `make dev`          | Run the web app dev server (Vite)          |
+| `make dev`          | Web PWA dev server → http://localhost:1421 (alias: `dev-web`) |
+| `make dev-landing`  | Landing page dev server → http://localhost:4321 |
+| `make desktop`      | Tauri desktop app in dev → http://localhost:1420 (needs WebKitGTK on Linux + a display) |
+| `make desktop-build` | Tauri release bundle for this OS |
+| `make android-emulator` | Boot the Android emulator (`mdtest35`; needs Linux KVM — §4a of RUNNING) |
+| `make android-run`  | Build + install + launch Android on a connected device/emulator |
+| `make android-emulator-stop` | Stop the emulator gracefully |
 | `make lint`         | oxlint + clippy (warnings are errors)     |
 | `make format-check` | Verify Prettier + rustfmt formatting      |
 | `make typecheck`    | TypeScript 7, no emit                     |
 | `make test`         | Vitest + cargo test over both workspaces  |
 | `make build`        | Frontend build + Rust workspace compile   |
 | `make check`        | Full verification suite (mirrors CI)      |
-| `make android-app`  | Native Android debug APK (arm64) — needs `~/Android/env.sh` |
 | `make android-log`  | Follow logcat for the installed app       |
-| `make pacman-publish` | Refresh the Arch pacman repo from the latest release |
 | `make clean`        | Remove build artifacts                    |
+
+**Running each platform locally (prereqs, ports, troubleshooting):
+[`docs/RUNNING.md`](docs/RUNNING.md).**
 
 Granular targets: `lint-js` / `lint-rust`, `test-js` / `test-rust`,
 `format-js` / `format-rust` (plus `-check` variants), `build-js` / `build-rust`,
-`build-landing`, `dev-landing`. Run `make` with no arguments to list them.
+`build-landing`, `build-web`, `android-app`. Run `make` with no arguments
+to list them.
 
 ## Test suite
 
@@ -180,4 +173,4 @@ Quality gates and layout are documented in
 - Rust 1.99.1 (pinned in `rust-toolchain.toml`)
 - pnpm 12 (frontend), Node ≥ 26, GNU make (developer entry point)
 - TypeScript 7 (native `tsc`); oxlint for JS/TSX linting
-- Linux build deps: webkit2gtk-4.1, libgit2 ≥ 1.9 (mobile builds vendor libgit2 via cmake)
+- Linux desktop (Tauri) build deps: `libwebkit2gtk-4.1-dev libgtk-3-dev` (see `docs/RUNNING.md` §0); Android builds vendor libgit2 via cmake/NDK

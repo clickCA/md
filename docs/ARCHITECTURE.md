@@ -1,9 +1,10 @@
 # Architecture & Package Boundaries
 
 **Status:** Authoritative. TDLib-style layering adopted 2026-12-13
-(`docs/adr/2026-12-13-tdlib-vault-client-architecture.md`, execution plan in
-`docs/TDLIB_ARCHITECTURE_PLAN.md`): one Rust application core, thin native
-UI per platform.
+(`docs/adr/2026-12-13-tdlib-vault-client-architecture.md`); app split
+amended 2026-12-14 (`docs/adr/2026-12-14-tauri-desktop-native-android.md`):
+one Rust application core, Tauri desktop + web (shared React UI),
+native Android.
 
 ## Repository layout
 
@@ -20,30 +21,25 @@ md/
 │   │   ├── src/ops.rs           ←     full docs/api.md surface (stateless ops)
 │   │   ├── src/dto.rs           ←     canonical wire DTOs (camelCase serde)
 │   │   └── src/session.rs       ←     VaultSession: events, watcher, auto-sync
-│   ├── vault-ffi/               ←   UniFFI exports + JSON C ABI shim (cabi.rs)
+│   ├── vault-ffi/               ←   UniFFI exports for Android (Kotlin bindings)
 │   └── md-syntax/               ←   pure Markdown spans/outline/links/diff
-├── platforms/                   ← thin native shells (one per OS)
-│   ├── web/                     ←   React PWA + OPFS backend + Worker
+├── apps/                        ← md-desktop / md-android (future repo split)
+│   ├── desktop/                 ←   Tauri 2 desktop (src-tauri) + same React UI
+│   │                              in web/PWA mode (+ OPFS backend + Worker)
 │   ├── android/                 ←   Kotlin/Compose over UniFFI VaultSession
-│   ├── ios/  macos/             ←   SwiftUI over shared packages/apple-ui
-│   ├── windows/                 ←   WinUI 3 over the C ABI (P/Invoke)
-│   ├── linux/                   ←   Rust+GTK4 flagship (direct vault-client)
 │   └── landing/                 ←   Astro site
-├── server/                      ← Axum static host for the web build (no sync)
-├── packages/                    ← design-tokens/ (+generated), ffi-bindings/
-└── legacy/                        ← deleted in alpha.13 (Phase 4): the Tauri
-                                   shell is gone; its React UI lives in
-                                   platforms/web/src, its assembly in vault-client
+├── packages/                    ← design-tokens/ (CSS+Kotlin), ffi-bindings/ (Kotlin)
 └── docs/                        ← adr/, api.md, NATIVE_PLAN.md, WEB.md
 ```
 
 ## Layers and dependency direction
 
 ```
-platforms/<os>  (web React, Android Compose, SwiftUI, WinUI, GTK4)
-      │  UniFFI generated bindings (Kotlin/Swift) · C ABI (Windows) · direct crate (Linux)
+apps/desktop (Tauri shell → vault-client directly; web mode → OPFS backend)
+apps/android (Compose)
+      │  UniFFI generated Kotlin bindings (Android only)
       ▼
-core/vault-ffi            thin export layer: UniFFI + JSON C ABI, zero logic
+core/vault-ffi            thin export layer: UniFFI, zero logic
       │
       ▼
 core/vault-client         application assembly: VaultSession + ops + DTOs + ClientError
@@ -56,8 +52,11 @@ core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 conta
       └── imara-diff          merge + line diffs
 ```
 
-The legacy Tauri path was deleted in alpha.13 (Phase 4); the React UI it
-hosted now lives in `platforms/web/src` over the same vault-client ops.
+Desktop is Tauri again (2026-12-14, superseding the alpha.13 deletion):
+`apps/desktop/src-tauri` commands are thin delegates over
+`core/vault-client` ops — the same surface the web mode shims in
+TypeScript and Android consumes via UniFFI. The React UI lives in
+`apps/desktop/src` and is shared by desktop and web verbatim.
 
 **Rules (enforced by review, documented here per FND-09):**
 
@@ -76,7 +75,7 @@ hosted now lives in `platforms/web/src` over the same vault-client ops.
 5. Frontend shared helpers (`src/lib/*`) stay pure TypeScript — no Tauri `invoke` calls
    except `lib/ipc.ts`-style adapters and components that own their data loading.
 
-### Android shell behavior — historical (deleted Tauri app, `platforms/web/src` lineage)
+### Android shell behavior — historical (deleted Tauri app, `apps/desktop/src` lineage)
 
 - **Edge-to-edge:** `MainActivity` calls `enableEdgeToEdge()` and the web page uses
   `viewport-fit=cover`, so the app draws behind the Android status bar; every
@@ -113,7 +112,7 @@ hosted now lives in `platforms/web/src` over the same vault-client ops.
 
 | Concern          | Command (repo root)         | Notes                                         |
 | ---------------- | --------------------------- | --------------------------------------------- |
-| Frontend dev     | `make dev`                  | Vite (platforms/web)                           |
+| Frontend dev     | `make dev`                  | Vite (apps/desktop)                           |
 | Typecheck        | `make typecheck`            | `tsc --noEmit`                                |
 | Lint / format    | `make lint` / `make format` | oxlint + Prettier (JS); clippy + rustfmt (Rust) |
 | Frontend tests   | `make test-js`              | Vitest in Chromium (Playwright)                |
@@ -123,10 +122,10 @@ hosted now lives in `platforms/web/src` over the same vault-client ops.
 | Supply chain     | `make supply-chain`         | `cargo deny check` (needs cargo-deny)          |
 | Everything       | `make check`                | all except supply-chain, plus landing + budget |
 
-CI runs the same gates on `ubuntu-latest` (`.github/workflows/ci.yml`), plus
-per-platform build gates in `.github/workflows/native-ci.yml` (the GTK4 Linux
-app's deps are apt-installed there; the Rust jobs need no system deps beyond
-a C toolchain). The former `md-ci` builder image was removed — see
+CI runs the same gates on `ubuntu-latest` (`.github/workflows/ci.yml`; its
+Rust job apt-installs the Tauri/WebKitGTK dev libraries `md-desktop`
+needs), plus Android build gates in `.github/workflows/android-ci.yml`.
+The former `md-ci` builder image was removed — see
 `docs/adr/2026-12-13-remove-ci-builder-image.md`.
 
 ## Decision records

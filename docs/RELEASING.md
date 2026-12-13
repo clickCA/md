@@ -5,7 +5,7 @@
 **Is it one click?** No. The promote step is one click, but it only moves
 `main` → `release`. Shipping still needs a locally cut tag (tag pushes made with
 `GITHUB_TOKEN` do not trigger workflows), and then the Release workflow runs by
-itself. Distribution surfaces (landing button, pacman repo, Android APK) follow
+itself. Distribution surfaces (landing button, Android APK) follow
 the same tag push when their feature flags/secrets are configured.
 
 ## Flow
@@ -22,12 +22,13 @@ the same tag push when their feature flags/secrets are configured.
    git tag v0.1.0-alpha.3 origin/release
    git push origin v0.1.0-alpha.3
    ```
-4. **The Release workflow builds everything** — Windows (MSI/NSIS), macOS
-   (universal `.dmg`), Linux (deb/rpm/AppImage) — and attaches them to a
-   GitHub **Pre-release** named after the tag. Linux builds run on the
-   `ubuntu-latest` host and apt-install `libgtk-4-dev pkg-config` for the
-   GTK 4 app (see `release.yml`); there is no builder-image rebuild step (the
-   former `md-ci` image was removed — see ADR 2026-12-13).
+4. **The Release workflow builds everything** — Tauri desktop bundles
+   for Windows/macOS/Linux (via `tauri-action`), and the web PWA
+   (`md-web-native.tar.gz`) — and attaches them to a GitHub
+   **Pre-release** named after the tag. The Linux desktop job runs on
+   `ubuntu-latest` and apt-installs the WebKitGTK dev libraries (see
+   `release.yml`); there is no builder-image rebuild step (the former
+   `md-ci` image was removed — see ADR 2026-12-13).
 5. **Android APK** — the Release workflow's native Android job builds the
    Compose app (`make android-app`: engine `.so` via cargo-ndk shims +
    Gradle) and attaches it as `md-android-arm64-native-debug.apk`
@@ -39,7 +40,7 @@ the same tag push when their feature flags/secrets are configured.
    as if it were a store build. Keep the job's `NDK_VERSION` in sync with
    `~/Android/env.sh`.
 6. **Distribution surfaces publish themselves** — `publish-distributions.yml`
-   runs on the same tag push and covers both, once enabled:
+   runs on the same tag push, once enabled:
    ```bash
    gh variable set DISTRIBUTION_PUBLISH_ENABLED --body true   # after the secrets exist
    ```
@@ -47,23 +48,18 @@ the same tag push when their feature flags/secrets are configured.
 
    | Secret | Value |
    | --- | --- |
-   | `CLOUDFLARE_API_TOKEN` | Cloudflare API token, **Pages: Edit** on `md-landing` + `md-repo` |
+   | `CLOUDFLARE_API_TOKEN` | Cloudflare API token, **Pages: Edit** on `md-landing` |
    | `RELEASE_PAT` | fine-grained PAT on `clickCA/md` — **Contents** and **Pull requests: read & write** (PRs opened with `GITHUB_TOKEN` don't trigger CI, so their required checks would never start) |
 
-   - **Landing**: bumps `Footer.astro` to the tag, rebuilds `platforms/landing/dist`,
+   - **Landing**: bumps `Footer.astro` to the tag, rebuilds `apps/landing/dist`,
      deploys `md-landing`, and opens an auto-merging bump PR (so the committed
      `dist` matches what the Pages project serves).
-   - **Pacman**: waits for the `.deb`, then runs
-     `packaging/arch/publish.sh` (rebuild + `repo-add` + deploy `md-repo` in an
-     Arch container) and opens an auto-merging `PKGBUILD` bump PR.
    - If `main` has moved past the tag before a bump PR runs, auto-merge
      refuses and the PR waits for a human — nothing stale ships silently.
 
    Manual fallback (also what to do for a one-off fix): `pnpm build:landing` +
-   `wrangler pages deploy platforms/landing/dist --project-name md-landing --branch main`
-   for the button, and **`make pacman-publish`** for the pacman repo (needs
-   `gh`, `makepkg`, `repo-add`, and a `wrangler login`); publish.sh commits the
-   `packaging/arch/PKGBUILD` bump to `main` when run there directly.
+   `wrangler pages deploy apps/landing/dist --project-name md-landing --branch main`
+   for the button.
 
 ## Access control (maintainers only)
 
@@ -82,8 +78,8 @@ real release permission. Keep it maintainer-only.
 - `main`: PR required, required CI checks (Frontend, Landing, Rust), force-push
   and deletion blocked.
 - `release`: force-push and deletion blocked.
-- `.github/CODEOWNERS` covers the workflows, this document, `packaging/` and
-  `tauri.conf.json`, so release-critical changes request a maintainer review.
+- `.github/CODEOWNERS` covers the workflows, this document, and
+  the workflows, so release-critical changes request a maintainer review.
 
 **One manual step left:** move the signing/keystore/Cloudflare secrets from
 repository secrets to *Settings → Environments → release → Secrets* (their
@@ -110,7 +106,7 @@ carries a written disposition here.
 | Unhandled sync transitions | journal assertions in `kill_tests` | 0 | |
 | Bench regression | `make bench-check` | within `bench/budget.txt` | |
 | Secret scanning | GitGuardian check on the release PR | pass | |
-| Supported-platform build | Release workflow (Win, macOS, Linux, Android) | 100% | |
+| Supported-platform build | Release workflow (Tauri Win/macOS/Linux, Android, web) | 100% | |
 
 Dispositions (fill only when something is ❌):
 
@@ -124,32 +120,8 @@ scorecard.
 
 ## Version convention
 
-- **Artifacts carry numeric semver** (`0.1.0`) — deb/rpm versions cannot
-  contain the SemVer prerelease dash; the tauri bundler rejects it.
+- **Artifacts carry numeric semver** (`0.1.0`).
 - **Prerelease-ness lives outside the version**: tag suffix
   (`v0.1.0-alpha.N`), GitHub Pre-release flag, release title, landing copy.
 - Version strings change only for real releases (`0.1.0` → `0.2.0`), never
   per alpha/beta iteration.
-
-## Auto-update (tauri-plugin-updater)
-
-- **Covers**: Windows (NSIS/MSI) and macOS update in-app; Linux deb/rpm keep
-  going through the pacman repo (`make pacman-publish`); the Linux AppImage
-  also gets a signed updater artifact for free.
-- **The workflow does the work**: `bundle.createUpdaterArtifacts: true` +
-  `includeUpdaterJson: true` make the Release build upload `latest.json` and
-  the `.sig` files to the tag's release. No manual manifest handling.
-- **Signing keys**: the private key is the GitHub Actions secret
-  `TAURI_SIGNING_PRIVATE_KEY`; its local backup lives at `~/.tauri/md-app.key`.
-  The matching public key is committed in `tauri.conf.json`
-  (`plugins.updater.pubkey`). **Losing the private key means you can never
-  ship an update again** — treat the backup like a root cert.
-  - Locked future releases to a *new* key: generate a fresh keypair, replace
-    the pubkey in `tauri.conf.json`, update the secret, and cut one
-    "re-key" update signed by the old key that instructs users to reinstall.
-- **Endpoint**: the app checks
-  `https://github.com/clickCA/md/releases/latest/download/latest.json`.
-  GitHub's `/releases/latest` excludes pre-releases, so alpha installs first
-  auto-update when a **stable** `0.1.0` lands; alpha→alpha stays manual
-  (reinstall from the tag). See `docs/adr/2026-11-06-auto-update.md`.
-- **Re-keying / channel caveats, macOS signing** — see the ADR.

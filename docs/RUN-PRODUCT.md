@@ -1,3 +1,7 @@
+> **How to run each app** (desktop, web, landing, Android): see
+> [`docs/RUNNING.md`](RUNNING.md). This file covers the product tour
+> once an app is running.
+
 # Running Quire — from patch to product
 
 Everything you need to apply the patch series, start the app, and exercise
@@ -16,16 +20,16 @@ toolchain setup).
 
 Rust is installed via [rustup](https://rustup.rs) — the repo's
 `rust-toolchain.toml` pins the exact toolchain and rustup fetches it
-automatically on the first build. Linux desktop builds additionally need the Tauri system
-packages (Debian/Ubuntu):
+automatically on the first build. The Tauri desktop additionally needs
+the WebKitGTK dev libraries on Linux:
 
 ```bash
-sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev \
-  libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev build-essential
+sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev   # Debian/Ubuntu
+sudo pacman -S webkit2gtk-4.1 gtk3                           # Arch
 ```
 
-macOS needs nothing extra (Xcode CLT). Windows needs WebView2 (preinstalled
-on Win11) + MSVC Build Tools.
+Android needs JDK 17 + the Android SDK/NDK.
+Per-platform details: [`docs/RUNNING.md`](RUNNING.md) §0.
 
 ## 2. Apply the patch series
 
@@ -47,17 +51,20 @@ git am /path/to/quire-patch/0001-*.patch \
 make setup      # pnpm install + cargo fetch
 make check      # full gate: lint, format, typecheck, all frontend and Rust
                 # tests, both builds, landing, bundle budget
-make dev        # → the Quire window opens (Tauri + Vite hot reload)
+make dev        # → web PWA in the browser at http://localhost:1421 (Vite hot reload)
 make bench      # large-workspace perf snapshot (release; 2k notes by
                 # default — override with BENCH_NOTES/BENCH_WORDS); not
                 # part of make test
 ```
 
-That's the product. For a distributable binary:
+That's the browser build. The desktop and Android builds (same engine):
 
 ```bash
-make linux        # native GTK4 app (platforms/linux/target/release/md) — or make build-web for the PWA bundle
+make desktop      # Tauri desktop app (real folders, git sync, agent CLIs)
+make android-run  # install + launch Android on a connected device/emulator
 ```
+
+Full per-platform guide: [`docs/RUNNING.md`](RUNNING.md).
 
 ## 4. First run — what you will see
 
@@ -102,18 +109,19 @@ disappeared tomorrow, you'd lose nothing but the app.
 
 | Symptom                                      | Fix                                                                    |
 | -------------------------------------------- | ---------------------------------------------------------------------- |
-| `webkit2gtk-4.1 ... not found` on Linux       | Install the Tauri packages from §1                                     |
+| `webkit2gtk-4.1 not found` on Linux          | Install the Tauri/WebKitGTK dev packages from §1                       |
 | `make check` fails on clippy in CI but not locally | `rustup component add rustfmt clippy` — CI pins the same toolchain |
-| Browser tests skip/fail                       | `pnpm --filter md-app exec playwright install chromium`                |
+| Browser tests skip/fail                       | `pnpm --filter md-desktop exec playwright install chromium`                |
+| Per-platform run problems (ports, adb, SDK)  | See the troubleshooting table in [`docs/RUNNING.md`](RUNNING.md)       |
 | Sync asks for credentials repeatedly          | It shouldn't, once a token is stored for the remote (e.g. `git credential approve` or the keychain); the engine reuses git's configured credential helpers. The dialog only appears when no usable credential exists locally |
 | Search index feels stale after bulk import    | It isn't — the next query stats the files and rebuilds. If you want to force it: delete `<vault>/index.db` |
 | Windows path errors opening a vault           | Keep vaults off network drives; sync indices dislike SMB latency       |
 
 ## 7. What is not in this build
 
-- **Mobile (Android/iOS)**: the core engine is shared Rust and the gix/git2
-  stack is chosen for mobile portability, but no mobile targets ship in this
-  series — that is the MOB epic, gated on device testing.
+- **Mobile (Android)**: Android ships as a native Compose debug APK
+  (`make android-run`); iOS is deferred (future `md-ios`). See
+  [`docs/RUNNING.md`](RUNNING.md).
 - **Auto-resolution of conflicts**: by design. Auto-sync will happily sync
   conflicts into being, but resolving them stays a human decision.
 - **Cloud service, realtime collaboration, plugins**: excluded from the
