@@ -64,11 +64,11 @@ md/
    app may link `vault-core` directly, or consume the same C ABI — either
    way it crosses no second engine.
 3. **`packages/design-tokens`** — the monochrome + blue-accent token set
-   extracted from `legacy/tauri-app/src/theme.css`, so every native UI matches without
+   extracted from `platforms/web/src/theme.css`, so every native UI matches without
    forking the design system (the rule `landing/` already follows).
 4. **Web is the exception that proves the rule:** browsers cannot load the
    Rust engine, so `platforms/web` keeps today's TypeScript OPFS backend
-   (`legacy/tauri-app/web/src/backend/`) behind the same command shapes. Compiling
+   (`platforms/web/web/src/backend/`) behind the same command shapes. Compiling
    `vault-core` to WASM is a later, optional convergence — not required for
    web parity.
 
@@ -157,18 +157,11 @@ An app counts as *done* — and its legacy counterpart deletable — when all of
 
 ## Transitional state (today)
 
-`legacy/tauri-app/` remains canonical and shippable (legacy Tauri shell + shared
-React UI). Phase 1 has landed: `platforms/landing/` (from `landing/`) and
-`platforms/web/` (from `legacy/tauri-app/web` + `legacy/tauri-app/worker`) are the canonical homes.
-Phase 2 landed as a hand-written JSON C ABI (`core/vault-ffi/src/cabi.rs`,
-header in `packages/ffi-bindings/c/`) plus a JNI bridge for Android —
-generated UniFFI bindings remain a future replacement for those two
-hand-written surfaces, not a blocker. Phase 3 vertical slices exist for
-every platform: built + launch-verified here for Linux/Android/Web;
-written and built by `.github/workflows/native-ci.yml` for
-Windows/iOS/macOS (no such toolchains on a Linux host). `make
-release-local` assembles the local release bundle; `native-release.yml`
-is the gated publishing twin.
+Legacy deletion (Phase 4) landed in alpha.13: `legacy/tauri-app/` is
+gone — its React UI lives in `platforms/web/src`, its command assembly in
+`core/vault-client`, and `release.yml` is now the single native release
+workflow. All six platforms ship artifacts (iOS as a Simulator zip until
+signing lands); `make release-local` assembles the local bundle.
 
 ## Status by phase
 
@@ -178,7 +171,7 @@ is the gated publishing twin.
 | 1 — big-bang folder move (`core/`, `platforms/`, `server/`) | ✅ done |
 | 2 — FFI surfaces | ✅ superseded by TDLib Phase C below |
 | 3 — per-platform apps | 🔶 slices: web ✅ · linux ✅ flagship · android ✅ · windows 🔶 CI · ios/macos 🔶 CI |
-| 4 — legacy Tauri deletion | ⬜ gated on per-platform parity (TDLib Phase E order) |
+| 4 — legacy Tauri deletion | ✅ done in alpha.13 (UI preserved at `platforms/web/src`; shell deleted) |
 | TDLib A — REL-11 in core + `vault-client` consolidation | ✅ done |
 | TDLib B — `VaultSession` + events/watcher/auto-sync + sync jobs (`sync_start`/`poll_job`/`cancel_job`) | ✅ done (Linux on worker thread) |
 | TDLib C — UniFFI typed bindings (Kotlin/Swift) | ✅ done (C# via JSON shim until bindgen-cs in CI) |

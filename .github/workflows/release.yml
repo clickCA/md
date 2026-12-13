@@ -1,250 +1,184 @@
-# Release builds — triggered by pushing a v* tag.
-# Builds Linux (deb/rpm/AppImage), Windows (msi/NSIS), macOS (universal dmg)
-# and Android (signed arm64 APK) and attaches them to the GitHub release for
-# that tag. The Android leg only runs once the signing secrets exist — see
-# docs/RELEASING.md.
-
+# Release: one native artifact per platform (docs/NATIVE_PLAN.md,
+# docs/RELEASING.md). This replaced the legacy Tauri release.yml when
+# legacy/tauri-app was deleted (Phase 4): every platform now ships its
+# native build — web tarball, Linux tarball, Android debug APK,
+# Windows zip, macOS zip, iOS Simulator zip. Jobs run in the `release`
+# environment (maintainer approval + v* tag policy). Apple signing/
+# TestFlight and Windows/macOS code signing are separate, later
+# decisions; artifacts here are unsigned CI builds.
 name: Release
-# Tag pushes default the run title to the tagged commit's subject — and the
-# tag points at a merge commit, so runs read "Merge pull request #55 …".
-# Name them after the tag instead so the release run is identifiable.
+
 run-name: Release ${{ github.ref_name }}
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: native-release-${{ github.ref }}
   cancel-in-progress: false
 
-# Two jobs share an identical step list (the container must be a job-level
-# key — a matrix cell holding a container object does not compile — so the
-# Linux leg gets its own job instead of a matrix row).
+permissions:
+  contents: write
 
 jobs:
   linux:
-    name: Desktop (ubuntu-latest)
-    # Maintainer approval + v* tag policy; signing secrets belong here.
-    environment: release
+    name: Linux native (tar.gz)
     runs-on: ubuntu-latest
-    # Tauri Linux prerequisites are baked into the CI builder image (rebuilt
-    # on main by docker-ci.yml) — no apt on the runner. The image is private,
-    # so the job's own GITHUB_TOKEN authenticates the pull.
-    container:
-      image: ghcr.io/clickca/md-ci:latest
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-    permissions:
-      contents: write
-      packages: read
-    steps:
-      - uses: actions/checkout@v7
-
-      # pnpm version comes from packageManager in package.json
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-
-      # One toolchain, pinned: build on the exact channel rust-toolchain.toml
-      # selects (1.99.1) rather than latest-stable — the repo pin wins inside
-      # the tree either way, and this avoids a second toolchain download.
-      - uses: dtolnay/rust-toolchain@1.99.1
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build and attach bundles to the release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Sign the updater artifacts (createUpdaterArtifacts in
-          # tauri.conf.json). The private key is the one matching the
-          # `plugins.updater.pubkey` value — see docs/RELEASING.md (Auto-update).
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          # The key is generated without a password (see RELEASING.md)
-        with:
-          # the pushed tag decides the release — never derive it from the app
-          # version (v__VERSION__), so pre-release tags like v0.1.0-alpha.1
-          # get their bundles instead of spawning a full v0.1.0 release
-          tagName: ${{ github.ref_name }}
-          releaseName: "md ${{ github.ref_name }}"
-          releaseDraft: false
-          prerelease: true
-          # Upload latest.json + .sig files so the updater plugin can find
-          # signed Windows/macOS bundles (Linux deb/rpm stay on the pacman
-          # repo; AppImage gets a signature as a bonus).
-          includeUpdaterJson: true
-
-  desktop:
-    name: Desktop (${{ matrix.os }})
     environment: release
-    runs-on: ${{ matrix.os }}
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            args: ""
-          - os: macos-latest
-            # universal binary — one .dmg covers Apple Silicon + Intel
-            args: --target universal-apple-darwin
-    steps:
-      - uses: actions/checkout@v7
-
-      # pnpm version comes from packageManager in package.json
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-
-      # One toolchain, pinned: build on the exact channel rust-toolchain.toml
-      # selects (1.99.1) rather than latest-stable — the repo pin wins inside
-      # the tree either way, and this avoids a second toolchain download.
-      - uses: dtolnay/rust-toolchain@1.99.1
-
-      # macOS: build a universal binary (Apple Silicon + Intel)
-      - name: Add macOS Rust targets
-        if: runner.os == 'macOS'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build and attach bundles to the release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Sign the updater artifacts (createUpdaterArtifacts in
-          # tauri.conf.json). The private key is the one matching the
-          # `plugins.updater.pubkey` value — see docs/RELEASING.md (Auto-update).
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          # The key is generated without a password (see RELEASING.md)
-        with:
-          # the pushed tag decides the release — never derive it from the app
-          # version (v__VERSION__), so pre-release tags like v0.1.0-alpha.1
-          # get their bundles instead of spawning a full v0.1.0 release
-          tagName: ${{ github.ref_name }}
-          releaseName: "md ${{ github.ref_name }}"
-          releaseDraft: false
-          prerelease: true
-          # Upload latest.json + .sig files so the updater plugin can find
-          # signed Windows/macOS bundles (Linux deb/rpm stay on the pacman
-          # repo; AppImage gets a signature as a bonus).
-          includeUpdaterJson: true
-          args: ${{ matrix.args }}
-
-  # Android ships from CI so the APK is built from the tagged tree with the
-  # same upload key every time. `gen/android` is gitignored, so the job runs
-  # `tauri android init --ci` on a fresh checkout and drops in the signing
-  # config the built-in release build type expects.
-  #
-  # The job is skipped until the four signing secrets exist (a job-level `if`
-  # can't read secrets, so a repo variable gates it):
-  #   gh variable set ANDROID_RELEASE_ENABLED --body true
-  android:
-    name: Android (arm64 APK)
-    environment: release
-    runs-on: ubuntu-latest
-    if: vars.ANDROID_RELEASE_ENABLED == 'true'
-    permissions:
-      contents: write
+    if: startsWith(github.ref, 'refs/tags/v')
     env:
-      # Keep in sync with the NDK in ~/Android/env.sh — see docs/RELEASING.md.
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install GTK 4 build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev pkg-config
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Build + package (Rust/GTK4, direct vault-core import — no FFI lib needed)
+        run: |
+          cargo build --release --manifest-path platforms/linux/Cargo.toml
+          mkdir -p stage/usr/bin
+          cp platforms/linux/target/release/md stage/usr/bin/md
+          tar -czf md-linux-x86_64-native.tar.gz -C stage usr
+      - name: Wait for the release, then upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for _ in $(seq 1 60); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 10; done
+          gh release view "$TAG" >/dev/null
+          gh release upload "$TAG" md-linux-x86_64-native.tar.gz --clobber
+
+  android:
+    name: Android native (debug APK)
+    runs-on: ubuntu-latest
+    environment: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    env:
+      TAG: ${{ github.ref_name }}
       NDK_VERSION: 27.2.12479018
     steps:
       - uses: actions/checkout@v7
-
-      # pnpm version comes from packageManager in package.json
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-
-      # The Tauri Android template and AGP need JDK 17.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;${{ env.NDK_VERSION }}
+      - name: Select the NDK
+        run: echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@1.99.1
         with:
           targets: aarch64-linux-android
-
       - uses: Swatinem/rust-cache@v2
-
-      - name: Install Android SDK + NDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools platforms;android-37 build-tools;37.0.0 ndk;${{ env.NDK_VERSION }}
-
-      - name: Select the NDK
-        run: echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate the Android project
-        run: pnpm --filter md-app exec tauri android init --ci --skip-targets-install
-
-      - name: Configure release signing
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then
-              echo "::error::missing repository secret $name — see docs/RELEASING.md"
-              exit 1
-            fi
-          done
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
-          {
-            echo "storeFile=$RUNNER_TEMP/upload-keystore.jks"
-            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
-            echo "keyAlias=$ANDROID_KEY_ALIAS"
-            echo "keyPassword=$ANDROID_KEY_PASSWORD"
-          } > legacy/tauri-app/src-tauri/gen/android/keystore.properties
-
-      # `make android` is the single source of truth (compiler shims included),
-      # so CI cannot drift from the local release build.
-      - name: Build signed APK
-        run: make android
-
-      - name: Verify the APK signature
-        run: |
-          APK=legacy/tauri-app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
-          test -f "$APK"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | head -5
-          cp "$APK" "$RUNNER_TEMP/md-app-android-arm64.apk"
-
-      - name: Attach the APK to the release
+      - name: Build native APK
+        run: make android-app
+      - name: Wait for the release, then upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
         run: |
-          # The desktop jobs create the release; wait for it rather than racing
-          # tauri-action (a second `gh release create` would conflict).
-          for _ in $(seq 1 60); do
-            gh release view "$TAG" >/dev/null 2>&1 && break
-            sleep 10
-          done
+          APK=platforms/android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK"
+          cp "$APK" md-android-arm64-native-debug.apk
+          for _ in $(seq 1 60); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 10; done
           gh release view "$TAG" >/dev/null
-          gh release upload "$TAG" "$RUNNER_TEMP/md-app-android-arm64.apk" --clobber
+          gh release upload "$TAG" md-android-arm64-native-debug.apk --clobber
 
+  windows:
+    name: Windows native (zip)
+    runs-on: windows-latest
+    environment: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Build engine DLL + app
+        run: |
+          cargo build --release -p vault-ffi
+          Copy-Item target\release\vault_ffi.dll platforms\windows\vault_ffi.dll
+          dotnet publish platforms\windows\Md.Windows.csproj -c Release -r win-x64 -o publish-out
+      - name: Zip + upload
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          Compress-Archive -Path publish-out\* -DestinationPath md-windows-x64-native.zip
+          for ($i=0; $i -lt 60; $i++) { gh release view $env:TAG 2>$null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 10 }
+          gh release view $env:TAG
+          gh release upload $env:TAG md-windows-x64-native.zip --clobber
+
+  apple:
+    name: Apple native (iOS + macOS, unsigned)
+    runs-on: macos-latest
+    environment: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Rust engine (Apple Silicon)
+        run: ./scripts/build-apple-libs.sh
+      - name: Build iOS + macOS apps and zip them
+        run: |
+          (cd platforms/ios && xcodegen generate && xcodebuild -project Md.xcodeproj -scheme Md -configuration Release -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO)
+          (cd platforms/macos && xcodegen generate && xcodebuild -project MdMac.xcodeproj -scheme MdMac -configuration Release build CODE_SIGNING_ALLOWED=NO)
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name "MdMac.app" -path "*Release*" | head -n 1)
+          echo "found app: $APP"
+          test -n "$APP"
+          ditto -c -k --keepParent "$APP" md-macos-native.zip
+          test -f md-macos-native.zip
+          IOSAPP=$(find ~/Library/Developer/Xcode/DerivedData -name "Md.app" -path "*Release-iphonesimulator*" | head -n 1)
+          echo "found ios app: $IOSAPP"
+          test -n "$IOSAPP"
+          ditto -c -k --keepParent "$IOSAPP" md-ios-native.zip
+          test -f md-ios-native.zip
+      - name: Wait for the release, then upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for _ in $(seq 1 60); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 10; done
+          gh release view "$TAG" >/dev/null
+          gh release upload "$TAG" md-macos-native.zip md-ios-native.zip --clobber   # iOS zip is a Simulator build; device/TestFlight awaits signing
+
+  web:
+    name: Web native (PWA tarball)
+    runs-on: ubuntu-latest
+    environment: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Install + build
+        run: |
+          pnpm install --frozen-lockfile
+          make build-web
+          tar -czf md-web-native.tar.gz -C platforms/web/dist-web .
+      - name: Wait for the release, then upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for _ in $(seq 1 60); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 10; done
+          gh release view "$TAG" >/dev/null
+          gh release upload "$TAG" md-web-native.tar.gz --clobber

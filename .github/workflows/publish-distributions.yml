@@ -83,13 +83,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for _ in $(seq 1 60); do
-            if gh release view "$TAG" --json assets --jq '[.assets[].name] | any(test("md-app-android-arm64\\.apk$"))' 2>/dev/null | grep -q true; then
+            if gh release view "$TAG" --json assets --jq '[.assets[].name] | any(test("md-android-arm64-native-debug\\.apk$"))' 2>/dev/null | grep -q true; then
               echo "APK is on the release"
               exit 0
             fi
             sleep 30
           done
-          echo "::warning::md-app-android-arm64.apk not on $TAG after 30m — the landing button will 404 until the Release workflow's android job uploads it"
+          echo "::warning::md-android-arm64-native-debug.apk not on $TAG after 30m — the landing button will 404 until the Release workflow's android job uploads it"
 
       - name: Deploy md-landing
         run: |
@@ -158,19 +158,19 @@ jobs:
 
       - uses: actions/checkout@v7
 
-      # The .deb is attached by the Release workflow's linux job; this
+      # The native linux tarball is attached by the Release workflow's linux job; this
       # workflow starts at the same moment, so wait for the asset.
-      - name: Wait for the .deb on the release
+      - name: Wait for the native linux tarball on the release
         run: |
           for _ in $(seq 1 80); do
-            if gh release view "$TAG" --json assets --jq '[.assets[].name] | any(test("_amd64\\.deb$"))' 2>/dev/null | grep -q true; then
-              echo ".deb is on the release"
+            if gh release view "$TAG" --json assets --jq '[.assets[].name] | any(test("md-linux-x86_64-native\\.tar\\.gz$"))' 2>/dev/null | grep -q true; then
+              echo "native linux tarball is on the release"
               break
             fi
             sleep 30
           done
-          if ! gh release view "$TAG" --json assets --jq '[.assets[].name] | any(test("_amd64\\.deb$"))' | grep -q true; then
-            echo "::error::no md-app_*_amd64.deb on $TAG after 40m — did the Release workflow's linux job succeed?"
+          if ! gh release view "$TAG" --json assets --jq '[.assets[].name] | any(test("md-linux-x86_64-native\\.tar\\.gz$"))' | grep -q true; then
+            echo "::error::no md-linux-x86_64-native.tar.gz on $TAG after 40m — did the Release workflow's linux job succeed?"
             exit 1
           fi
 

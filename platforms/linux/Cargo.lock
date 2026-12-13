@@ -2670,6 +2670,7 @@ name = "md-syntax"
 version = "0.1.0"
 dependencies = [
  "imara-diff",
+ "serde",
  "uniffi",
 ]
 

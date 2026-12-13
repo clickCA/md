@@ -1,1 +1,0 @@
-export{u as html}from"./Workspace-DBv4Qvu4.js";

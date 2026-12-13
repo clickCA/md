@@ -1,7 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "types": ["vite/client"]
-  },
-  "include": ["../../platforms/web/web/src", "../../platforms/web/worker"]
-}

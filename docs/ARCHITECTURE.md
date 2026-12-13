@@ -31,11 +31,9 @@ md/
 │   └── landing/                 ←   Astro site
 ├── server/                      ← Axum static host for the web build (no sync)
 ├── packages/                    ← design-tokens/ (+generated), ffi-bindings/
-├── legacy/tauri-app/            ← original Tauri+React app: PARITY REFERENCE
-│   │                              (commands delegate to vault-client;
-│   │                               agent/ai stay desktop-only here)
-│   ├── src/                     ←   React UI (parity spec for native editors)
-│   └── src-tauri/src/commands/  ←   thin wrappers + agent subprocess feature
+└── legacy/                        ← deleted in alpha.13 (Phase 4): the Tauri
+                                   shell is gone; its React UI lives in
+                                   platforms/web/src, its assembly in vault-client
 └── docs/                        ← adr/, api.md, NATIVE_PLAN.md, WEB.md
 ```
 
@@ -58,8 +56,8 @@ core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 conta
       └── imara-diff          merge + line diffs
 ```
 
-Legacy path (parity reference, deleted at parity):
-`legacy/tauri-app/src` → Tauri commands (thin) → `vault-client` → `vault-core`.
+The legacy Tauri path was deleted in alpha.13 (Phase 4); the React UI it
+hosted now lives in `platforms/web/src` over the same vault-client ops.
 
 **Rules (enforced by review, documented here per FND-09):**
 
@@ -78,7 +76,7 @@ Legacy path (parity reference, deleted at parity):
 5. Frontend shared helpers (`src/lib/*`) stay pure TypeScript — no Tauri `invoke` calls
    except `lib/ipc.ts`-style adapters and components that own their data loading.
 
-### Android shell behavior (legacy/tauri-app/src)
+### Android shell behavior — historical (deleted Tauri app, `platforms/web/src` lineage)
 
 - **Edge-to-edge:** `MainActivity` calls `enableEdgeToEdge()` and the web page uses
   `viewport-fit=cover`, so the app draws behind the Android status bar; every
@@ -125,11 +123,10 @@ Legacy path (parity reference, deleted at parity):
 | Supply chain     | `make supply-chain`         | `cargo deny check` (needs cargo-deny)          |
 | Everything       | `make check`                | all except supply-chain, plus landing + budget |
 
-CI runs the same gates on `ubuntu-latest` (`.github/workflows/ci.yml`). Tauri's Linux
-system prerequisites (GTK/WebKit) are needed to compile `legacy/tauri-app/src-tauri` locally on
-Debian/Ubuntu; CI provides them via the `ghcr.io/clickca/md-ci` builder image
-(`docker/ci/Dockerfile`) — the Rust job runs inside it instead of installing them
-per run (`make docker-ci` builds it locally; see docs/adr/2026-11-06-ci-builder-image.md).
+CI runs the same gates on `ubuntu-latest` (`.github/workflows/ci.yml`), plus
+per-platform build gates in `.github/workflows/native-ci.yml` (Linux GTK4 deps
+are apt-installed there; the Rust job runs in the `ghcr.io/clickca/md-ci` builder
+image, `docker/ci/Dockerfile` — see docs/adr/2026-11-06-ci-builder-image.md).
 
 ## Decision records
 

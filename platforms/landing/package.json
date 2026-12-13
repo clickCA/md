@@ -11,7 +11,6 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "astro": "7.4.7",
-    "md-app": "workspace:*",
     "tailwindcss": "^4.3.3"
   }
 }

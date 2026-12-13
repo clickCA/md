@@ -41,7 +41,7 @@ jobs:
         run: make typecheck
 
       - name: Install Playwright Chromium
-        run: pnpm --filter md-app exec playwright install --with-deps chromium
+        run: pnpm --filter md-web exec playwright install --with-deps chromium
 
       - name: Tests
         run: make test-js

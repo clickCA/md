@@ -1,6 +1,6 @@
 # AGENTS.md — working rules for coding agents (and humans) in this repo
 
-`md` is a personal Markdown vault: Tauri 2 + React UI (`legacy/tauri-app/`) on a shared Rust
+`md` is a personal Markdown vault: React UI (`platforms/web/src`) + native shells on a shared Rust
 core (`core/vault-core/`), plus an Astro landing page (`platforms/landing/`). Notes are
 plain files; syncing is any standard git remote; conflicts become conflict-copies.
 
@@ -29,7 +29,7 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 
 ## Language & code rules
 
-### Rust (`core/vault-core`, `core/vault-client`, `core/vault-ffi`, `legacy/tauri-app/src-tauri`)
+### Rust (`core/`, `server/`)
 - Edition 2024 (`md-app`) / workspace conventions in `Cargo.toml`; warnings are
   errors (`-D warnings`) — fix lints, don't `#[allow]` past them without a comment
   explaining why.
@@ -44,7 +44,7 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 - Rustfmt is law (`cargo fmt`); keep `Cargo.lock` committed and consistent —
   `cargo tree -q >/dev/null` after any manifest edit.
 
-### TypeScript / React (`legacy/tauri-app/src`)
+### TypeScript / React (`platforms/web/src`)
 - TypeScript 7 (native) for `tsc`; **oxlint** for linting (`.oxlintrc.json`) — do
   not reintroduce ESLint/typescript-eslint (TS 7 has no API for it; see commit
   `99048ff`).
@@ -68,8 +68,8 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
   `vault-core:`, `landing:`, `build:`, `packaging:`, `docs:`). One concern per
   commit; explain *why* in the body when it isn't obvious.
 - Never commit: keystores/signing material (`*.jks`, `keystore.properties`),
-  generated Android project (`src-tauri/gen/android`), or personal note content
-  (`legacy/tauri-app/src/components/quire/vaultCorpus.generated.ts` — it's gitignored;
+  generated Android build outputs (`platforms/android/app/build`), or personal note content
+  (`platforms/web/src/components/quire/vaultCorpus.generated.ts` — it's gitignored;
   keep it that way).
 
 ## Versioning & releases (read `docs/RELEASING.md` before shipping)
