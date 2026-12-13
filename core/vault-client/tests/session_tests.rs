@@ -158,3 +158,132 @@ fn close_and_reopen_preserves_state_and_listener_sees_sync() {
     assert_eq!(reopened.note_read_inner("keep.md").unwrap(), "durable\n");
     assert!(!reopened.status_inner().unwrap().pending);
 }
+
+#[test]
+fn own_writes_are_not_reported_as_external_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("v");
+    vault_make(&root, None).unwrap();
+    let session = VaultSession::open_path(&root).unwrap();
+    session.note_write_inner("a.md", "mine\n", None).unwrap();
+    let events = session.poll_events();
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, VaultEvent::ExternalChanges { paths } if paths.iter().any(|p| p == "a.md"))),
+        "own write must not surface as external: {events:?}"
+    );
+}
+
+#[test]
+fn writes_during_sync_still_auto_sync() {
+    // BUG-04: an edit landing mid-sync must not have its dirty flag
+    // cleared by that cycle's success path.
+    let dir = tempfile::tempdir().unwrap();
+    let root = remote_vault(&dir);
+
+    // Seed the remote with a sizable vault so syncs take long enough
+    // to race against.
+    let seed = VaultSession::open_path(&root).unwrap();
+    for i in 0..1200 {
+        seed.note_write_inner(&format!("seed-{i}.md"), "seed\n", None)
+            .unwrap();
+    }
+    seed.sync_inner(None).unwrap();
+    drop(seed);
+
+    // Advance the remote from a second vault so the session's next sync
+    // must materialize ~1200 changed files (a real race window).
+    let other_root = dir.path().join("other");
+    let remote = dir.path().join("remote.git");
+    vault_make(&other_root, Some(remote.to_str().unwrap())).unwrap();
+    let other = VaultSession::open_path(&other_root).unwrap();
+    other.sync_inner(None).unwrap();
+    for i in 0..1200 {
+        other
+            .note_write_inner(&format!("seed-{i}.md"), "seed-v2\n", None)
+            .unwrap();
+    }
+    other.sync_inner(None).unwrap();
+    drop(other);
+
+    let session = Arc::new(VaultSession::open_path(&root).unwrap());
+    let sync_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let sync_end = Arc::new(std::sync::Mutex::new(None::<std::time::Instant>));
+    let worker = {
+        let session = Arc::clone(&session);
+        let sync_done = Arc::clone(&sync_done);
+        let sync_end = Arc::clone(&sync_end);
+        std::thread::spawn(move || {
+            // Force a fresh materialize-heavy cycle: touch everything
+            // externally is complex; a plain sync of 1200 files with a
+            // pending remote change is enough of a race window when we
+            // also write continuously below.
+            let _ = session.sync_inner(None);
+            *sync_end.lock().unwrap() = Some(std::time::Instant::now());
+            sync_done.store(true, std::sync::atomic::Ordering::SeqCst);
+        })
+    };
+
+    let mut raced_writes: Vec<String> = Vec::new();
+    let mut n = 0;
+    while !sync_done.load(std::sync::atomic::Ordering::SeqCst) {
+        let name = format!("race-{n}.md");
+        session.note_write_inner(&name, "raced\n", None).unwrap();
+        raced_writes.push(name);
+        n += 1;
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    worker.join().unwrap();
+    assert!(
+        !raced_writes.is_empty(),
+        "expected writes during sync window"
+    );
+
+    // The auto-sync tick must eventually fire and push the raced writes.
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        match session.tick() {
+            Some(Ok(dto)) => {
+                eprintln!(
+                    "tick synced: {} (raced writes: {})",
+                    dto.action,
+                    raced_writes.len()
+                );
+                break;
+            }
+            Some(Err(e)) => {
+                eprintln!("tick sync failed, retrying: {e:?}");
+            }
+            None => {}
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "tick never succeeded after raced writes (dirty lost?)"
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    // Verify on the remote side via a fresh clone of the shared remote:
+    // every raced write must be present.
+    let check_root = dir.path().join("check");
+    let checker = VaultSession::open_path({
+        let remote = dir.path().join("remote.git");
+        vault_make(&check_root, Some(remote.to_str().unwrap())).unwrap();
+        &check_root
+    })
+    .unwrap();
+    checker.sync_inner(None).unwrap();
+    let present = checker.note_list_inner().unwrap();
+    let missing: Vec<&String> = raced_writes
+        .iter()
+        .filter(|n| !present.contains(n))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "{}/{} raced writes missing from remote: {missing:?} (present sample: {:?})",
+        missing.len(),
+        raced_writes.len(),
+        &present[..present.len().min(5)]
+    );
+}

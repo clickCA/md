@@ -103,6 +103,9 @@ struct Inner {
     last_attempt: Option<Instant>,
     auto_sync: bool,
     snapshot: BTreeMap<String, (i64, u64)>,
+    /// Monotonic write counter: sync clears `dirty` only if no write
+    /// landed during the cycle (BUG-04).
+    write_seq: u64,
     jobs: BTreeMap<u64, JobRecord>,
     next_job: u64,
 }
@@ -172,6 +175,17 @@ fn run_job(core: &SessionCore, id: u64, credentials: Option<crate::Credentials>)
     }
 }
 
+pub fn stat_sig(path: &Path) -> Option<(i64, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos() as i64)
+        .unwrap_or(0);
+    Some((mtime, meta.len()))
+}
+
 pub struct SessionCore {
     root: PathBuf,
     vault: Mutex<Vault>,
@@ -195,6 +209,7 @@ impl SessionCore {
                 last_attempt: None,
                 auto_sync: true,
                 snapshot: BTreeMap::new(),
+                write_seq: 0,
                 jobs: BTreeMap::new(),
                 next_job: 1,
             }),
@@ -341,7 +356,23 @@ impl SessionCore {
     fn mark_dirty(&self) {
         let mut inner = self.inner.lock().unwrap();
         inner.dirty = true;
+        inner.write_seq += 1;
         inner.last_write = Some(Instant::now());
+    }
+
+    /// Re-stat one path into the watcher snapshot after the session's
+    /// own write, so poll_events never reports it as external (BUG-14).
+    fn refresh_snapshot_entry(&self, rel: &str) {
+        let sig = stat_sig(&self.root.join(rel));
+        let mut inner = self.inner.lock().unwrap();
+        match sig {
+            Some(sig) => {
+                inner.snapshot.insert(rel.to_string(), sig);
+            }
+            None => {
+                inner.snapshot.remove(rel);
+            }
+        }
     }
 
     /// Snapshot visible `.md` files (path → (mtime_ns, size)) for the
@@ -355,14 +386,8 @@ impl SessionCore {
                 if !rel.ends_with(".md") {
                     continue;
                 }
-                if let Ok(meta) = std::fs::metadata(&path) {
-                    let mtime = meta
-                        .modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map(|d| d.as_nanos() as i64)
-                        .unwrap_or(0);
-                    map.insert(rel, (mtime, meta.len()));
+                if let Some(sig) = stat_sig(&path) {
+                    map.insert(rel, sig);
                 }
             }
         }
@@ -456,6 +481,7 @@ impl SessionCore {
         match crate::ops::note_write(&self.root, path, content, base) {
             Ok(()) => {
                 self.mark_dirty();
+                self.refresh_snapshot_entry(path);
                 Ok(())
             }
             Err(e) if e.code == "stale" => {
@@ -471,12 +497,15 @@ impl SessionCore {
     pub fn note_delete_inner(&self, path: &str) -> ClientResult<()> {
         crate::ops::note_delete(&self.root, path)?;
         self.mark_dirty();
+        self.refresh_snapshot_entry(path);
         Ok(())
     }
 
     pub fn note_move_inner(&self, from: &str, to: &str) -> ClientResult<()> {
         crate::ops::note_move(&self.root, from, to)?;
         self.mark_dirty();
+        self.refresh_snapshot_entry(from);
+        self.refresh_snapshot_entry(to);
         Ok(())
     }
 
@@ -489,10 +518,11 @@ impl SessionCore {
     /// Concurrent calls serialize in the engine (REL-9); note editing
     /// via the stateless ops is never blocked by this call.
     pub fn sync_inner(&self, credentials: Option<&Credentials>) -> ClientResult<SyncDto> {
-        {
+        let seq_at_start = {
             let mut inner = self.inner.lock().unwrap();
             inner.last_attempt = Some(Instant::now());
-        }
+            inner.write_seq
+        };
         self.emit(VaultEvent::SyncPhase {
             phase: SyncPhase::Fetching,
         });
@@ -508,7 +538,12 @@ impl SessionCore {
                 let conflicts = dto.conflicts.clone();
                 {
                     let mut inner = self.inner.lock().unwrap();
-                    inner.dirty = false;
+                    // Only clear dirty if no write landed during the cycle;
+                    // a mid-sync edit must leave the session dirty so the
+                    // next tick syncs it (BUG-04).
+                    if inner.write_seq == seq_at_start {
+                        inner.dirty = false;
+                    }
                 }
                 self.emit(VaultEvent::SyncPhase {
                     phase: SyncPhase::Idle,

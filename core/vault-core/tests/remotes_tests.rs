@@ -196,3 +196,25 @@ fn rename_keeps_the_primary_designation_and_remove_falls_back() {
         "primary falls back to the first remaining remote"
     );
 }
+
+#[test]
+fn removed_primary_designation_does_not_resurrect() {
+    // BUG-20: remove primary beta, re-add it — it must NOT silently
+    // become primary again; fallback is deterministic (first remote).
+    let e = setup();
+    let mut a = e.a;
+    a.add_remote("alpha", &e.mirror).unwrap();
+    a.set_primary_remote("mirror").unwrap();
+    assert_eq!(a.git.primary_remote().unwrap(), "mirror");
+
+    a.remove_remote("mirror").unwrap();
+    let primary_after_remove = a.git.primary_remote().unwrap();
+    assert_ne!(primary_after_remove, "mirror");
+
+    a.add_remote("mirror", &e.mirror).unwrap();
+    assert_eq!(
+        a.git.primary_remote().unwrap(),
+        primary_after_remove,
+        "re-added remote must not resurrect its old primary designation"
+    );
+}

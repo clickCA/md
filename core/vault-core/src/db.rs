@@ -5,13 +5,14 @@ use std::path::Path;
 /// Bump when the search schema changes. The index is a rebuildable
 /// optimization, never data: a mismatch drops it on open and the next query
 /// repopulates it from the filesystem.
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 const SEARCH_SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS search_state (
         path TEXT PRIMARY KEY,
         mtime INTEGER NOT NULL,
-        size INTEGER NOT NULL
+        size INTEGER NOT NULL,
+        ctime INTEGER NOT NULL DEFAULT 0
     );
     CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(
         path UNINDEXED,
@@ -40,8 +41,40 @@ pub struct RunRow {
 }
 
 impl Db {
+    /// Open the vault index, recovering from corruption: the index is a
+    /// rebuildable cache (REL-6), so a damaged/unopenable `index.db` is
+    /// moved aside and recreated — never a reason the vault won't open.
+    /// If the directory itself is unwritable (read-only media), fall back
+    /// to an in-memory index so browsing still works (BUG-05).
     pub fn open(root: &Path) -> Result<Self> {
-        let conn = Connection::open(root.join("index.db"))?;
+        let path = root.join("index.db");
+        match Self::open_at(&path) {
+            Ok(db) => Ok(db),
+            Err(first_err) => {
+                let trash = root.join(format!("index.db.corrupt-{}", Self::now()));
+                let _ = std::fs::rename(&path, &trash);
+                let _ = std::fs::remove_file(root.join("index.db-wal"));
+                let _ = std::fs::remove_file(root.join("index.db-shm"));
+                Self::open_at(&path)
+                    .or_else(|_| Self::open_in_memory())
+                    .map_err(|_| first_err)
+            }
+        }
+    }
+
+    fn open_at(path: &Path) -> Result<Self> {
+        let conn = Connection::open(path)?;
+        Self::init(&conn, true)?;
+        Ok(Self { conn })
+    }
+
+    fn open_in_memory() -> Result<Self> {
+        let conn = Connection::open_in_memory()?;
+        Self::init(&conn, false)?;
+        Ok(Self { conn })
+    }
+
+    fn init(conn: &Connection, wal: bool) -> Result<()> {
         // Every Tauri command opens its own connection to this file, so
         // writers and readers genuinely overlap (sync journaling, search
         // indexing, blob cache). WAL lets readers proceed during a write and
@@ -49,7 +82,9 @@ impl Db {
         // instead of an immediate SQLITE_BUSY error. The index is rebuildable
         // bookkeeping, so relaxed synchronous is the right durability trade.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
+        if wal {
+            conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
+        }
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS sync_journal (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,6 +111,7 @@ impl Db {
                 path TEXT PRIMARY KEY,
                 size INTEGER NOT NULL,
                 mtime INTEGER NOT NULL,
+                ctime INTEGER NOT NULL DEFAULT 0,
                 oid TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS settings (
@@ -90,11 +126,12 @@ impl Db {
             conn.execute_batch(&format!(
                 "DROP TABLE IF EXISTS search_index;
                  DROP TABLE IF EXISTS search_state;
+                 DROP TABLE IF EXISTS blob_cache;
                  PRAGMA user_version = {SCHEMA_VERSION};"
             ))?;
         }
         conn.execute_batch(SEARCH_SCHEMA)?;
-        Ok(Self { conn })
+        Ok(())
     }
 
     fn now() -> String {
@@ -153,20 +190,27 @@ impl Db {
 
     /// Stat cache: (size, mtime_ns) → blob oid, so unchanged files are
     /// never re-read or re-hashed (the git-index trick, in our own SQLite).
-    pub fn cached_blob(&self, path: &str) -> Option<(i64, i64, String)> {
+    pub fn cached_blob(&self, path: &str) -> Option<(i64, i64, i64, String)> {
         self.conn
             .query_row(
-                "SELECT size, mtime, oid FROM blob_cache WHERE path = ?1",
+                "SELECT size, mtime, ctime, oid FROM blob_cache WHERE path = ?1",
                 [path],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .ok()
     }
 
-    pub fn put_blob_cache(&self, path: &str, size: i64, mtime: i64, oid: &str) -> Result<()> {
+    pub fn put_blob_cache(
+        &self,
+        path: &str,
+        size: i64,
+        mtime: i64,
+        ctime: i64,
+        oid: &str,
+    ) -> Result<()> {
         self.conn.execute(
-            "INSERT OR REPLACE INTO blob_cache (path, size, mtime, oid) VALUES (?1, ?2, ?3, ?4)",
-            rusqlite::params![path, size, mtime, oid],
+            "INSERT OR REPLACE INTO blob_cache (path, size, mtime, ctime, oid) VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![path, size, mtime, ctime, oid],
         )?;
         Ok(())
     }
@@ -216,15 +260,16 @@ impl Db {
     /// size it was indexed at. Used to detect drift between the index and the
     /// Markdown files on disk (the index is an optimization, never the source
     /// of truth — a mismatch means "rebuild", not "trust the index").
-    pub fn search_signature(&self) -> Result<Vec<(String, i64, i64)>> {
+    pub fn search_signature(&self) -> Result<Vec<(String, i64, i64, i64)>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT path, mtime, size FROM search_state ORDER BY path")?;
+            .prepare("SELECT path, mtime, size, ctime FROM search_state ORDER BY path")?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, i64>(1)?,
                 r.get::<_, i64>(2)?,
+                r.get::<_, i64>(3)?,
             ))
         })?;
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
@@ -234,7 +279,7 @@ impl Db {
     /// search tables first: this is the recovery primitive for a corrupt or
     /// stale-schema index, so it must succeed even when the FTS table itself
     /// is malformed or missing.
-    pub fn search_rebuild(&self, docs: &[(String, String, i64, i64)]) -> Result<()> {
+    pub fn search_rebuild(&self, docs: &[(String, String, i64, i64, i64)]) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute_batch(
             "DROP TABLE IF EXISTS search_index;
@@ -242,12 +287,13 @@ impl Db {
         )?;
         tx.execute_batch(SEARCH_SCHEMA)?;
         {
-            let mut ins_state =
-                tx.prepare("INSERT INTO search_state (path, mtime, size) VALUES (?1, ?2, ?3)")?;
+            let mut ins_state = tx.prepare(
+                "INSERT INTO search_state (path, mtime, size, ctime) VALUES (?1, ?2, ?3, ?4)",
+            )?;
             let mut ins_doc =
                 tx.prepare("INSERT INTO search_index (path, content) VALUES (?1, ?2)")?;
-            for (path, content, mtime, size) in docs {
-                ins_state.execute(rusqlite::params![path, mtime, size])?;
+            for (path, content, mtime, size, ctime) in docs {
+                ins_state.execute(rusqlite::params![path, mtime, size, ctime])?;
                 ins_doc.execute(rusqlite::params![path, content])?;
             }
         }
@@ -263,20 +309,20 @@ impl Db {
     /// one note is re-tokenized, not the whole vault.
     pub fn search_update(
         &self,
-        docs: &[(String, String, i64, i64)],
+        docs: &[(String, String, i64, i64, i64)],
         removed: &[String],
     ) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         {
             let mut put_state = tx.prepare(
-                "INSERT OR REPLACE INTO search_state (path, mtime, size) VALUES (?1, ?2, ?3)",
+                "INSERT OR REPLACE INTO search_state (path, mtime, size, ctime) VALUES (?1, ?2, ?3, ?4)",
             )?;
             let mut del_doc = tx.prepare("DELETE FROM search_index WHERE path = ?1")?;
             let mut put_doc =
                 tx.prepare("INSERT INTO search_index (path, content) VALUES (?1, ?2)")?;
             let mut del_state = tx.prepare("DELETE FROM search_state WHERE path = ?1")?;
-            for (path, content, mtime, size) in docs {
-                put_state.execute(rusqlite::params![path, mtime, size])?;
+            for (path, content, mtime, size, ctime) in docs {
+                put_state.execute(rusqlite::params![path, mtime, size, ctime])?;
                 del_doc.execute([path])?;
                 put_doc.execute(rusqlite::params![path, content])?;
             }

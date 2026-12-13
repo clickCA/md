@@ -200,6 +200,11 @@ impl Vault {
     pub fn move_note(&self, from: &str, to: &str) -> Result<()> {
         let src = self.resolve_inside(from)?;
         let dst = self.resolve_inside(to)?;
+        // Never silently overwrite an existing destination (BUG-06):
+        // uncommitted content there would be destroyed by the rename.
+        if dst.exists() {
+            anyhow::bail!("destination already exists: {to}");
+        }
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -285,16 +290,20 @@ impl Vault {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_nanos() as i64)
                 .unwrap_or(0);
-            if let Some((size, mt, oid)) = self.db.cached_blob(&rel)
+            let ctime = ctime_nanos_of(&meta);
+            if let Some((size, mt, ct, oid)) = self.db.cached_blob(&rel)
                 && size == meta.len() as i64
                 && mt == mtime
+                && ct == ctime
             {
                 tree.insert(rel, TreeEntry { oid, is_dir: false });
                 continue;
             }
             let data = fs::read(&path)?;
             let oid = self.git.write_blob(&data)?;
-            let _ = self.db.put_blob_cache(&rel, meta.len() as i64, mtime, &oid);
+            let _ = self
+                .db
+                .put_blob_cache(&rel, meta.len() as i64, mtime, ctime, &oid);
             tree.insert(rel, TreeEntry { oid, is_dir: false });
         }
         Ok(tree)
@@ -343,21 +352,22 @@ impl Vault {
             .collect();
 
         // --- freshness check: stat everything, diff against the signature ---
-        let indexed: std::collections::BTreeMap<String, (i64, i64)> = self
+        let indexed: std::collections::BTreeMap<String, (i64, i64, i64)> = self
             .db
             .search_signature()?
             .into_iter()
-            .map(|(path, mtime, size)| (path, (mtime, size)))
+            .map(|(path, mtime, size, ctime)| (path, (mtime, size, ctime)))
             .collect();
         let mut current = std::collections::BTreeSet::new();
         let mut changed = Vec::new();
         for (rel, path) in &files {
             let mtime = mtime_nanos(path);
             let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
+            let ctime = file_ctime_nanos(path);
             current.insert(rel.clone());
-            if indexed.get(rel) != Some(&(mtime, size)) {
+            if indexed.get(rel) != Some(&(mtime, size, ctime)) {
                 let content = fs::read_to_string(path).unwrap_or_default();
-                changed.push((rel.clone(), content, mtime, size));
+                changed.push((rel.clone(), content, mtime, size, ctime));
             }
         }
         let removed: Vec<String> = indexed
@@ -374,12 +384,10 @@ impl Vault {
 
         // --- ranked FTS query, then per-note line extraction ---
         if let Some(fts_query) = build_fts_query(&terms) {
-            let non_ascii = terms.iter().any(|t| !t.is_ascii());
             // FTS tokenization is not substring matching: punctuation is
-            // dropped from the query ("foo-bar" → "foobar") and diacritics
-            // are folded. When cleaning changed the terms, an empty FTS
-            // result is not proof of absence.
-            let lossy = cleaned_terms(&terms) != terms;
+            // dropped from the query and diacritics folded. An empty FTS
+            // result is therefore never proof of absence — every empty
+            // result falls through to the literal scan (BUG-15).
             let mut attempt = self.db.search_query(&fts_query, limit);
             if attempt.is_err() {
                 // Corrupt or schema-stale index: rebuild it from the
@@ -408,8 +416,7 @@ impl Vault {
                         return Ok(hits);
                     }
                 }
-                Ok(_) if !lossy && !non_ascii => return Ok(Vec::new()),
-                Ok(_) => {}  // empty + lossy/non-ASCII terms → scan below
+                Ok(_) => {} // FTS found no whole-token match → literal scan below (substring queries, BUG-15)
                 Err(_) => {} // rebuild failed too → scan fallback below
             }
         }
@@ -419,16 +426,18 @@ impl Vault {
 
     /// Repopulate the search index from the filesystem.
     fn rebuild_search_index(&self, files: &[(String, PathBuf)]) -> Result<()> {
-        let docs: Vec<(String, String, i64, i64)> = files
+        let docs: Vec<(String, String, i64, i64, i64)> = files
             .iter()
             .map(|(rel, path)| {
                 let mtime = mtime_nanos(path);
                 let size = fs::metadata(path).map(|m| m.len() as i64).unwrap_or(0);
+                let ctime = file_ctime_nanos(path);
                 (
                     rel.clone(),
                     fs::read_to_string(path).unwrap_or_default(),
                     mtime,
                     size,
+                    ctime,
                 )
             })
             .collect();
@@ -540,6 +549,27 @@ fn matching_lines(content: &str, terms: &[String]) -> Vec<SearchMatch> {
 /// Sub-second precision matters: two same-size edits within one second
 /// would otherwise look unchanged to the index signature and serve stale
 /// search results until the next mtime tick.
+/// Change-time (ctime) nanos: unlike mtime, ctime cannot be reset by
+/// tools that preserve timestamps (`cp -p`, `rsync -a`), so including it
+/// in cache signatures makes preserved-mtime edits visible (BUG-13).
+/// 0 on platforms without a ctime in std metadata (non-Unix fallback).
+fn ctime_nanos_of(meta: &fs::Metadata) -> i64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta.ctime() * 1_000_000_000 + meta.ctime_nsec()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = meta;
+        0
+    }
+}
+
+fn file_ctime_nanos(path: &Path) -> i64 {
+    fs::metadata(path).map(|m| ctime_nanos_of(&m)).unwrap_or(0)
+}
+
 fn mtime_nanos(path: &Path) -> i64 {
     path.metadata()
         .and_then(|m| m.modified())
@@ -729,11 +759,21 @@ impl Vault {
             Some(crate::exclude::Exclusions::load(&self.root))
         };
         let desired: std::collections::BTreeSet<String> = blobs.keys().cloned().collect();
+        // Deletion is limited to files tracked in HEAD: a note created
+        // DURING this sync cycle (not yet committed anywhere) must
+        // survive materialize so the next cycle can commit it — deleting
+        // every not-in-desired worktree file destroyed raced writes
+        // (BUG-04's deeper half).
+        let head_keys: std::collections::BTreeSet<String> = self
+            .git
+            .head_tree()
+            .map(|t| crate::merge::flatten_blobs(&t).keys().cloned().collect())
+            .unwrap_or_default();
         for (rel, path) in self.fs_files()? {
             if skip.as_ref().is_some_and(|e| e.is_excluded(&rel)) {
                 continue;
             }
-            if !desired.contains(&rel) {
+            if head_keys.contains(&rel) && !desired.contains(&rel) {
                 fs::remove_file(&path)?;
             }
         }
@@ -742,7 +782,9 @@ impl Vault {
                 continue;
             }
             let data = self.git.read_blob(oid)?;
-            let path = self.root.join(rel);
+            // Tree-derived paths are untrusted (crafted remote trees):
+            // containment is enforced here too, not just for user paths.
+            let path = self.resolve_inside(rel)?;
             if let Some(parent) = path.parent() {
                 fs::create_dir_all(parent)?;
             }

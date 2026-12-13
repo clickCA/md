@@ -126,46 +126,78 @@ fn rule_matches(rule: &Rule, segs: &[&str]) -> bool {
 /// everything below it". Directory-only rules require such a remainder
 /// (a file path is never itself a directory).
 fn match_from(pat: &[String], path: &[&str], dir_only: bool) -> bool {
-    match pat.first() {
-        None => {
-            if dir_only {
-                !path.is_empty()
-            } else {
-                true
+    // Memoized on (pattern idx, path idx): naive recursion over `**`
+    // segments is exponential on pathological rules (BUG-09).
+    fn rec(
+        pat: &[String],
+        path: &[&str],
+        dir_only: bool,
+        memo: &mut std::collections::HashMap<(usize, usize), bool>,
+        pi: usize,
+        si: usize,
+    ) -> bool {
+        if let Some(hit) = memo.get(&(pi, si)) {
+            return *hit;
+        }
+        let result = match pat.get(pi) {
+            None => {
+                if dir_only {
+                    si < path.len()
+                } else {
+                    true
+                }
             }
-        }
-        Some(seg) if seg == "**" => {
-            (0..=path.len()).any(|k| match_from(&pat[1..], &path[k..], dir_only))
-        }
-        Some(seg) => {
-            !path.is_empty()
-                && glob_match(seg, path[0])
-                && match_from(&pat[1..], &path[1..], dir_only)
-        }
+            Some(seg) if seg == "**" => {
+                (si..=path.len()).any(|k| rec(pat, path, dir_only, memo, pi + 1, k))
+            }
+            Some(seg) => {
+                si < path.len()
+                    && glob_match(seg, path[si])
+                    && rec(pat, path, dir_only, memo, pi + 1, si + 1)
+            }
+        };
+        memo.insert((pi, si), result);
+        result
     }
+    rec(
+        pat,
+        path,
+        dir_only,
+        &mut std::collections::HashMap::new(),
+        0,
+        0,
+    )
 }
 
 /// Classic single-segment glob: `*` any run, `?` exactly one char.
+/// Iterative two-row DP — the naive recursion is exponential on
+/// patterns like `*a*a*a*a*b` (BUG-09).
 fn glob_match(pat: &str, text: &str) -> bool {
     let p: Vec<char> = pat.chars().collect();
     let t: Vec<char> = text.chars().collect();
-    fn rec(p: &[char], t: &[char]) -> bool {
-        if p.is_empty() {
-            return t.is_empty();
+    // Collapse consecutive `*` (equivalent, keeps DP small).
+    let mut pc: Vec<char> = Vec::with_capacity(p.len());
+    for c in p {
+        if c == '*' && pc.last() == Some(&'*') {
+            continue;
         }
-        match p[0] {
-            '*' => {
-                let mut i = 1;
-                while i < p.len() && p[i] == '*' {
-                    i += 1;
-                }
-                (0..=t.len()).any(|k| rec(&p[i..], &t[k..]))
-            }
-            '?' => !t.is_empty() && rec(&p[1..], &t[1..]),
-            c => !t.is_empty() && t[0] == c && rec(&p[1..], &t[1..]),
-        }
+        pc.push(c);
     }
-    rec(&p, &t)
+    let mut prev = vec![false; t.len() + 1];
+    let mut curr = vec![false; t.len() + 1];
+    prev[0] = true;
+    for pc_ch in &pc {
+        curr[0] = prev[0] && *pc_ch == '*';
+        for j in 1..=t.len() {
+            curr[j] = match pc_ch {
+                '*' => curr[j - 1] || prev[j],
+                '?' => prev[j - 1],
+                c => prev[j - 1] && t[j - 1] == *c,
+            };
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    prev[t.len()]
 }
 
 #[cfg(test)]

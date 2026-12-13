@@ -132,3 +132,27 @@ fn ambiguous_suffix_links_are_broken_not_guessed() {
         "two suffix matches — no silent guess"
     );
 }
+
+#[test]
+fn fenced_and_inline_code_links_are_ignored_and_ambiguous_titles_reported() {
+    // BUG-16: code content is not prose; ambiguous title matches are
+    // reported broken, never guessed.
+    let (_t, v) = setup();
+    v.write_note("x/Dup.md", "one\n").unwrap();
+    v.write_note("y/Dup.md", "two\n").unwrap();
+    v.write_note(
+        "main.md",
+        "```\n[[InFence]]\n```\ninline `[[InCode]]` here\nreal [[Missing]] and [[Dup]]\n",
+    )
+    .unwrap();
+
+    let got = broken(&v);
+    assert_eq!(
+        got,
+        vec![
+            ("main.md".to_string(), "Dup".to_string(), 5),
+            ("main.md".to_string(), "Missing".to_string(), 5),
+        ],
+        "fence/code links ignored; ambiguous [[Dup]] reported: {got:?}"
+    );
+}

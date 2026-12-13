@@ -62,6 +62,10 @@ export function useVault(dir: string) {
     filesRef.current = files;
   }, [files]);
 
+  /** Monotonic refresh generation: drop late responses from a previous
+   *  vault after a switch (BUG-12 vault-switch race). */
+  const genRef = useRef(0);
+
   /** Mirror of the values async triggers need — avoids stale closures. */
   const ctxRef = useRef({ dir, creds, autoSync, hasRemote: false });
   useEffect(() => {
@@ -96,6 +100,7 @@ export function useVault(dir: string) {
   /** Reload the whole vault: notes, contents, per-note git status. */
   const refresh = useCallback(
     async (d: string = dir) => {
+      const gen = ++genRef.current;
       // One bulk command instead of a note_list + note_statuses +
       // note_read×N + note_base×M fan-out — every IPC re-opens the vault.
       const [notes, s, gs] = await Promise.all([
@@ -105,6 +110,7 @@ export function useVault(dir: string) {
         invoke<Status>("vault_status", { dir: d }),
         invoke<GitState>("git_state_cmd", { dir: d }).catch(() => null),
       ]);
+      if (gen !== genRef.current) return; // superseded by a newer refresh/vault switch
       // Dirty notes keep their in-memory buffer: typing can now overlap a
       // background sync+refresh, and adopting stale disk content would
       // revert the editor mid-keystroke. The pending save re-lands on disk

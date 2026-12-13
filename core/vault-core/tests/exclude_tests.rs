@@ -164,3 +164,12 @@ fn fs_tree_keeps_excluded_files_for_commits() {
     let exclusions = Exclusions::load(&e.a.root);
     assert!(exclusions.is_excluded("private/secret.md"));
 }
+
+#[test]
+fn pathological_glob_patterns_match_in_poly_time() {
+    // BUG-09: naive recursion took ~12s on this input.
+    let ex = Exclusions::parse("*a*a*a*a*a*a*a*b\n");
+    assert!(!ex.is_excluded(&"a".repeat(48)));
+    let ex2 = Exclusions::parse("*a*a*a*a*\n");
+    assert!(ex2.is_excluded("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.md"));
+}

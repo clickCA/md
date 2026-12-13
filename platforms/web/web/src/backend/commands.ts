@@ -172,8 +172,14 @@ export function installWebBackend(options: WebBackendOptions = {}): void {
 
   register("note_read", async ({ dir, path }) => (await open(dir)).readNote(str(path)));
 
-  register("note_write", async ({ dir, path, content }) => {
-    await (await open(dir)).writeNote(str(path), str(content));
+  register("note_write", async ({ dir, path, content, base }) => {
+    await (
+      await open(dir)
+    ).writeNote(
+      str(path),
+      str(content),
+      base === undefined || base === null ? undefined : str(base),
+    );
   });
 
   register("note_delete", async ({ dir, path }) => {
@@ -212,7 +218,11 @@ export function installWebBackend(options: WebBackendOptions = {}): void {
       .slice(0, 5)
       .toLowerCase();
     if (!safeExt) fail("invalid-input", "invalid image extension");
-    const rel = `assets/paste-${now()}.${safeExt}`;
+    // Same-millisecond saves must not overwrite each other.
+    let rel = `assets/paste-${now()}.${safeExt}`;
+    for (let n = 1; await vault.fs.exists(vault.abs(rel)); n++) {
+      rel = `assets/paste-${now()}-${n}.${safeExt}`;
+    }
     await vault.fs.write(vault.abs(rel), base64ToBytes(str(data)));
     return rel;
   });

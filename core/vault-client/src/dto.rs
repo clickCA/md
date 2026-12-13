@@ -81,6 +81,14 @@ pub fn status_dto(vault: &Vault) -> ClientResult<StatusDto> {
         .db
         .conflicts()?
         .into_iter()
+        // Resolved conflicts disappear: once the copy file is deleted
+        // (keep-winner) or restored over, the row is history, not status.
+        .filter(|c| {
+            vault
+                .resolve_inside(&c.conflict_copy)
+                .map(|p| p.exists())
+                .unwrap_or(false)
+        })
         .map(|c| ConflictDto {
             path: c.path,
             conflict_copy: c.conflict_copy,

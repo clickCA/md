@@ -360,8 +360,10 @@ pub fn note_snapshot(dir: &Path) -> ClientResult<Vec<SnapshotNoteDto>> {
     let mut out: Vec<SnapshotNoteDto> = fs_blobs
         .into_iter()
         .filter(|(path, _)| path.ends_with(".md") && !exclusions.is_excluded(path))
-        .map(|(path, oid)| {
-            let content = vault.read_note(&path).unwrap_or_default();
+        .filter_map(|(path, oid)| {
+            // Non-UTF-8 (or unreadable) notes are skipped, never shown as
+            // empty-clean — an autosave would destroy their bytes (BUG-07).
+            let content = vault.read_note(&path).ok()?;
             let committed = match head_blobs.get(&path) {
                 None => None,
                 Some(h) if h == &oid => Some(content.clone()),
@@ -371,11 +373,11 @@ pub fn note_snapshot(dir: &Path) -> ClientResult<Vec<SnapshotNoteDto>> {
                     .ok()
                     .and_then(|d| String::from_utf8(d).ok()),
             };
-            SnapshotNoteDto {
+            Some(SnapshotNoteDto {
                 path,
                 content,
                 committed,
-            }
+            })
         })
         .collect();
     out.sort_by(|a, b| a.path.cmp(&b.path));
@@ -435,10 +437,18 @@ pub fn save_image(dir: &Path, data_b64: &str, ext: &str) -> ClientResult<String>
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or_default();
-    let rel = format!("assets/paste-{millis}.{safe_ext}");
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_b64)
         .map_err(|e| ClientError::invalid_input(format!("base64 payload: {e}")))?;
+    // Fresh vaults have no assets/ yet (BUG-02: the legacy port dropped
+    // the create_dir_all), and same-millisecond saves must not collide.
+    vault.create_folder("assets")?;
+    let mut rel = format!("assets/paste-{millis}.{safe_ext}");
+    let mut n = 1u32;
+    while vault.resolve_inside(&rel)?.exists() {
+        rel = format!("assets/paste-{millis}-{n}.{safe_ext}");
+        n += 1;
+    }
     vault_core::vault::atomic_write(&vault.resolve_inside(&rel)?, &bytes)?;
     Ok(rel)
 }
@@ -561,11 +571,7 @@ pub fn git_remotes(dir: &Path) -> ClientResult<RemotesDto> {
 /// Add a remote. HTTPS-only for user-facing adds (SSH rejected).
 pub fn git_remote_add(dir: &Path, name: &str, url: &str) -> ClientResult<RemotesDto> {
     let mut vault = open_vault(dir)?;
-    if !url.starts_with("https://") && !url.starts_with("http://") {
-        return Err(ClientError::invalid_input(
-            "remote url must be an https url — ssh is not supported",
-        ));
-    }
+    validate_remote_url(url)?;
     vault.add_remote(name, url)?;
     remotes_dto(&vault)
 }

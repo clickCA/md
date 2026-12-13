@@ -43,16 +43,16 @@ pub struct LinkRef {
 /// The visible `.md` note set, as path set + title (stem) index.
 struct Notes {
     paths: BTreeSet<String>,
-    /// File stem (basename without `.md`) → full path. Ties keep the
-    /// lexicographically first path, matching the UI's shortest-unique
-    /// behavior deterministically.
-    titles: BTreeMap<String, String>,
+    /// File stem (basename without `.md`) → every path with that stem.
+    /// Ambiguous stems (len > 1) must NOT resolve — reported broken,
+    /// never guessed (docs/api.md; BUG-16).
+    titles: BTreeMap<String, Vec<String>>,
 }
 
 impl Notes {
     fn scan(vault: &Vault) -> Result<Self> {
         let mut paths = BTreeSet::new();
-        let mut titles = BTreeMap::new();
+        let mut titles: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (rel, _) in vault.visible_files()? {
             if !rel.ends_with(".md") {
                 continue;
@@ -65,7 +65,8 @@ impl Notes {
                 .trim_end_matches(".md");
             titles
                 .entry(stem.to_string())
-                .or_insert_with(|| rel.clone());
+                .or_default()
+                .push(rel.clone());
         }
         Ok(Self { paths, titles })
     }
@@ -103,7 +104,18 @@ pub fn broken_links(vault: &Vault) -> Result<Vec<LinkRef>> {
             // Vanished mid-scan (external edit): nothing to report for it.
             Err(_) => continue,
         };
+        let mut in_fence = false;
         for (idx, line) in content.lines().enumerate() {
+            // Fenced code blocks are not prose: links inside them are
+            // examples, not references (BUG-16).
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+                in_fence = !in_fence;
+                continue;
+            }
+            if in_fence {
+                continue;
+            }
             for (target, kind, text) in extract(line) {
                 if !resolves(&target, &rel, &notes) {
                     broken.push(LinkRef {
@@ -169,7 +181,12 @@ fn resolves(target: &str, source: &str, notes: &Notes) -> bool {
     }
     candidates.iter().any(|c| notes.contains(c))
         || candidates.iter().any(|c| notes.unique_suffix(c).is_some())
-        || notes.titles.contains_key(t.trim_end_matches(".md"))
+        // Title match resolves only when unambiguous (exactly one note
+        // carries the stem); ambiguous titles are reported broken.
+        || matches!(
+            notes.titles.get(t.trim_end_matches(".md")),
+            Some(paths) if paths.len() == 1
+        )
 }
 
 /// `a/b/../c.md` → `a/c.md`; `./x` → `x`. Purely lexical.
@@ -217,6 +234,38 @@ fn extract(line: &str) -> Vec<(String, LinkKind, String)> {
     let bytes = line.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
+        // Inline code spans are not prose either: skip a whole backtick
+        // run to its closing run of the same length (BUG-16).
+        if bytes[i] == b'`' {
+            let mut run = 0;
+            while bytes.get(i + run) == Some(&b'`') {
+                run += 1;
+            }
+            let after = i + run;
+            let mut j = after;
+            let mut closed = false;
+            while j < bytes.len() {
+                if bytes[j] == b'`' {
+                    let mut r = 0;
+                    while bytes.get(j + r) == Some(&b'`') {
+                        r += 1;
+                    }
+                    if r == run {
+                        i = j + r;
+                        closed = true;
+                        break;
+                    }
+                    j += r;
+                } else {
+                    j += 1;
+                }
+            }
+            if closed {
+                continue;
+            }
+            i = after;
+            continue;
+        }
         if bytes[i] == b'['
             && bytes.get(i + 1) == Some(&b'[')
             && let Some(end) = line[i + 2..].find("]]")
@@ -326,6 +375,16 @@ mod tests {
         assert_eq!(percent_decode("a%20b"), Ok("a b".to_string()));
         assert_eq!(percent_decode("%zz"), Ok("%zz".to_string()));
         assert_eq!(percent_decode("plain"), Ok("plain".to_string()));
+    }
+
+    #[test]
+    fn inline_code_spans_are_not_extracted() {
+        // BUG-16: links inside `code` must not be reported.
+        let links = extract("see `[[InCode]]` and [[Real]] plus `[x](y.md)`");
+        assert_eq!(
+            links,
+            vec![("Real".to_string(), LinkKind::Wiki, "Real".to_string())]
+        );
     }
 
     #[test]

@@ -96,3 +96,18 @@ describe("web command surface", () => {
     );
   });
 });
+
+describe("web backend regressions (bug hunt 2026-12-13)", () => {
+  it("save_image never collides within the same millisecond", async () => {
+    const a = await invoke<string>("save_image", { dir: DIR, data: "aGVsbG8=", ext: "png" });
+    const b = await invoke<string>("save_image", { dir: DIR, data: "d29ybGQ=", ext: "png" });
+    expect(a).toBe("assets/paste-1234.png"); // frozen clock in beforeAll
+    expect(b).toBe("assets/paste-1234-1.png");
+  });
+
+  it("note_write with ../ path is refused as path-escape", async () => {
+    await expect(
+      invoke("note_write", { dir: DIR, path: "../escape.md", content: "x\n" }),
+    ).rejects.toMatchObject({ code: "path-escape" });
+  });
+});

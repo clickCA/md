@@ -105,3 +105,102 @@ fn slug_and_name_rules_match_legacy() {
     assert!(validate_remote_url("git@github.com:o/r.git").is_err());
     assert!(validate_remote_url("ssh://git@host:2222/r").is_err());
 }
+
+#[test]
+fn save_image_on_fresh_vault_creates_assets_dir() {
+    // BUG-02: pre-refactor legacy created assets/; the port dropped it.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("v");
+    vault_make(&root, None).unwrap();
+    let rel = save_image(&root, "aGVsbG8=", "png").unwrap();
+    assert!(rel.starts_with("assets/paste-"), "{rel}");
+    assert!(root.join(&rel).exists());
+    // Second save in the same millisecond must not collide/overwrite.
+    let rel2 = save_image(&root, "d29ybGQ=", "png").unwrap();
+    assert_ne!(rel, rel2);
+    assert!(root.join(&rel2).exists());
+}
+
+#[test]
+fn snapshot_skips_invalid_utf8_notes() {
+    // BUG-07: snapshot must never report an empty-clean entry for
+    // non-UTF-8 content (autosave would destroy the bytes).
+    let (dir, root) = {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("v");
+        vault_make(&root, None).unwrap();
+        (dir, root)
+    };
+    note_write(&root, "text.md", "ok\n", None).unwrap();
+    std::fs::write(root.join("bin.md"), [0xFFu8, b'a', 0x80, b'\n']).unwrap();
+    let snapshot = note_snapshot(&root).unwrap();
+    let paths: Vec<&str> = snapshot.iter().map(|n| n.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        vec!["text.md"],
+        "invalid-UTF-8 note must be skipped, not emptied"
+    );
+    let _ = dir;
+}
+
+#[test]
+fn conflicts_clear_once_copy_is_resolved() {
+    // BUG-03: deleting the conflict copy (keep-winner) must clear status.
+    let dir = tempfile::tempdir().unwrap();
+    let remote = dir.path().join("remote.git");
+    vault_core::Vault::create_remote(&remote).unwrap();
+    let url = remote.to_str().unwrap();
+    let a_root = dir.path().join("a");
+    let b_root = dir.path().join("b");
+    vault_make(&a_root, Some(url)).unwrap();
+    vault_make(&b_root, Some(url)).unwrap();
+
+    note_write(&a_root, "note.md", "base-a\n", None).unwrap();
+    vault_sync(&a_root, None).unwrap();
+    vault_sync(&b_root, None).unwrap(); // B gets base
+
+    note_write(&a_root, "note.md", "a edit\n", None).unwrap();
+    vault_sync(&a_root, None).unwrap();
+    note_write(&b_root, "note.md", "b edit\n", None).unwrap();
+    let outcome = vault_sync(&b_root, None).unwrap();
+    assert_eq!(
+        outcome.conflicts.len(),
+        1,
+        "expected one conflict on B: {outcome:?}"
+    );
+
+    let status = vault_status(&b_root).unwrap();
+    assert_eq!(status.conflicts.len(), 1);
+    let copy = status.conflicts[0].conflict_copy.clone();
+    note_delete(&b_root, &copy).unwrap();
+
+    let status = vault_status(&b_root).unwrap();
+    assert!(
+        status.conflicts.is_empty(),
+        "resolved conflict must leave status, got {:?}",
+        status.conflicts
+    );
+}
+
+#[test]
+fn move_note_refuses_existing_destination() {
+    // BUG-06
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("v");
+    vault_make(&root, None).unwrap();
+    note_write(&root, "a.md", "AAA\n", None).unwrap();
+    note_write(&root, "b.md", "BBB precious\n", None).unwrap();
+    let err = note_move(&root, "a.md", "b.md").unwrap_err();
+    assert_eq!(err.code, "vault");
+    assert_eq!(note_read(&root, "b.md").unwrap(), "BBB precious\n");
+}
+
+#[test]
+fn git_remote_add_accepts_uppercase_scheme() {
+    // BUG-19
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("v");
+    vault_make(&root, None).unwrap();
+    let remotes = git_remote_add(&root, "up", "HTTPS://github.com/o/r.git").unwrap();
+    assert!(remotes.remotes.iter().any(|r| r.name == "up"));
+}

@@ -5,7 +5,8 @@
  * degrade explicitly here.
  */
 
-import { base, join, type WebFs } from "./fs";
+import { Exclusions } from "./exclude";
+import { base, join, resolveInside, type WebFs } from "./fs";
 
 /** Marks a directory as an md vault (the web stand-in for `.git/`). */
 export const VAULT_MARKER = ".md-vault";
@@ -40,9 +41,23 @@ export class WebVault {
     }
   }
 
-  /** Absolute paths of every Markdown note, sorted. */
+  /** `.quireignore` rules for this vault (empty when absent). */
+  async exclusions(): Promise<Exclusions> {
+    const path = join(this.root, ".quireignore");
+    if (!(await this.fs.exists(path))) return Exclusions.empty();
+    try {
+      return Exclusions.parse(await this.fs.readText(path));
+    } catch {
+      return Exclusions.empty();
+    }
+  }
+
+  /** Absolute paths of every visible (non-excluded) Markdown note, sorted. */
   async notePaths(): Promise<string[]> {
-    return (await this.fs.walk(this.root)).filter((p) => p.endsWith(".md"));
+    const exclusions = await this.exclusions();
+    return (await this.fs.walk(this.root)).filter(
+      (p) => p.endsWith(".md") && !exclusions.isExcluded(this.rel(p)),
+    );
   }
 
   rel(absolute: string): string {
@@ -51,22 +66,50 @@ export class WebVault {
   }
 
   abs(rel: string): string {
-    return join(this.root, rel);
+    return resolveInside(this.root, rel);
   }
 
   async notes(): Promise<NoteFile[]> {
     const out: NoteFile[] = [];
     for (const path of await this.notePaths()) {
-      out.push({ path: this.rel(path), content: await this.fs.readText(path) });
+      const rel = this.rel(path);
+      try {
+        out.push({ path: rel, content: await this.readNote(rel) });
+      } catch {
+        // Non-UTF-8 / unreadable notes are skipped, never shown empty
+        // (an autosave would destroy their bytes) — mirrors the engine.
+      }
     }
     return out;
   }
 
   async readNote(rel: string): Promise<string> {
-    return this.fs.readText(this.abs(rel));
+    const bytes = await this.fs.readBytes(this.abs(rel));
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw { code: "io", message: `note is not valid UTF-8: ${rel}` };
+    }
   }
 
-  async writeNote(rel: string, content: string): Promise<void> {
+  async writeNote(rel: string, content: string, base?: string): Promise<void> {
+    if (base !== undefined) {
+      let current: string;
+      try {
+        current = await this.readNote(rel);
+      } catch {
+        throw {
+          code: "stale",
+          message: `note changed on disk since it was loaded: ${rel}`,
+        };
+      }
+      if (current !== base) {
+        throw {
+          code: "stale",
+          message: `note changed on disk since it was loaded: ${rel}`,
+        };
+      }
+    }
     await this.fs.write(this.abs(rel), content);
   }
 
