@@ -134,7 +134,11 @@ jobs:
         run: |
           (cd platforms/ios && xcodegen generate && xcodebuild -project Md.xcodeproj -scheme Md -configuration Release -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO)
           (cd platforms/macos && xcodegen generate && xcodebuild -project MdMac.xcodeproj -scheme MdMac -configuration Release build CODE_SIGNING_ALLOWED=NO)
-          ditto -c -k --keepParent platforms/macos/build/Release/MdMac.app md-macos-native.zip || true
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name "MdMac.app" -path "*Release*" | head -n 1)
+          echo "found app: $APP"
+          test -n "$APP"
+          ditto -c -k --keepParent "$APP" md-macos-native.zip
+          test -f md-macos-native.zip
       - name: Wait for the release, then upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
