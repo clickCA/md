@@ -9,21 +9,21 @@ the PWA. See `docs/adr/2026-12-08-web-pwa-on-workers.md` for the decision.
 
 | Path                        | Purpose                                               |
 | --------------------------- | ----------------------------------------------------- |
-| `md-app/vite.web.config.ts` | web Vite config (`root: web/`, aliases Tauri modules) |
-| `md-app/web/index.html`     | web entry                                             |
-| `md-app/web/src/main.tsx`   | mounts the shared `src/App.tsx`                       |
-| `md-app/web/src/tauri/`     | shims for `@tauri-apps/api/core` + plugins            |
-| `md-app/web/src/backend/`   | browser vault: OPFS filesystem, registry, commands    |
-| `md-app/worker/index.ts`    | Worker serving the built assets + `/api/health`       |
-| `md-app/wrangler.toml`      | Worker deployment (assets binding, SPA fallback)      |
-| `md-app/web/public/`        | manifest, service worker, icons                       |
+| `legacy/tauri-app/vite.web.config.ts` | web Vite config (`root: web/`, aliases Tauri modules) |
+| `platforms/web/web/index.html`     | web entry                                             |
+| `platforms/web/web/src/main.tsx`   | mounts the shared `src/App.tsx`                       |
+| `platforms/web/web/src/tauri/`     | shims for `@tauri-apps/api/core` + plugins            |
+| `platforms/web/web/src/backend/`   | browser vault: OPFS filesystem, registry, commands    |
+| `platforms/web/worker/index.ts`    | Worker serving the built assets + `/api/health`       |
+| `legacy/tauri-app/wrangler.toml`      | Worker deployment (assets binding, SPA fallback)      |
+| `platforms/web/web/public/`        | manifest, service worker, icons                       |
 
 ## Commands
 
 | Command           | Purpose                                            |
 | ----------------- | -------------------------------------------------- |
 | `make dev-web`    | Vite dev server for the web build                  |
-| `make build-web`  | production PWA bundle in `md-app/dist-web`         |
+| `make build-web`  | production PWA bundle in `platforms/web/dist-web`         |
 | `make test-web`   | backend unit tests (Vitest, node)                  |
 | `make web-smoke` | boot the built PWA in Chromium, create a vault end to end |
 | `make deploy-web` | build + `wrangler deploy` (needs `wrangler login`) |
@@ -60,7 +60,7 @@ sync until the browser git layer lands.
 
 ```sh
 wrangler login          # once
-make deploy-web         # builds md-app/dist-web and deploys md-web
+make deploy-web         # builds platforms/web/dist-web and deploys md-web
 ```
 
 `pnpm --filter md-app deploy:web:check` does a wrangler dry run without

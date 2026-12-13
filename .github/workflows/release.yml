@@ -25,6 +25,8 @@ concurrency:
 jobs:
   linux:
     name: Desktop (ubuntu-latest)
+    # Maintainer approval + v* tag policy; signing secrets belong here.
+    environment: release
     runs-on: ubuntu-latest
     # Tauri Linux prerequisites are baked into the CI builder image (rebuilt
     # on main by docker-ci.yml) — no apt on the runner. The image is private,
@@ -82,6 +84,7 @@ jobs:
 
   desktop:
     name: Desktop (${{ matrix.os }})
+    environment: release
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
@@ -153,6 +156,7 @@ jobs:
   #   gh variable set ANDROID_RELEASE_ENABLED --body true
   android:
     name: Android (arm64 APK)
+    environment: release
     runs-on: ubuntu-latest
     if: vars.ANDROID_RELEASE_ENABLED == 'true'
     permissions:
@@ -216,7 +220,7 @@ jobs:
             echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
             echo "keyAlias=$ANDROID_KEY_ALIAS"
             echo "keyPassword=$ANDROID_KEY_PASSWORD"
-          } > md-app/src-tauri/gen/android/keystore.properties
+          } > legacy/tauri-app/src-tauri/gen/android/keystore.properties
 
       # `make android` is the single source of truth (compiler shims included),
       # so CI cannot drift from the local release build.
@@ -225,7 +229,7 @@ jobs:
 
       - name: Verify the APK signature
         run: |
-          APK=md-app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+          APK=legacy/tauri-app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
           test -f "$APK"
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | head -5
           cp "$APK" "$RUNNER_TEMP/md-app-android-arm64.apk"
@@ -243,3 +247,4 @@ jobs:
           done
           gh release view "$TAG" >/dev/null
           gh release upload "$TAG" "$RUNNER_TEMP/md-app-android-arm64.apk" --clobber
+

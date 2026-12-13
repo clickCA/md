@@ -4,3 +4,8 @@ node_modules/
 *.pdb
 index.db*
 
+
+# native programme artifacts
+dist-release/
+
+platforms/linux/target/

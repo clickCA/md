@@ -2,8 +2,8 @@
 
 Date: 2026-12-08
 Status: accepted
-Scope: `md-app/src/index.css`, `md-app/src/lib/haptics.ts`,
-`md-app/src/components/quire/MobileDrawer.tsx`, `md-app/src-tauri` (haptics plugin)
+Scope: `legacy/tauri-app/src/index.css`, `legacy/tauri-app/src/lib/haptics.ts`,
+`legacy/tauri-app/src/components/quire/MobileDrawer.tsx`, `legacy/tauri-app/src-tauri` (haptics plugin)
 
 ## Context
 

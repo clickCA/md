@@ -1,0 +1,4 @@
+{
+  "request": { "op": "note_list", "root": "__ROOT__" },
+  "expect": { "ok": true }
+}

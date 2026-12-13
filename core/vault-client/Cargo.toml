@@ -1,0 +1,19 @@
+[package]
+name = "vault-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared application layer over vault-core: full docs/api.md command surface + DTO assembly (TDLib-style client crate)"
+
+[dependencies]
+vault-core = { version = "0.1.0", path = "../vault-core" }
+anyhow = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+base64 = "0.23"
+thiserror = "2"
+# Foreign-schema owner: DTOs/session are exported to Kotlin/Swift via
+# vault-ffi's UniFFI scaffolding (see core/vault-ffi/src/uniffi_api.rs).
+uniffi = "0.33"
+
+[dev-dependencies]
+tempfile = { workspace = true }

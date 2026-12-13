@@ -2,7 +2,7 @@
 
 Date: 2026-12-08
 Status: accepted
-Scope: `md-app/web/`, `md-app/worker/`, `md-app/vite.web.config.ts`, `md-app/wrangler.toml`, `Makefile`
+Scope: `legacy/tauri-app/web/`, `legacy/tauri-app/worker/`, `legacy/tauri-app/vite.web.config.ts`, `legacy/tauri-app/wrangler.toml`, `Makefile`
 
 ## Context
 
@@ -31,8 +31,8 @@ The Worker serves the built PWA (`ASSETS` binding, SPA fallback) and owns
 auth are introduced.
 
 The Tauri boundary is swapped, not forked: Vite aliases `@tauri-apps/api/core`
-and the plugin modules to `md-app/web/src/tauri/` shims, whose `invoke`
-dispatches to `md-app/web/src/backend/commands.ts`. The UI source is shared
+and the plugin modules to `legacy/tauri-app/web/src/tauri/` shims, whose `invoke`
+dispatches to `legacy/tauri-app/web/src/backend/commands.ts`. The UI source is shared
 unchanged (one `isWeb` check in `platform.ts` selects the vault-manager flow).
 
 ## Consequences

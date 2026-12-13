@@ -1,6 +1,6 @@
 # UI ⇄ Rust Command Contract
 
-**Status:** Authoritative (FND-12). Every Tauri command in `md-app/src-tauri/src/commands/`
+**Status:** Authoritative (FND-12). Every Tauri command in `legacy/tauri-app/src-tauri/src/commands/`
 is listed here with its argument names (camelCase as sent from the UI), result shape,
 and error behavior. Rust sources are the implementation of record; this document is the
 review gate — a PR that changes a command name, argument, DTO field, or error code must

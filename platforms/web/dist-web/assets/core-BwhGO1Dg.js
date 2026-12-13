@@ -1,0 +1,1 @@
+var e=new Map;function t(t,n){e.set(t,n)}async function n(t,n){let r=e.get(t);if(!r)throw{code:`internal`,message:`web build: command "${t}" is not implemented`};return await r(n??{})}var r=class{onmessage;constructor(e){this.onmessage=e}send(e){this.onmessage?.(e)}toJSON(){return`__CHANNEL__`}};export{n,t as r,r as t};

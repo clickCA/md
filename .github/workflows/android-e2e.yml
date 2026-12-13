@@ -2,7 +2,7 @@ name: Android E2E
 
 # Real end-to-end on the mobile target: build the actual APK, boot an
 # emulator, and drive the deployed WebView over Chrome DevTools Protocol
-# (md-app/e2e/android/) while the real Rust backend runs.
+# (legacy/tauri-app/e2e/android/) while the real Rust backend runs.
 #
 # Kept out of ci.yml because it needs the Android SDK/NDK and an emulator,
 # and it only means anything when app or engine code changes.
@@ -11,7 +11,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'md-app/**'
+      - 'legacy/tauri-app/**'
       - 'crates/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -24,7 +24,7 @@ on:
       - '.github/workflows/android-e2e.yml'
   pull_request:
     paths:
-      - 'md-app/**'
+      - 'legacy/tauri-app/**'
       - 'crates/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -108,7 +108,7 @@ jobs:
           keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" \
             -storepass android -keypass android -alias androiddebugkey \
             -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
-          cat > md-app/src-tauri/gen/android/keystore.properties <<EOF
+          cat > legacy/tauri-app/src-tauri/gen/android/keystore.properties <<EOF
           keyAlias=androiddebugkey
           keyPassword=android
           storeFile=$HOME/.android/debug.keystore
@@ -121,7 +121,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('md-app/src-tauri/Cargo.toml', 'pnpm-lock.yaml') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('legacy/tauri-app/src-tauri/Cargo.toml', 'pnpm-lock.yaml') }}
           restore-keys: gradle-${{ runner.os }}-
 
       - name: Build the x86_64 debug APK

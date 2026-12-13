@@ -37,13 +37,32 @@ sudo pacman -Syu md-app
 
 `pacman -Syu` picks up new versions as releases land.
 
+## Repository map
+
+```
+core/                     ← all domain logic (Rust, zero UI)
+├── vault-core/           ←   engine: vault, git sync, merge, search, history
+├── vault-ffi/            ←   C ABI/JNI facade for native shells
+└── vault-wasm/           ←   planned web binding (see docs/NATIVE_PLAN.md)
+platforms/                ← one thin native app per OS
+├── web/                  ←   React PWA (OPFS backend + Worker)
+├── android/  ios/  windows/  linux/  macos/   ← native UI shells over core/
+└── landing/              ←   Astro landing page
+server/                   ← Axum static host for the web build (sync stays git)
+packages/                 ← design-tokens/, ffi-bindings/ (shared, UI-adjacent)
+legacy/tauri-app/         ← original Tauri app = parity reference, deleted at parity
+docs/  scripts/  packaging/  docker/  bench/   ← docs, release tooling, CI image, perf budget
+```
+
+Start at `docs/NATIVE_PLAN.md` for the architecture and sequencing.
+
 ## Architecture
 
 ```
 ┌──────────────────────────────────────────────┐
-│  md-app/  Tauri 2 + React + TypeScript UI    │
+│  legacy/tauri-app/  Tauri 2 + React + TypeScript UI    │
 ├──────────────────────────────────────────────┤
-│  crates/vault-core  (shared Rust engine)     │
+│  core/vault-core  (shared Rust engine)     │
 │    vault      notes CRUD, FS scan            │
 │    git        GitBackend trait               │
 │               ├ gix: objects/fetch/merge     │
@@ -52,7 +71,7 @@ sudo pacman -Syu md-app
 │    sync       state machine + recovery       │
 │    db         SQLite journal + conflicts     │
 ├──────────────────────────────────────────────┤
-│  crates/vault-core  bin: vault-cli           │
+│  core/vault-core  bin: vault-cli           │
 │    (test harness + crash-injection tests)    │
 └──────────────────────────────────────────────┘
 Files + SQLite index per vault · standard Git remote · single main branch

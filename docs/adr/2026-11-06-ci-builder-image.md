@@ -7,7 +7,7 @@ Scope: CI/build infra (docker/ci/, .github/workflows/docker-ci.yml, ci.yml, rele
 ## Context
 
 Every Linux CI run had to install Tauri v2's system prerequisites before it
-could compile `md-app/src-tauri`:
+could compile `legacy/tauri-app/src-tauri`:
 
 ```bash
 sudo apt-get update
