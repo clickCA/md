@@ -79,25 +79,36 @@ pub fn content_at(vault: &Vault, path: &str, commit: &Oid) -> Result<Option<Stri
 /// orders history correctly even when commits share a timestamp — tests and
 /// fast syncs create several commits within the same second.
 fn depths(vault: &Vault, walk: &BTreeSet<Oid>) -> Result<std::collections::HashMap<Oid, u64>> {
-    fn depth_of(
-        oid: &Oid,
-        vault: &Vault,
-        memo: &mut std::collections::HashMap<Oid, u64>,
-    ) -> Result<u64> {
-        if let Some(d) = memo.get(oid) {
-            return Ok(*d);
+    // Iterative post-order (explicit stack): the recursive form overflowed
+    // the stack on long-lived vaults (~10k commits on a 2 MiB thread —
+    // BUG-08), which aborts the whole process under panic=abort.
+    let mut memo: std::collections::HashMap<Oid, u64> = std::collections::HashMap::new();
+    for start in walk {
+        if memo.contains_key(start) {
+            continue;
         }
-        let mut d = 0;
-        for p in vault.git.read_commit_parents(oid)? {
-            d = d.max(depth_of(&p, vault, memo)? + 1);
+        let mut stack: Vec<(Oid, bool)> = vec![(start.clone(), false)];
+        while let Some((oid, expanded)) = stack.pop() {
+            if memo.contains_key(&oid) {
+                continue;
+            }
+            if !expanded {
+                stack.push((oid.clone(), true));
+                for parent in vault.git.read_commit_parents(&oid)? {
+                    if !memo.contains_key(&parent) {
+                        stack.push((parent, false));
+                    }
+                }
+            } else {
+                let mut d = 0u64;
+                for parent in vault.git.read_commit_parents(&oid)? {
+                    if let Some(pd) = memo.get(&parent) {
+                        d = d.max(pd + 1);
+                    }
+                }
+                memo.insert(oid, d);
+            }
         }
-        memo.insert(oid.clone(), d);
-        Ok(d)
-    }
-
-    let mut memo = std::collections::HashMap::new();
-    for oid in walk {
-        depth_of(oid, vault, &mut memo)?;
     }
     Ok(memo)
 }

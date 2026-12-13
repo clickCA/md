@@ -4,6 +4,27 @@ use std::path::Path;
 
 pub type Oid = String;
 
+/// Validate one git tree entry name (a single path segment) from a
+/// possibly hostile remote: `..`, `.`, empty, absolute, or separator-
+/// bearing names are refused as `PathEscape` (REL-11). Normal git
+/// refuses to create such trees (`hasDotdot` fsck), but a compromised
+/// mirror can serve them — containment must not trust the tree.
+pub fn validate_tree_segment(name: &str) -> anyhow::Result<()> {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains('\\')
+        || name.starts_with('/')
+    {
+        return Err(crate::error::PathEscape {
+            path: name.to_string(),
+        }
+        .into());
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub struct Credentials {
     pub username: String,

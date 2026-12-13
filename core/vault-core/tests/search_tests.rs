@@ -210,7 +210,7 @@ fn schema_version_mismatch_drops_the_index_on_open() {
     let version: i64 = raw_db(&v)
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .expect("user_version");
-    assert_eq!(version, 1, "rebuild stamps the current schema version");
+    assert_eq!(version, 2, "rebuild stamps the current schema version");
 }
 
 #[test]
@@ -252,4 +252,41 @@ fn diacritic_folded_terms_match_like_the_index() {
 
     assert_eq!(paths(&v.search("cafe", 20).unwrap()), vec!["fr.md"]);
     assert_eq!(paths(&v.search("café", 20).unwrap()), vec!["fr.md"]);
+}
+
+#[test]
+fn substring_queries_hit_via_scan_fallback() {
+    // BUG-15: clean-ASCII FTS-empty must fall through to the literal
+    // scan so substring queries behave like the non-ASCII path.
+    let (_tmp, v) = setup();
+    v.write_note("sub.md", "xfoobary budgeting notes\n")
+        .unwrap();
+    assert_eq!(paths(&v.search("foobar", 20).unwrap()), vec!["sub.md"]);
+    assert_eq!(paths(&v.search("udget", 20).unwrap()), vec!["sub.md"]);
+    assert!(v.search("absentterm", 20).unwrap().is_empty());
+}
+
+#[test]
+fn preserved_mtime_edits_are_detected() {
+    // BUG-13: same-size + same-mtime rewrite (cp -p / rsync -a) must
+    // still be seen by commit_pending and search (ctime signature).
+    let (_tmp, v) = setup();
+    v.write_note("a.md", "version one\n").unwrap();
+    let first = v.commit_pending("first").unwrap().expect("first commit");
+    assert_eq!(paths(&v.search("one", 20).unwrap()), vec!["a.md"]);
+
+    let path = v.root.join("a.md");
+    let original_mtime = fs::metadata(&path).unwrap().modified().unwrap();
+    fs::write(&path, "version two\n").unwrap();
+    let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+    file.set_times(std::fs::FileTimes::new().set_modified(original_mtime))
+        .unwrap();
+
+    let second = v.commit_pending("second").unwrap();
+    assert!(
+        second.is_some() && second.as_deref() != Some(first.as_str()),
+        "preserved-mtime edit must commit, got {second:?}"
+    );
+    assert_eq!(paths(&v.search("two", 20).unwrap()), vec!["a.md"]);
+    assert!(v.search("one", 20).unwrap().is_empty());
 }

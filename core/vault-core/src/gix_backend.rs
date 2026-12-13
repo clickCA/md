@@ -420,9 +420,13 @@ impl GitBackend for GixBackend {
             .remote_delete(name)
             .context("remove remote")?;
         self.reopen()?;
-        // A removed remote can't stay primary.
-        if self.primary_remote()? == name {
-            self.set_primary_remote("origin")?;
+        // A removed remote can't stay primary: CLEAR the stored
+        // designation (not "set to origin") so re-adding a same-named
+        // remote later doesn't silently resurrect it as primary (BUG-20).
+        // primary_remote() then falls back to the first remote.
+        let mut cfg = self.git2_repo()?.config()?;
+        if cfg.get_string("quire.primaryRemote").ok().as_deref() == Some(name) {
+            cfg.remove("quire.primaryRemote")?;
         }
         Ok(())
     }
@@ -684,6 +688,7 @@ impl GitBackend for GixBackend {
         for entry in tree.iter() {
             let entry = entry?;
             let name = String::from_utf8_lossy(entry.inner.filename).to_string();
+            crate::git_backend::validate_tree_segment(&name)?;
             if entry.inner.mode.is_tree() {
                 let sub = self.tree_of(&to_hex(entry.inner.oid.to_owned()))?;
                 for (p, e) in sub {

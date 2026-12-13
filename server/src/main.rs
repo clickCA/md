@@ -23,13 +23,24 @@ async fn health() -> Json<Value> {
     }))
 }
 
+async fn api_not_found() -> (axum::http::StatusCode, Json<Value>) {
+    (
+        axum::http::StatusCode::NOT_FOUND,
+        Json(
+            json!({ "ok": false, "error": { "code": "not-found", "message": "unknown api route" } }),
+        ),
+    )
+}
+
 pub fn router(web_dist: PathBuf) -> Router {
     // SPA fallback: unknown paths serve index.html (client-side routing),
-    // while real files under dist are served directly.
+    // while real files under dist are served directly. Unknown /api/*
+    // paths get a JSON 404, not the HTML shell.
     let index = web_dist.join("index.html");
     let static_files = ServeDir::new(&web_dist).fallback(ServeFile::new(index));
     Router::new()
         .route("/api/health", get(health))
+        .route("/api/{*rest}", get(api_not_found))
         .fallback_service(static_files)
 }
 
@@ -77,5 +88,25 @@ mod tests {
         let body: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(body["status"], "ok");
         assert_eq!(body["service"], "md-server");
+    }
+
+    #[tokio::test]
+    async fn unknown_api_paths_get_json_404_not_the_spa_shell() {
+        let app = router(PathBuf::from("/nonexistent-dist-for-test"));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/nope")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body["error"]["code"], "not-found");
     }
 }

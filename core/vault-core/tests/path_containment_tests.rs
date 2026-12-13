@@ -6,6 +6,7 @@
 use std::fs;
 use vault_core::Vault;
 use vault_core::error::error_code;
+use vault_core::git_backend::{GitBackend, validate_tree_segment};
 
 fn temp_vault() -> (tempfile::TempDir, Vault) {
     let dir = tempfile::tempdir().unwrap();
@@ -105,4 +106,32 @@ fn rejects_windows_prefix_escapes() {
             .expect_err("prefix escape rejected");
         assert_eq!(error_code(&err), "path-escape", "rel: {rel}");
     }
+}
+
+#[test]
+fn tree_segments_from_remotes_are_validated() {
+    for bad in ["..", ".", "", "a/b", r"a\b", "/abs"] {
+        let err = validate_tree_segment(bad).expect_err("segment must be rejected");
+        assert_eq!(error_code(&err), "path-escape", "segment: {bad:?}");
+    }
+    for good in ["notes", "my.dir", "..hidden", "a..b"] {
+        assert!(validate_tree_segment(good).is_ok(), "segment: {good:?}");
+    }
+}
+
+#[test]
+fn materialize_refuses_crafted_tree_paths() {
+    let (dir, vault) = temp_vault();
+    let oid = vault.git.write_blob(b"PWNED-BY-REMOTE\n").unwrap();
+    let mut blobs = std::collections::BTreeMap::new();
+    blobs.insert("../evil.txt".to_string(), oid);
+    let err = vault
+        .materialize(&blobs)
+        .expect_err("crafted tree must be refused");
+    assert_eq!(error_code(&err), "path-escape");
+    assert!(
+        !dir.path().join("evil.txt").exists(),
+        "no file may be written outside the vault root"
+    );
+    assert!(!vault.root.join("evil.txt").exists());
 }

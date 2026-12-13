@@ -401,9 +401,15 @@ fn conflict_copy_name(path: &str, loser_oid: &str) -> String {
         .map(|d| d.as_secs().to_string())
         .unwrap_or_default();
     let short: String = loser_oid.chars().take(7).collect();
-    match path.rsplit_once('.') {
+    // Extension lives on the final segment only: `my.dir/note` must not
+    // split at the directory's dot (BUG-17).
+    let (dir_prefix, file) = match path.rsplit_once('/') {
+        Some((dir, file)) => (format!("{dir}/"), file),
+        None => (String::new(), path),
+    };
+    match file.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() => {
-            format!("{stem}.conflict-{ts}-{short}.{ext}")
+            format!("{dir_prefix}{stem}.conflict-{ts}-{short}.{ext}")
         }
         _ => format!("{path}.conflict-{ts}-{short}"),
     }
@@ -440,4 +446,29 @@ pub fn force_publish(vault: &Vault, creds: Option<&crate::git_backend::Credentia
         .head_oid()?
         .ok_or_else(|| anyhow!("no local history to publish"))?;
     vault.git.force_push_current(&local, creds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::conflict_copy_name;
+
+    #[test]
+    fn conflict_copy_name_splits_extension_on_final_segment_only() {
+        // BUG-17: dotted directory must not receive the suffix.
+        let name = conflict_copy_name("my.dir/note", "abcdef1234567890");
+        assert!(
+            name.starts_with("my.dir/note.conflict-"),
+            "extensionless note in dotted dir: {name}"
+        );
+        let name = conflict_copy_name("a/b/photo.png", "abcdef1234567890");
+        assert!(
+            name.starts_with("a/b/photo.conflict-") && name.ends_with(".png"),
+            "extension preserved on final segment: {name}"
+        );
+        let name = conflict_copy_name("note.md", "abcdef1234567890");
+        assert!(
+            name.starts_with("note.conflict-") && name.ends_with(".md"),
+            "{name}"
+        );
+    }
 }

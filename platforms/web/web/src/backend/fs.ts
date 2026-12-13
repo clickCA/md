@@ -29,6 +29,31 @@ export function join(...parts: string[]): string {
   return norm(parts.flatMap(segments).join("/"));
 }
 
+/**
+ * Vault-relative containment (REL-11 parity with the native engine):
+ * normalize `rel` against `root` segment by segment (`..` pops; internal normalization like `dir/../note.md` is allowed), and throw a
+ * typed `path-escape` error if the result leaves the root. Absolute
+ * `rel` values are escapes by definition (API paths are vault-relative).
+ */
+export function resolveInside(root: string, rel: string): string {
+  const escape = (): never => {
+    throw { code: "path-escape", message: `path escapes vault: ${rel}` };
+  };
+  if (rel.startsWith("/")) escape();
+  const rootSegs = segments(norm(root));
+  const out: string[] = [...rootSegs];
+  for (const seg of rel.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") {
+      if (out.length <= rootSegs.length) escape();
+      out.pop();
+      continue;
+    }
+    out.push(seg);
+  }
+  return "/" + out.join("/");
+}
+
 export function parent(path: string): string {
   return norm(segments(path).slice(0, -1).join("/"));
 }
