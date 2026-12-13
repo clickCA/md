@@ -21,16 +21,6 @@ jobs:
   reliability:
     name: Rust suites · high-case proptest · bench gate
     runs-on: ubuntu-latest
-    # Same baked builder image as ci.yml (Tauri Linux deps); the container is
-    # private, so packages read must be granted here explicitly.
-    permissions:
-      contents: read
-      packages: read
-    container:
-      image: ghcr.io/clickca/md-ci:latest
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
 
