@@ -111,5 +111,7 @@ for (const theme of ["dark", "light"]) {
 }
 xaml += "</ResourceDictionary>\n";
 writeFileSync(join(outDir, "Tokens.xaml"), xaml);
+// The WinUI project consumes the same generated dictionary in place.
+writeFileSync(join(root, "platforms/windows/Tokens.xaml"), xaml);
 
 console.log("gen-tokens: wrote generated/{tokens.css,tokens-gtk.css,Tokens.swift,Tokens.kt,Tokens.xaml}");

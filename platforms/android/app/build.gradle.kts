@@ -63,7 +63,10 @@ android {
     sourceSets {
         getByName("main") {
             // UniFFI-generated Kotlin bindings (make gen-bindings).
-            java.srcDirs("../../../packages/ffi-bindings/kotlin")
+            java.srcDirs(
+                "../../../packages/ffi-bindings/kotlin",
+                "../../../packages/design-tokens/generated",
+            )
         }
     }
     compileOptions {

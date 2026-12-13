@@ -6,10 +6,10 @@
     Title="md">
     <!-- Layout only; events are wired in code-behind (MainWindow.xaml.cs)
          to keep the markup compiler surface minimal. -->
-    <Grid>
+    <Grid Background="{StaticResource MdBackgroundBrush}">
         <StackPanel Margin="16">
-            <TextBlock Text="md — Windows (native)" FontSize="24" FontWeight="SemiBold" />
-            <TextBlock x:Name="StatusText" Text="Opening vault…" Margin="0,8,0,0" />
+            <TextBlock Text="md — Windows (native)" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource MdForegroundBrush}" />
+            <TextBlock x:Name="StatusText" Text="Opening vault…" Margin="0,8,0,0" Foreground="{StaticResource MdMutedBrush}" />
             <StackPanel Orientation="Horizontal" Margin="0,12,0,0" Spacing="8">
                 <Button x:Name="NewNoteButton" Content="New note" />
                 <Button x:Name="SaveButton" Content="Save" />
