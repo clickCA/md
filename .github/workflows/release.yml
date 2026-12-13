@@ -30,6 +30,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      # gh needs a git checkout to resolve the repository.
+      - uses: actions/checkout@v7
       - name: Create release if missing
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
