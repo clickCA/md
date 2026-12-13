@@ -588,14 +588,14 @@ impl GitBackend for GixBackend {
         }
         match creds {
             Some(c) => {
-                let account = gix::sec::identity::Account {
+                let credentials = gix::sec::identity::Credentials::UsernamePassword {
                     username: c.username.clone(),
                     password: c.password.clone(),
                     oauth_refresh_token: None,
                 };
                 con.set_credentials(move |_action| {
                     Ok(Some(gix::credentials::protocol::Outcome {
-                        identity: account.clone(),
+                        credentials: credentials.clone(),
                         next: gix::credentials::helper::NextAction::from(
                             gix::credentials::protocol::Context::default(),
                         ),
