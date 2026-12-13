@@ -113,7 +113,7 @@ hosted now lives in `platforms/web/src` over the same vault-client ops.
 
 | Concern          | Command (repo root)         | Notes                                         |
 | ---------------- | --------------------------- | --------------------------------------------- |
-| Frontend dev     | `make dev`                  | Vite + Tauri (md-app)                          |
+| Frontend dev     | `make dev`                  | Vite (platforms/web)                           |
 | Typecheck        | `make typecheck`            | `tsc --noEmit`                                |
 | Lint / format    | `make lint` / `make format` | oxlint + Prettier (JS); clippy + rustfmt (Rust) |
 | Frontend tests   | `make test-js`              | Vitest in Chromium (Playwright)                |
