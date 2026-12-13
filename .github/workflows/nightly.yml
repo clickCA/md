@@ -62,7 +62,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Playwright Chromium
-        run: pnpm --filter md-web exec playwright install --with-deps chromium
+        run: pnpm --filter md-desktop exec playwright install --with-deps chromium
 
       - name: Tests
         run: make test-js

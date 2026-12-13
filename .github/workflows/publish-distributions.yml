@@ -1,14 +1,13 @@
-# Publish the two non-GitHub distribution surfaces after a release tag:
-#   landing — bump the Android download button to the new tag, rebuild, deploy
+# Publish the non-GitHub distribution surface after a release tag:
+#   landing — bump the download button to the new tag, rebuild, deploy
 #             md-landing, and PR the source + dist bump back into main
-#   pacman  — republish md-repo from the fresh .deb, and PR the PKGBUILD bump
 #
 # Both jobs are skipped until their secrets exist — a job-level `if` can't
 # read secrets, so a repo variable gates them:
 #   gh variable set DISTRIBUTION_PUBLISH_ENABLED --body true
 #
 # Secrets (see docs/RELEASING.md):
-#   CLOUDFLARE_API_TOKEN — Pages: Edit on md-landing + md-repo
+#   CLOUDFLARE_API_TOKEN — Pages: Edit on md-landing
 #   RELEASE_PAT          — fine-grained PAT on clickCA/md (Contents + Pull
 #                          requests: read/write). Needed for the bump PRs:
 #                          PRs opened with GITHUB_TOKEN don't trigger CI, so
@@ -64,10 +63,10 @@ jobs:
           sed -i -E \
             -e "s#download/v[0-9]+\.[0-9]+\.[0-9]+[^/]*/#download/${TAG}/#g" \
             -e "s#· v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)? ·#· ${TAG} ·#g" \
-            platforms/landing/src/components/Footer.astro
-          count=$(grep -cF -- "$TAG" platforms/landing/src/components/Footer.astro || true)
+            apps/landing/src/components/Footer.astro
+          count=$(grep -cF -- "$TAG" apps/landing/src/components/Footer.astro || true)
           if [ "$count" -ne 2 ]; then
-            echo "::error::expected the tag in exactly 2 places (URL + label), found $count — check platforms/landing/src/components/Footer.astro"
+            echo "::error::expected the tag in exactly 2 places (URL + label), found $count — check apps/landing/src/components/Footer.astro"
             exit 1
           fi
 
@@ -94,12 +93,12 @@ jobs:
       - name: Deploy md-landing
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::error::missing secret CLOUDFLARE_API_TOKEN (Cloudflare API token, Pages: Edit on md-landing + md-repo) — see docs/RELEASING.md"
+            echo "::error::missing secret CLOUDFLARE_API_TOKEN (Cloudflare API token, Pages: Edit on md-landing) — see docs/RELEASING.md"
             exit 1
           fi
-          pnpm dlx wrangler pages deploy platforms/landing/dist --project-name md-landing --branch main
+          pnpm dlx wrangler pages deploy apps/landing/dist --project-name md-landing --branch main
 
-      # platforms/landing/dist is committed on purpose (AGENTS.md) — PR the bump back
+      # apps/landing/dist is committed on purpose (AGENTS.md) — PR the bump back
       # into main so the repo reflects what md-landing now serves.
       - uses: actions/checkout@v7
         with:
@@ -116,9 +115,9 @@ jobs:
             echo "::error::missing secret RELEASE_PAT (fine-grained PAT, Contents + Pull requests: read/write) — see docs/RELEASING.md"
             exit 1
           fi
-          cp ../platforms/landing/src/components/Footer.astro platforms/landing/src/components/Footer.astro
-          rm -rf platforms/landing/dist
-          cp -r ../platforms/landing/dist platforms/landing/dist
+          cp ../apps/landing/src/components/Footer.astro apps/landing/src/components/Footer.astro
+          rm -rf apps/landing/dist
+          cp -r ../apps/landing/dist apps/landing/dist
           git config user.name "md-release-bot"
           git config user.email "md@localhost"
           BR="release/landing-${TAG}"
@@ -137,85 +136,3 @@ jobs:
             --body "Automated bump for \`$TAG\` (md-landing is already deployed with this build)."
           gh pr merge --auto --merge "$BR" || true
 
-  pacman:
-    name: Pacman repo (md-repo)
-    environment: release
-    runs-on: ubuntu-latest
-    if: vars.DISTRIBUTION_PUBLISH_ENABLED == 'true'
-    # makepkg + repo-add come with the container; gh/node/pnpm are installed
-    # below. packaging/arch/publish.sh drives everything.
-    container:
-      image: archlinux:base-devel
-    env:
-      TAG: ${{ github.ref_name }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-    steps:
-      - name: Install tools
-        run: |
-          pacman -Syu --noconfirm github-cli nodejs npm git
-          npm install -g pnpm
-
-      - uses: actions/checkout@v7
-
-      # The native linux tarball is attached by the Release workflow's linux job; this
-      # workflow starts at the same moment, so wait for the asset.
-      - name: Wait for the native linux tarball on the release
-        run: |
-          for _ in $(seq 1 80); do
-            if gh release view "$TAG" --json assets --jq '[.assets[].name] | any(test("md-linux-x86_64-native\\.tar\\.gz$"))' 2>/dev/null | grep -q true; then
-              echo "native linux tarball is on the release"
-              break
-            fi
-            sleep 30
-          done
-          if ! gh release view "$TAG" --json assets --jq '[.assets[].name] | any(test("md-linux-x86_64-native\\.tar\\.gz$"))' | grep -q true; then
-            echo "::error::no md-linux-x86_64-native.tar.gz on $TAG after 40m — did the Release workflow's linux job succeed?"
-            exit 1
-          fi
-
-      - name: Publish md-repo
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::error::missing secret CLOUDFLARE_API_TOKEN (Cloudflare API token, Pages: Edit on md-landing + md-repo) — see docs/RELEASING.md"
-            exit 1
-          fi
-          # On a detached tag checkout publish.sh can't push the PKGBUILD bump
-          # itself — it deploys md-repo and leaves the new PKGBUILD in the tree
-          # for the PR step below.
-          packaging/arch/publish.sh "$TAG"
-
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-          path: bump
-          token: ${{ secrets.RELEASE_PAT }}
-
-      - name: Open the PKGBUILD bump PR
-        working-directory: bump
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::missing secret RELEASE_PAT (fine-grained PAT, Contents + Pull requests: read/write) — see docs/RELEASING.md"
-            exit 1
-          fi
-          cp ../packaging/arch/PKGBUILD packaging/arch/PKGBUILD
-          git config user.name "md-release-bot"
-          git config user.email "md@localhost"
-          BR="release/pkg-${TAG}"
-          git switch -c "$BR"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "PKGBUILD already serves $TAG — no PR needed"
-            exit 0
-          fi
-          pkgrel=$(grep -oP '^pkgrel=\K.*' packaging/arch/PKGBUILD)
-          git commit -m "packaging: pacman repo serves 0.1.0-$pkgrel from $TAG"
-          git push origin "$BR"
-          gh api -X PATCH repos/clickCA/md -F allow_auto_merge=true >/dev/null
-          gh pr view "$BR" >/dev/null 2>&1 || gh pr create \
-            --base main --head "$BR" \
-            --title "packaging: pacman repo serves 0.1.0-$pkgrel from $TAG" \
-            --body "Automated PKGBUILD bump for \`$TAG\` (md-repo is already serving this build)."
-          gh pr merge --auto --merge "$BR" || true

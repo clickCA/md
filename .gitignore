@@ -8,5 +8,4 @@ index.db*
 # native programme artifacts
 dist-release/
 
-platforms/linux/target/
-platforms/web/src/components/quire/vaultCorpus.generated.ts
+apps/desktop/src/components/quire/vaultCorpus.generated.ts

@@ -1,14 +1,12 @@
-//! FFI facade over `vault-core` for the native per-platform apps
-//! (`platforms/android`, `platforms/ios`, `platforms/macos`, `platforms/windows`, `platforms/linux`;
-//! see `docs/NATIVE_PLAN.md`).
+//! FFI facade over `vault-core` for the native Android app
+//! (`apps/android`; see `docs/adr/2026-12-14-tauri-desktop-native-android.md`).
+//! Desktop talks to `vault-client` directly through Tauri commands.
 //!
-//! This crate is the single replacement for the Tauri command layer
-//! (`core/vault-client/src/ops.rs`): it mirrors the `docs/api.md` DTOs and
-//! typed error codes with plain owned types — no `PathBuf`, no anyhow, no
-//! async — so UniFFI can generate Kotlin/Swift bindings from it and a C ABI
-//! can wrap it for Windows/Linux. Every function is synchronous and
+//! This crate mirrors the `docs/api.md` DTOs and typed error codes with
+//! plain owned types — no `PathBuf`, no anyhow, no async — so UniFFI can
+//! generate Kotlin bindings from it. Every function is synchronous and
 //! blocking (disk/Git/SQLite work); native callers must invoke it off the
-//! main thread, exactly like the old `commands::blocking` pool.
+//! main thread, exactly like the Tauri `commands::blocking` pool.
 //!
 //! Scope: vault create/open-check/clone, note list/read/write/delete,
 //! search, and sync. The remaining `docs/api.md` surface (git
@@ -16,30 +14,15 @@
 //!
 //! Known deltas from `docs/api.md` (documented, not accidental):
 //! `Conflict.at` is `null` here (the journal timestamp is surfaced only by
-//! the Tauri layer), and clone takes an explicit sandbox `root` +
-//! `remoteUrl` instead of `url` + derived `name` — native shells own
-//! their sandbox layout, so the engine does not derive paths from URLs.
+//! the desktop layer), and clone takes an explicit sandbox `root` +
+//! `remoteUrl` instead of `url` + derived `name` — the Android shell owns
+//! its sandbox layout, so the engine does not derive paths from URLs.
 
-pub mod cabi;
 pub mod uniffi_api;
 
 // Per-crate UniFFI scaffolding (defines this crate's UniFfiTag, which
 // the Record derives below reference as crate::UniFfiTag).
 uniffi::setup_scaffolding!();
-
-/// `__chkstk_darwin` stub for iOS targets.
-///
-/// libgit2's C objects (built via cc/cmake for arm64) emit calls to the
-/// stack-probe helper `__chkstk_darwin`, which macOS libSystem provides
-/// but iOS libSystem does not — linking any iOS binary that includes
-/// libgit2 then fails with undefined symbols. The probe only touches
-/// guard pages for very large frames; vault-core's call depth is modest
-/// and bounded, so a no-op stub is the standard workaround (the same one
-/// Tauri/UniFFI iOS apps use for libgit2). iOS-only: macOS resolves the
-/// symbol from libSystem and must not see a duplicate.
-#[cfg(target_os = "ios")]
-#[unsafe(no_mangle)]
-pub extern "C" fn __chkstk_darwin() {}
 
 use std::path::Path;
 
