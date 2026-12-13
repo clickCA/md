@@ -9,3 +9,4 @@ index.db*
 dist-release/
 
 platforms/linux/target/
+platforms/web/src/components/quire/vaultCorpus.generated.ts

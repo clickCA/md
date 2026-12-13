@@ -1,8 +1,8 @@
 @import "tailwindcss";
-/* Same design system as the desktop app — the single source of truth is
-   legacy/tauri-app/src/theme.css (package md-app) (workspace dependency, exported as "md-app/theme.css"),
-   so the landing can never drift from the product's palette. */
-@import "md-app/theme.css";
+/* Same design system as the web app — the single source of truth is
+   platforms/web/src/theme.css, so the landing can never drift from the
+   product's palette. */
+@import "../../../web/src/theme.css";
 
 @layer base {
   html {

@@ -56,7 +56,7 @@ make bench      # large-workspace perf snapshot (release; 2k notes by
 That's the product. For a distributable binary:
 
 ```bash
-pnpm --filter md-app tauri build    # installer/bundle under legacy/tauri-app/src-tauri/target/release/bundle/
+make linux        # native GTK4 app (platforms/linux/target/release/md) — or make build-web for the PWA bundle
 ```
 
 ## 4. First run — what you will see

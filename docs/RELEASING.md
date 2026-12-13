@@ -28,35 +28,16 @@ the same tag push when their feature flags/secrets are configured.
    `md-ci` builder image (deps baked in — see `docker/ci/Dockerfile` and
    ADR 2026-11-06); if a Linux toolchain/dep bump is needed, change that
    Dockerfile, merge, and CI rebuilds the image automatically.
-5. **Android APK** — the Release workflow builds and attaches it as
-   `md-app-android-arm64.apk`. It is gated on the repo variable
-   `ANDROID_RELEASE_ENABLED` (a job-level `if` — secrets are not readable
-   there), so a release without the signing secrets just skips the job:
-   ```bash
-   gh variable set ANDROID_RELEASE_ENABLED --body true   # after the secrets exist
-   ```
-   Secrets (repository → Settings → Secrets → Actions):
-
-   | Secret | Value |
-   | --- | --- |
-   | `ANDROID_KEYSTORE_BASE64` | `base64 -w0 ~/.android/upload-keystore.jks` |
-   | `ANDROID_KEYSTORE_PASSWORD` | keystore password |
-   | `ANDROID_KEY_ALIAS` | `upload` |
-   | `ANDROID_KEY_PASSWORD` | key password |
-
-   CI runs `tauri android init --ci` (because `gen/android` is gitignored),
-   writes `keystore.properties` from the secrets, then runs `make android` —
-   the same signed **release** build used locally. Keep the job's
-   `NDK_VERSION` in sync with `~/Android/env.sh`.
-
-   Manual fallback from the same commit: `make android` (needs
-   `~/Android/env.sh` and the gitignored
-   `legacy/tauri-app/src-tauri/gen/android/keystore.properties`), then upload the
-   `app-universal-release.apk` from
-   `legacy/tauri-app/src-tauri/gen/android/app/build/outputs/apk/universal/release/`
-   to the release as `md-app-android-arm64.apk`. Do **not** use
-   `ANDROID_BUILD_FLAGS=--debug` for a shipped artifact — that produces a
-   debuggable, cleartext-allowed APK signed with the local debug key.
+5. **Android APK** — the Release workflow's native Android job builds the
+   Compose app (`make android-app`: engine `.so` via cargo-ndk shims +
+   Gradle) and attaches it as `md-android-arm64-native-debug.apk`
+   (debug-signed arm64 APK, sideloadable). A signed **release** APK is
+   future work: it needs Gradle signing config fed by the classic
+   keystore secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` — keep them ready) and an
+   `assembleRelease` wiring change; until then do not ship the debug APK
+   as if it were a store build. Keep the job's `NDK_VERSION` in sync with
+   `~/Android/env.sh`.
 6. **Distribution surfaces publish themselves** — `publish-distributions.yml`
    runs on the same tag push and covers both, once enabled:
    ```bash

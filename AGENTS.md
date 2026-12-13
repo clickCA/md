@@ -1,6 +1,6 @@
 # AGENTS.md — working rules for coding agents (and humans) in this repo
 
-`md` is a personal Markdown vault: Tauri 2 + React UI (`legacy/tauri-app/`) on a shared Rust
+`md` is a personal Markdown vault: React UI (`platforms/web/src`) + native shells on a shared Rust
 core (`core/vault-core/`), plus an Astro landing page (`platforms/landing/`). Notes are
 plain files; syncing is any standard git remote; conflicts become conflict-copies.
 
@@ -24,13 +24,13 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
   | Build | `make build` | `vite build` + `cargo build` |
 
 - `make check` = all of the above. **A change is not done until `make check` is green.**
-- JS: pnpm only, workspace filters (`pnpm --filter md-app …`). Rust: cargo directly
+- JS: pnpm only, workspace filters (`pnpm --filter md-web …`). Rust: cargo directly
   (`make test-rust` etc. wrap it). Never add npm/yarn scripts.
 
 ## Language & code rules
 
-### Rust (`core/vault-core`, `core/vault-client`, `core/vault-ffi`, `legacy/tauri-app/src-tauri`)
-- Edition 2024 (`md-app`) / workspace conventions in `Cargo.toml`; warnings are
+### Rust (`core/`, `server/`)
+- Edition 2024 (`core/*`, `server/`) / workspace conventions in `Cargo.toml`; warnings are
   errors (`-D warnings`) — fix lints, don't `#[allow]` past them without a comment
   explaining why.
 - Keep the engine UI-free: `vault-core` never imports Tauri/React concerns; UI ⇄
@@ -44,7 +44,7 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 - Rustfmt is law (`cargo fmt`); keep `Cargo.lock` committed and consistent —
   `cargo tree -q >/dev/null` after any manifest edit.
 
-### TypeScript / React (`legacy/tauri-app/src`)
+### TypeScript / React (`platforms/web/src`)
 - TypeScript 7 (native) for `tsc`; **oxlint** for linting (`.oxlintrc.json`) — do
   not reintroduce ESLint/typescript-eslint (TS 7 has no API for it; see commit
   `99048ff`).
@@ -56,7 +56,7 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
   Playwright Chromium). Add tests for viewer/editor behavior changes.
 
 ### Landing (`platforms/landing/`)
-- Astro + Tailwind; reuse tokens from `md-app`'s `theme.css` export — don't fork
+- Astro + Tailwind; reuse tokens from `platforms/web/src/theme.css` — don't fork
   the design system. Rebuild `platforms/landing/dist` (`pnpm build:landing`) whenever
   `platforms/landing/src` changes; `dist` is committed on purpose.
 
@@ -64,12 +64,12 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 
 - PRs into `main` only; CI must pass before merge. `main` is integration; the
   `release` branch is the shipping line (see `docs/RELEASING.md`).
-- Commit style: `scope: imperative summary` — scope is the area (`md-app:`,
+- Commit style: `scope: imperative summary` — scope is the area (`web:`,
   `vault-core:`, `landing:`, `build:`, `packaging:`, `docs:`). One concern per
   commit; explain *why* in the body when it isn't obvious.
 - Never commit: keystores/signing material (`*.jks`, `keystore.properties`),
-  generated Android project (`src-tauri/gen/android`), or personal note content
-  (`legacy/tauri-app/src/components/quire/vaultCorpus.generated.ts` — it's gitignored;
+  generated Android build outputs (`platforms/android/app/build`), or personal note content
+  (`platforms/web/src/components/quire/vaultCorpus.generated.ts` — it's gitignored;
   keep it that way).
 
 ## Versioning & releases (read `docs/RELEASING.md` before shipping)
@@ -82,7 +82,7 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 - Release order: PRs → `main` → **Actions → "Promote to release"** (merges
   `main` → `release`) → cut tag from `release` **locally** (tag pushes made with
   `GITHUB_TOKEN` do not trigger workflows) → Release workflow builds Windows,
-  macOS, Linux → then `make android` APK, `make pacman-publish`, landing button
+  macOS, Linux → then `make android-app` APK, `make pacman-publish`, landing button
   pointer.
 - Never re-point a tag while its Release run is in flight — two runs race on
   asset uploads. Cancel the old run first.
@@ -93,8 +93,8 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 
 - **Android**: `.cargo/config.toml` forces `-Wl,-z,max-page-size=16384` on every
   Android target — 4 KB-aligned `.so` files fail to load on 16 KB-page devices.
-  Do not remove it. APKs are arm64 (`make android`); the local toolchain lives in
-  `~/Android/env.sh` (source it before any `tauri android` command).
+  Do not remove it. APKs are arm64 (`make android-app`); the local toolchain lives in
+  `~/Android/env.sh` (source it before any Gradle/Android build).
 - **Windows/macOS bundles are unsigned** — installer UX notes belong in release
   notes; don't add fake signing config.
 - **Landing + pacman repo** deploy from local `wrangler` (`wrangler login` once);

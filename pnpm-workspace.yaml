@@ -1,5 +1,4 @@
 packages:
-  - legacy/tauri-app
   - platforms/landing
   - platforms/web
 

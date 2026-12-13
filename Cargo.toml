@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core/md-syntax", "core/vault-core", "core/vault-client", "core/vault-ffi", "core/vault-wasm", "legacy/tauri-app/src-tauri", "server"]
+members = ["core/md-syntax", "core/vault-core", "core/vault-client", "core/vault-ffi", "core/vault-wasm", "server"]
 
 [workspace.package]
 version = "0.1.0"

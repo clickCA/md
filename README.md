@@ -15,12 +15,16 @@ Prebuilt builds live at
 
 | Platform | Artifact | Notes |
 | -------- | -------- | ----- |
-| Windows x64 | `*-setup.exe` / `.msi` | unsigned — SmartScreen: *More info → Run anyway* |
-| macOS (Apple Silicon + Intel) | `*_universal.dmg` | unsigned — right-click → **Open** on first launch |
-| Debian / Ubuntu | `.deb` | `sudo apt install ./md-app_*_amd64.deb` |
-| Fedora / openSUSE | `.rpm` | `sudo dnf install ./md-app-*.x86_64.rpm` |
-| Any Linux | `.AppImage` | `chmod +x` and run |
-| Android (arm64) | `.apk` | sideload; Android 7.0+ |
+| Windows x64 | `md-windows-x64-native.zip` | native WinUI 3 app, unsigned — SmartScreen: *More info → Run anyway* |
+| macOS (Apple Silicon + Intel) | `md-macos-native.zip` | native SwiftUI app, unsigned — right-click → **Open** on first launch |
+| Linux x86_64 | `md-linux-x86_64-native.tar.gz` | native GTK 4 app (`usr/bin/md`); needs libgtk-4 |
+| Android (arm64) | `md-android-arm64-native-debug.apk` | native Compose debug APK, sideload; Android 8.0+ |
+| iOS | `md-ios-native.zip` | **Simulator** build (run in Xcode Simulator on a Mac); device/TestFlight pending signing |
+| Web | `md-web-native.tar.gz` / live PWA | https://md-web.chanakorn-aramsak.workers.dev |
+
+Older releases (alpha.12 and earlier) also carry the legacy Tauri
+bundles (`.deb`/`.rpm`/`.AppImage`/`.dmg`/`-setup.exe`); those are no
+longer produced after the legacy shell was deleted.
 
 ### Arch Linux (pacman repo)
 
@@ -35,7 +39,7 @@ EOF
 sudo pacman -Syu md-app
 ```
 
-`pacman -Syu` picks up new versions as releases land.
+`pacman -Syu` picks up new versions as releases land (package now installs the native GTK 4 binary from the release tarball).
 
 ## Repository map
 
@@ -50,7 +54,7 @@ platforms/                ← one thin native app per OS
 └── landing/              ←   Astro landing page
 server/                   ← Axum static host for the web build (sync stays git)
 packages/                 ← design-tokens/, ffi-bindings/ (shared, UI-adjacent)
-legacy/tauri-app/         ← original Tauri app = parity reference, deleted at parity
+(legacy Tauri app deleted in alpha.13 — see docs/NATIVE_PLAN.md)
 docs/  scripts/  packaging/  docker/  bench/   ← docs, release tooling, CI image, perf budget
 ```
 
@@ -60,7 +64,7 @@ Start at `docs/NATIVE_PLAN.md` for the architecture and sequencing.
 
 ```
 ┌──────────────────────────────────────────────┐
-│  legacy/tauri-app/  Tauri 2 + React + TypeScript UI    │
+│  platforms/web/  React UI + native shells → vault-client  │
 ├──────────────────────────────────────────────┤
 │  core/vault-core  (shared Rust engine)     │
 │    vault      notes CRUD, FS scan            │
@@ -140,14 +144,14 @@ Rust invocations, and neither duplicates the other):
 | Command             | Purpose                                   |
 | ------------------- | ----------------------------------------- |
 | `make setup`        | Install dependencies (pnpm + cargo fetch) |
-| `make dev`          | Run the desktop app (Tauri + Vite)        |
+| `make dev`          | Run the web app dev server (Vite)          |
 | `make lint`         | oxlint + clippy (warnings are errors)     |
 | `make format-check` | Verify Prettier + rustfmt formatting      |
 | `make typecheck`    | TypeScript 7, no emit                     |
 | `make test`         | Vitest + cargo test over both workspaces  |
 | `make build`        | Frontend build + Rust workspace compile   |
 | `make check`        | Full verification suite (mirrors CI)      |
-| `make android`      | Signed release APK (arm64) — needs `~/Android/env.sh` + `keystore.properties` |
+| `make android-app`  | Native Android debug APK (arm64) — needs `~/Android/env.sh` |
 | `make android-log`  | Follow logcat for the installed app       |
 | `make pacman-publish` | Refresh the Arch pacman repo from the latest release |
 | `make clean`        | Remove build artifacts                    |

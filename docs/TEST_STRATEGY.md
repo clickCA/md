@@ -10,9 +10,9 @@ gap where none exist. Gap closure is ordered in `docs/IMPLEMENTATION_BACKLOG.md`
 | --- | --- | --- |
 | Rust engine integration | `core/vault-core/tests/*.rs` (75 tests) | real temp repos + real bare remotes; no Git mocking; includes foreign-git interop, proptest and bounded soak |
 | Crash injection | `VAULT_SPIKE_ABORT_STATE` abort hook (`lib.rs`), driven via `vault-cli` subprocesses | aborts at `fetching/merging/committing/pushing` (sync) and `writing` (note save) |
-| Rust unit | in-src (`exclude`, `links`, `gix_backend`) + `legacy/tauri-app/src-tauri` (argv/parsing pins) | |
-| Browser component tests | `legacy/tauri-app/src/**/*.test.tsx` | Vitest in Playwright Chromium; Tauri boundary mocked once (`src/test/setup.ts`) |
-| Real-app Android e2e | `legacy/tauri-app/e2e/android/*.test.mjs` | `make android-e2e` on a booted emulator: debug APK, no mocks, Playwright over CDP into the real WebView driving the real Rust backend; disk state asserted through `adb run-as` |
+| Rust unit | in-src (`exclude`, `links`, `gix_backend`) across `core/*` workspace crates | |
+| Browser component tests | `platforms/web/src/**/*.test.tsx` | Vitest in Playwright Chromium; Tauri boundary mocked once (`src/test/setup.ts`) |
+| Native Android e2e | — (legacy Tauri harness deleted with the shell in alpha.13) | Native Compose app assembles in CI (`make android-app`); on-device e2e harness is a follow-up |
 | Performance snapshot | `make bench` (2k notes), `bench_tests.rs` | release-build only, never part of `make test` |
 
 ## Guarantee → proof map

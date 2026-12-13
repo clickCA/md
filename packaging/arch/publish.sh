@@ -21,9 +21,9 @@ echo "==> publishing $TAG as md-app 0.1.0-$PKGREL"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-gh release download --repo "$REPO_SLUG" "$TAG" --pattern 'md-app_*_amd64.deb' --dir "$work" --clobber
-deb=$(ls "$work"/md-app_*_amd64.deb)
-sha=$(sha256sum "$deb" | cut -d' ' -f1)
+gh release download --repo "$REPO_SLUG" "$TAG" --pattern 'md-linux-x86_64-native.tar.gz' --dir "$work" --clobber
+asset=$(ls "$work"/md-linux-x86_64-native.tar.gz)
+sha=$(sha256sum "$asset" | cut -d' ' -f1)
 
 cp PKGBUILD "$work/PKGBUILD"
 sed -i \
