@@ -32,6 +32,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Channel ref (`@stable`) is not a semver release tag; Dependabot
+      # otherwise rewrites it to a numeric Rust version tag that breaks CI.
+      - dependency-name: "dtolnay/rust-toolchain"
     groups:
       actions:
         patterns: ["*"]
