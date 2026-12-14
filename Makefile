@@ -219,10 +219,10 @@ android-emulator-stop: ## Stop the Android emulator gracefully (ANDROID_SERIAL=e
 	done; \
 	echo "android-emulator-stop: still shutting down — check '$$ADB devices'" >&2; exit 1
 
-gen-tokens: ## Regenerate design tokens (CSS + Kotlin) from packages/design-tokens/tokens.json
+gen-tokens: ## Regenerate design tokens (CSS + Kotlin) from generated/design-tokens/tokens.json
 	node scripts/gen-tokens.mjs
 
-gen-bindings: ## Regenerate UniFFI Kotlin bindings into packages/ffi-bindings/
+gen-bindings: ## Regenerate UniFFI Kotlin bindings into generated/kotlin-bindings/
 	./scripts/gen-bindings.sh
 
 release-local: ## Assemble local release artifacts (desktop + web + android) into dist-release/

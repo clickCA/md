@@ -39,7 +39,7 @@ apps/                     ← md-desktop / md-android (future repo split)
 ├── desktop/              ←   Tauri 2 shell (src-tauri) + React UI, also the web PWA (OPFS backend + Worker)
 ├── android/              ←   Jetpack Compose over UniFFI
 └── landing/              ←   Astro landing page
-packages/                 ← design-tokens/ (CSS+Kotlin), ffi-bindings/ (Kotlin)
+generated/                ← generated outputs (bindings + tokens, never hand-edit)
 docs/  scripts/  bench/   ← docs, release tooling, perf budget
 ```
 

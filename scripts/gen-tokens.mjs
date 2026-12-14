@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generate design tokens from packages/design-tokens/tokens.json.
+// Generate design tokens from generated/design-tokens/tokens.json.
 // Converts oklch() (the canonical CSS values) to sRGB hex and emits:
 //   generated/tokens.css       CSS custom properties (desktop/web/landing)
 //   generated/Tokens.kt        Compose Color constants (Android)
@@ -10,9 +10,9 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tokens = JSON.parse(
-  readFileSync(join(root, "packages/design-tokens/tokens.json"), "utf8"),
+  readFileSync(join(root, "generated/design-tokens/tokens.json"), "utf8"),
 );
-const outDir = join(root, "packages/design-tokens/generated");
+const outDir = join(root, "generated/design-tokens");
 mkdirSync(outDir, { recursive: true });
 
 /** oklch(L C H[/ A]) → [r,g,b] sRGB 0..255 (gamut-clipped), alpha 0..1. */
@@ -76,4 +76,4 @@ for (const theme of ["dark", "light"]) {
 kt += "}\n";
 writeFileSync(join(outDir, "Tokens.kt"), kt);
 
-console.log("gen-tokens: wrote generated/{tokens.css,Tokens.kt}");
+console.log("gen-tokens: wrote generated/design-tokens/{tokens.css,Tokens.kt}");

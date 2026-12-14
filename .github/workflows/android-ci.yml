@@ -11,7 +11,7 @@ on:
     paths:
       - "core/**"
       - "apps/android/**"
-      - "packages/**"
+      - "generated/**"
       - ".github/workflows/android-ci.yml"
       - "Makefile"
       - "Cargo.toml"
@@ -20,7 +20,7 @@ on:
     paths:
       - "core/**"
       - "apps/android/**"
-      - "packages/**"
+      - "generated/**"
       - ".github/workflows/android-ci.yml"
       - "Makefile"
       - "Cargo.toml"
@@ -60,7 +60,7 @@ jobs:
       - name: Regenerate bindings
         run: ./scripts/gen-bindings.sh
       - name: Generated bindings are in sync
-        run: git diff --exit-code -- packages/ffi-bindings
+        run: git diff --exit-code -- generated/kotlin-bindings
 
   android:
     name: Android (Compose + engine .so)

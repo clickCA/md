@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Regenerate UniFFI bindings from the vault-ffi library into
-# packages/ffi-bindings/kotlin (Android is the only native mobile shell;
+# generated/kotlin-bindings (Android is the only native mobile shell;
 # desktop talks to vault-client directly via Tauri commands).
-# CI drift-checks the result (`git diff --exit-code packages/ffi-bindings`).
+# CI drift-checks the result (`git diff --exit-code generated/kotlin-bindings`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,6 +11,6 @@ LIB="target/debug/libvault_ffi.so"
 
 cargo run -q -p vault-ffi --bin uniffi-bindgen -- generate \
   --library "$LIB" --language kotlin \
-  --out-dir packages/ffi-bindings/kotlin
+  --out-dir generated/kotlin-bindings
 
-echo "gen-bindings: packages/ffi-bindings/kotlin regenerated"
+echo "gen-bindings: generated/kotlin-bindings regenerated"

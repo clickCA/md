@@ -28,7 +28,7 @@ md/
 │   │                              in web/PWA mode (+ OPFS backend + Worker)
 │   ├── android/                 ←   Kotlin/Compose over UniFFI VaultSession
 │   └── landing/                 ←   Astro site
-├── packages/                    ← design-tokens/ (CSS+Kotlin), ffi-bindings/ (Kotlin)
+├── generated/                   ← generated outputs: design-tokens/ (CSS+Kotlin), kotlin-bindings/
 └── docs/                        ← adr/, api.md, NATIVE_PLAN.md, WEB.md
 ```
 
