@@ -1,4 +1,4 @@
-# core/vault-client — application layer ("TDLib client")
+# apps/core/vault-client — application layer ("TDLib client")
 
 Assembles `vault-core` into the full `docs/api.md` surface that every
 shell consumes. This is where application assembly belongs — never in
@@ -12,5 +12,5 @@ shells (`src-tauri` commands and `vault-ffi` are thin delegates here).
 | `src/lib.rs` | Exports + `ClientError` classification |
 
 Desktop consumes ops/session in-process; Android via UniFFI
-(`generated/kotlin-bindings/`). Rename DTO fields/codes only in
+(`apps/generated/kotlin-bindings/`). Rename DTO fields/codes only in
 lockstep with `docs/api.md`.

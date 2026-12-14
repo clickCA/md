@@ -1,4 +1,4 @@
-# core/vault-core — the engine
+# apps/core/vault-core — the engine
 
 Vault lifecycle, note ops, git sync state machine (journaled,
 crash-convergent — see `tests/kill_tests.rs`), three-way merge,

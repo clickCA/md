@@ -1,4 +1,4 @@
-# core/md-syntax — pure Markdown primitives
+# apps/core/md-syntax — pure Markdown primitives
 
 Spans, outline, links, and line diffs over plain text. No filesystem,
 no I/O, WASM-safe: shared by the Rust engine, the Android preview

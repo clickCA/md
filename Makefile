@@ -90,7 +90,7 @@ test-web: ## Browser-vault backend tests for the web build (Vitest, node)
 test-rust: ## cargo test over the workspace
 	$(CARGO) test --workspace
 
-test-ffi: ## cargo test for the Android FFI facade (core/vault-ffi)
+test-ffi: ## cargo test for the Android FFI facade (apps/core/vault-ffi)
 	$(CARGO) test -p vault-ffi
 
 build: build-js build-rust build-web ## Build everything
@@ -219,10 +219,10 @@ android-emulator-stop: ## Stop the Android emulator gracefully (ANDROID_SERIAL=e
 	done; \
 	echo "android-emulator-stop: still shutting down — check '$$ADB devices'" >&2; exit 1
 
-gen-tokens: ## Regenerate design tokens (CSS + Kotlin) from generated/design-tokens/tokens.json
+gen-tokens: ## Regenerate design tokens (CSS + Kotlin) from apps/generated/design-tokens/tokens.json
 	node scripts/gen-tokens.mjs
 
-gen-bindings: ## Regenerate UniFFI Kotlin bindings into generated/kotlin-bindings/
+gen-bindings: ## Regenerate UniFFI Kotlin bindings into apps/generated/kotlin-bindings/
 	./scripts/gen-bindings.sh
 
 release-local: ## Assemble local release artifacts (desktop + web + android) into dist-release/

@@ -10,25 +10,20 @@ native Android.
 
 ```
 md/
-├── core/                        ← all domain logic (Rust, zero UI/Tauri)
-│   ├── vault-core/              ←   engine: vault lifecycle, git sync/merge,
-│   │   │                            search index, exclusions, history, journal
-│   │   ├── src/vault.rs         ←     note ops incl. REL-11 resolve_inside
-│   │   ├── src/sync.rs          ←     sync state machine (fetch/merge/commit/push)
-│   │   ├── src/error.rs         ←     THE error classifier (error_code)
-│   │   └── src/db.rs            ←     SQLite journal + conflicts (rebuildable)
-│   ├── vault-client/            ←   application layer ("TDLib client")
-│   │   ├── src/ops.rs           ←     full docs/api.md surface (stateless ops)
-│   │   ├── src/dto.rs           ←     canonical wire DTOs (camelCase serde)
-│   │   └── src/session.rs       ←     VaultSession: events, watcher, auto-sync
-│   ├── vault-ffi/               ←   UniFFI exports for Android (Kotlin bindings)
-│   └── md-syntax/               ←   pure Markdown spans/outline/links/diff
-├── apps/                        ← md-desktop / md-android (future repo split)
-│   ├── desktop/                 ←   Tauri 2 desktop (src-tauri) + same React UI
+├── apps/
+│   ├── desktop/                 ← Tauri 2 desktop (src-tauri) + same React UI
 │   │                              in web/PWA mode (+ OPFS backend + Worker)
-│   ├── android/                 ←   Kotlin/Compose over UniFFI VaultSession
-│   └── landing/                 ←   Astro site
-├── generated/                   ← generated outputs: design-tokens/ (CSS+Kotlin), kotlin-bindings/
+│   ├── android/                 ← Kotlin/Compose over UniFFI VaultSession
+│   ├── landing/                 ← Astro site
+│   ├── core/                    ← all domain logic (Rust, zero UI/Tauri)
+│   │   ├── vault-core/          ←   engine: vault lifecycle, git sync/merge,
+│   │   │                            search index, exclusions, history, journal
+│   │   ├── vault-client/        ←   application layer ("TDLib client"):
+│   │   │                            ops + DTOs + VaultSession
+│   │   ├── vault-ffi/           ←   UniFFI exports for Android (Kotlin bindings)
+│   │   ├── md-syntax/           ←   pure Markdown spans/outline/links/diff
+│   │   └── vault-wasm/          ←   md-syntax for the browser (planned)
+│   └── generated/               ← generated outputs: kotlin-bindings/, design-tokens/
 └── docs/                        ← adr/, api.md, NATIVE_PLAN.md, WEB.md
 ```
 
@@ -39,14 +34,14 @@ apps/desktop (Tauri shell → vault-client directly; web mode → OPFS backend)
 apps/android (Compose)
       │  UniFFI generated Kotlin bindings (Android only)
       ▼
-core/vault-ffi            thin export layer: UniFFI, zero logic
+apps/core/vault-ffi            thin export layer: UniFFI, zero logic
       │
       ▼
-core/vault-client         application assembly: VaultSession + ops + DTOs + ClientError
+apps/core/vault-client         application assembly: VaultSession + ops + DTOs + ClientError
       │  search/notes/git/history ops, auto-sync, watcher, events
-      ├── core/md-syntax    pure Markdown primitives (spans/outline/links/diff)
+      ├── apps/core/md-syntax    pure Markdown primitives (spans/outline/links/diff)
       ▼
-core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 containment
+apps/core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 containment
       ├── gix + git2/libgit2  transports (in-process, never a git subprocess)
       ├── rusqlite            journal/conflicts/index (rebuildable)
       └── imara-diff          merge + line diffs
@@ -54,7 +49,7 @@ core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 conta
 
 Desktop is Tauri again (2026-12-14, superseding the alpha.13 deletion):
 `apps/desktop/src-tauri` commands are thin delegates over
-`core/vault-client` ops — the same surface the web mode shims in
+`apps/core/vault-client` ops — the same surface the web mode shims in
 TypeScript and Android consumes via UniFFI. The React UI lives in
 `apps/desktop/src` and is shared by desktop and web verbatim.
 

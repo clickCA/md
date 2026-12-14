@@ -30,21 +30,21 @@ again as of 2026-12-14 — see the ADR above.
 ## Repository map
 
 ```
-core/                     ← all domain logic (Rust, zero UI)
-├── vault-core/           ←   engine: vault, git sync, merge, search, history
-├── vault-client/         ←   application assembly (ops + VaultSession + DTOs)
-├── vault-ffi/            ←   UniFFI facade for Android
-└── vault-wasm/           ←   planned web binding (see docs/adr/2026-12-14-*.md)
 apps/                     ← md-desktop / md-android (future repo split)
 ├── desktop/              ←   Tauri 2 shell (src-tauri) + React UI, also the web PWA (OPFS backend + Worker)
 ├── android/              ←   Jetpack Compose over UniFFI
-└── landing/              ←   Astro landing page
-generated/                ← generated outputs (bindings + tokens, never hand-edit)
+├── landing/              ←   Astro landing page
+├── core/                 ←   all domain logic (Rust, zero UI)
+│   ├── vault-core/       ←     engine: vault, git sync, merge, search, history
+│   ├── vault-client/     ←     application assembly (ops + VaultSession + DTOs)
+│   ├── vault-ffi/        ←     UniFFI facade for Android
+│   └── vault-wasm/       ←     planned web binding (see docs/adr/2026-12-14-*.md)
+└── generated/            ←   generated outputs (bindings + tokens, never hand-edit)
 docs/  scripts/  bench/   ← docs, release tooling, perf budget
 ```
 
 Every folder carries its own `README.md` explaining what belongs
-there — start with `apps/README.md` / `core/README.md` for the two
+there — start with `apps/README.md` / `apps/core/README.md` for the two
 halves. ADR for the app split:
 `docs/adr/2026-12-14-tauri-desktop-native-android.md`; layering rules:
 `docs/ARCHITECTURE.md`.
@@ -55,7 +55,7 @@ halves. ADR for the app split:
 ┌──────────────────────────────────────────────┐
 │  desktop (Tauri) · web (PWA) · android        │
 ├──────────────────────────────────────────────┤
-│  core/vault-core  (shared Rust engine)     │
+│  apps/core/vault-core  (shared Rust engine)     │
 │    vault      notes CRUD, FS scan            │
 │    git        GitBackend trait               │
 │               ├ gix: objects/fetch/merge     │
@@ -64,7 +64,7 @@ halves. ADR for the app split:
 │    sync       state machine + recovery       │
 │    db         SQLite journal + conflicts     │
 ├──────────────────────────────────────────────┤
-│  core/vault-core  bin: vault-cli           │
+│  apps/core/vault-core  bin: vault-cli           │
 │    (test harness + crash-injection tests)    │
 └──────────────────────────────────────────────┘
 Files + SQLite index per vault · standard Git remote · single main branch

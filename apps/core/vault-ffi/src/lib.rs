@@ -130,7 +130,7 @@ pub struct SearchHit {
 }
 
 // Every operation delegates to vault-client (Phase A consolidation):
-// containment, assembly, and classification live in core/, this crate is
+// containment, assembly, and classification live in apps/core/, this crate is
 // only marshalling. No Vault::open, no fs access, no logic here.
 
 fn to_client_creds(credentials: Option<&VaultCredentials>) -> Option<vault_client::Credentials> {

@@ -1,6 +1,6 @@
 /**
  * `.quireignore` exclusions for the web backend — a TypeScript port of
- * `core/vault-core/src/exclude.rs` (same rule semantics: last match wins,
+ * `apps/core/vault-core/src/exclude.rs` (same rule semantics: last match wins,
  * `!` negates, trailing `/` is dir-only, a pattern containing `/` is
  * anchored at the vault root, `*`/`?` within a segment, `**` whole
  * segment). Glob matching is DP-based (no exponential backtracking).

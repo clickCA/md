@@ -6,7 +6,7 @@ Home of the desktop app and the web build
 
 |                | Desktop (Tauri)                                                                    |
 | -------------- | ---------------------------------------------------------------------------------- |
-| Shell          | `src-tauri/` — thin commands delegating to `core/vault-client` ops (`docs/api.md`) |
+| Shell          | `src-tauri/` — thin commands delegating to `apps/core/vault-client` ops (`docs/api.md`) |
 | Frontend entry | `index.html` + `vite.config.ts` (port 1420)                                        |
 | Run / build    | `make desktop` · `make desktop-build`                                              |
 

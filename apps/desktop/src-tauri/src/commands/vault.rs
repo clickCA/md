@@ -1,7 +1,7 @@
 //! Vault lifecycle (probe / create / open) and synchronization commands.
 //!
 //! Thin Tauri wrappers over `vault-client` (Phase A consolidation): all
-//! domain assembly lives in `core/vault-client`; this module only adapts
+//! domain assembly lives in `apps/core/vault-client`; this module only adapts
 //! Tauri app-data paths in/out and hops to the blocking pool.
 
 use std::path::PathBuf;

@@ -17,7 +17,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        // The engine ships as libvault_ffi.so (core/vault-ffi, arm64).
+        // The engine ships as libvault_ffi.so (apps/core/vault-ffi, arm64).
         // ABI filters keep the debug APK to the shipped architecture.
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -64,8 +64,8 @@ android {
         getByName("main") {
             // UniFFI-generated Kotlin bindings (make gen-bindings).
             java.srcDirs(
-                "../../../generated/kotlin-bindings",
-                "../../../generated/design-tokens",
+                "../../generated/kotlin-bindings",
+                "../../generated/design-tokens",
             )
         }
     }
@@ -92,5 +92,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     // Engine: libvault_ffi.so is staged into src/main/jniLibs/arm64-v8a/
-    // by `make android-native-lib` (built from core/vault-ffi).
+    // by `make android-native-lib` (built from apps/core/vault-ffi).
 }

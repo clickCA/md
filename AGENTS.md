@@ -1,7 +1,7 @@
 # AGENTS.md — working rules for coding agents (and humans) in this repo
 
 `md` is a personal Markdown vault: Tauri desktop + web React UI (`apps/desktop/src`) and a native Android shell on a shared Rust
-core (`core/vault-core/`), plus an Astro landing page (`apps/landing/`). Notes are
+core (`apps/core/vault-core/`), plus an Astro landing page (`apps/landing/`). Notes are
 plain files; syncing is any standard git remote; conflicts become conflict-copies.
 
 ## Command map — `make` owns orchestration
@@ -30,18 +30,18 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 
 ## Language & code rules
 
-### Rust (`core/`, `apps/desktop/src-tauri/`)
-- Edition 2024 (`core/*`, `apps/desktop/src-tauri/`) / workspace conventions in `Cargo.toml`; warnings are
+### Rust (`apps/core/`, `apps/desktop/src-tauri/`)
+- Edition 2024 (`apps/core/*`, `apps/desktop/src-tauri/`) / workspace conventions in `Cargo.toml`; warnings are
   errors (`-D warnings`) — fix lints, don't `#[allow]` past them without a comment
   explaining why.
 - Keep the engine UI-free: `vault-core` never imports Tauri/React concerns; UI ⇄
   core talks only through `vault-client` (stateless ops / `VaultSession`),
   documented in `docs/api.md`. Tauri commands (`apps/desktop/src-tauri`) and
   the web-mode shim delegate to `vault-client` — new application assembly
-  belongs in `core/vault-client`, never in shells.
+  belongs in `apps/core/vault-client`, never in shells.
   REL-11 path containment lives in `vault-core` (`resolve_inside`) — do not
   re-implement it in adapters.
-- New engine behavior ships with tests in `core/vault-core/tests/` (sync state
+- New engine behavior ships with tests in `apps/core/vault-core/tests/` (sync state
   machine changes: cover crash/kill convergence — see `kill_tests.rs`).
 - Rustfmt is law (`cargo fmt`); keep `Cargo.lock` committed and consistent —
   `cargo tree -q >/dev/null` after any manifest edit.

@@ -16,7 +16,7 @@ vault-client = { version = "0.1.0", path = "../vault-client" }
 md-syntax = { version = "0.1.0", path = "../md-syntax" }
 anyhow = { workspace = true }
 serde = { version = "1", features = ["derive"] }
-# UniFFI typed bindings (Kotlin generated into generated/kotlin-bindings/).
+# UniFFI typed bindings (Kotlin generated into apps/generated/kotlin-bindings/).
 uniffi = { version = "0.33", features = ["bindgen", "cli"] }
 
 [dev-dependencies]

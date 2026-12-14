@@ -1,7 +1,7 @@
 # apps/
 
 The three applications. Everything else in the repo either serves these
-apps (`core/`, `generated/`) or documents them (`docs/`).
+apps (`apps/core/`, `apps/generated/`) or documents them (`docs/`).
 
 | Folder | Future repo | Stack | Run |
 | --- | --- | --- | --- |

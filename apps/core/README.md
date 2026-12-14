@@ -1,4 +1,4 @@
-# core/ — shared Rust engine (future `md-core` repo)
+# apps/core/ — shared Rust engine (future `md-core` repo)
 
 All domain logic. Zero UI, zero Tauri/React — every crate is buildable
 and testable headlessly (`cargo test -p vault-core`).
