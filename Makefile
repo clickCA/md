@@ -38,13 +38,13 @@ setup: ## Install dependencies (pnpm + cargo fetch)
 	$(CARGO) fetch --locked
 
 dev: ## Run the web app dev server (shared React UI + browser backend; alias of dev-web, http://localhost:1421)
-	$(PNPM) --filter md-desktop dev:web
+	$(PNPM) --filter md-web dev
 
 dev-landing: ## Run the landing page dev server
 	$(PNPM) --filter md-landing dev
 
 dev-web: ## Run the browser (web/PWA) build of the app (http://localhost:1421)
-	$(PNPM) --filter md-desktop dev:web
+	$(PNPM) --filter md-web dev
 
 desktop: ## Run the Tauri desktop app in dev (same React UI, native Rust shell; http://localhost:1420)
 	$(PNPM) --filter md-desktop exec tauri dev
@@ -79,13 +79,13 @@ format-check-rust:
 typecheck: ## TypeScript check, no emit
 	$(PNPM) typecheck
 
-test: test-js test-rust test-web ## Run all tests (Vitest + cargo)
+test: test-js test-rust ## Run all tests (Vitest + cargo)
 
-test-js: ## Vitest, single run
+test-js: ## Vitest, single run (UI browser suite + web backend suite)
 	$(PNPM) test
 
 test-web: ## Browser-vault backend tests for the web build (Vitest, node)
-	$(PNPM) --filter md-desktop test:web
+	$(PNPM) --filter md-web test:web
 
 test-rust: ## cargo test over the workspace
 	$(CARGO) test --workspace
@@ -101,20 +101,20 @@ build-js: ## Frontend production build
 build-landing: ## Build the landing page (static site in apps/landing/dist)
 	$(PNPM) build:landing
 
-build-web: ## Web/PWA bundle (apps/desktop/dist-web) for the Worker deployment
-	$(PNPM) --filter md-desktop build:web
+build-web: ## Web/PWA bundle (apps/web/dist-web) for the Worker deployment
+	$(PNPM) --filter md-web build
 
 deploy-web: ## Deploy the web build to Cloudflare Workers (needs wrangler login)
-	$(PNPM) --filter md-desktop deploy:web
+	$(PNPM) --filter md-web deploy:web
 
 web-smoke: build-web ## Boot the built web app in Chromium and create a vault end to end
-	$(PNPM) --filter md-desktop exec node e2e/web-smoke.mjs
+	$(PNPM) --filter md-web exec node e2e/web-smoke.mjs
 
 build-rust: ## Compile the Rust workspace
 	$(CARGO) build --workspace
 
 bundle-check: ## Enforce the frontend bundle budget (run after make build-js)
-	$(PNPM) --filter md-desktop size
+	$(PNPM) --filter md-web size
 
 supply-chain: ## Rust supply-chain policy (cargo-deny: advisories, licenses, bans, sources) — needs cargo-deny
 	$(CARGO) deny check
@@ -239,4 +239,4 @@ check: lint format-check typecheck test build build-landing bundle-check ## Full
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
-	rm -rf apps/desktop/dist-web apps/desktop/dist apps/landing/dist dist-release
+	rm -rf apps/web/dist-web apps/desktop/dist apps/landing/dist dist-release

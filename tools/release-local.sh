@@ -23,7 +23,7 @@ fi
 
 # 2. Web PWA bundle.
 make build-web >/dev/null
-tar -czf "$OUT/md-web-native.tar.gz" -C apps/desktop/dist-web .
+tar -czf "$OUT/md-web-native.tar.gz" -C apps/web/dist-web .
 
 # 3. Android APK (debug build if present).
 APK="apps/android/app/build/outputs/apk/debug/app-debug.apk"

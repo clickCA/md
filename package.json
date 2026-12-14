@@ -4,15 +4,15 @@
   "version": "0.1.0",
   "description": "Local-first Markdown vault with real Git sync (monorepo root)",
   "scripts": {
-    "dev": "pnpm --filter md-desktop dev:web",
+    "dev": "pnpm --filter md-web dev",
     "dev:landing": "pnpm --filter md-landing dev",
-    "build": "pnpm --filter md-desktop build:web",
+    "build": "pnpm --filter md-web build",
     "build:landing": "pnpm --filter md-landing build",
-    "test": "pnpm --filter md-desktop test:run",
-    "lint": "pnpm --filter md-desktop lint",
-    "format": "pnpm --filter md-desktop format",
-    "format:check": "pnpm --filter md-desktop format:check",
-    "typecheck": "pnpm --filter md-desktop typecheck"
+    "test": "pnpm --filter @md/ui --filter md-web test",
+    "lint": "pnpm --filter @md/ui --filter md-web --filter md-desktop lint",
+    "format": "pnpm --filter @md/ui --filter md-web --filter md-desktop format",
+    "format:check": "pnpm --filter @md/ui --filter md-web --filter md-desktop format:check",
+    "typecheck": "pnpm --filter @md/ui --filter md-web --filter md-desktop typecheck"
   },
   "packageManager": "pnpm@12.9.1",
   "engines": {

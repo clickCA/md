@@ -1,21 +1,12 @@
-# Desktop + Web — Tauri app and PWA (React + Vite)
+# Desktop — Tauri host for `@md/ui`
 
-Home of the desktop app and the web build
-(`docs/adr/2026-12-14-tauri-desktop-native-android.md`). One React UI
-(`src/`), two shells:
+The Windows/macOS/Linux app (`docs/adr/2026-12-14-tauri-desktop-native-android.md`).
 
-|                | Desktop (Tauri)                                                                         |
-| -------------- | --------------------------------------------------------------------------------------- |
-| Shell          | `src-tauri/` — thin commands delegating to `core/vault-client` ops (`docs/api.md`) |
-| Frontend entry | `index.html` + `vite.config.ts` (port 1420)                                             |
-| Run / build    | `make desktop` · `make desktop-build`                                                   |
+| Path                            | What                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| `src/main.tsx`                  | Thin entry: mounts `@md/ui`                                                   |
+| `index.html` + `vite.config.ts` | Desktop frontend build (port 1420)                                            |
+| `src-tauri/`                    | Thin Rust shell; commands delegate to `core/vault-client` ops (`docs/api.md`) |
 
-|                 | Web PWA                                                                                 |
-| --------------- | --------------------------------------------------------------------------------------- |
-| Entry / public  | `web/index.html`, `web/public/` (manifest, service worker)                              |
-| Browser backend | `web/src/` (OPFS vault; `@tauri-apps/*` modules shimmed to `invoke()` handlers)         |
-| Worker          | `worker/index.ts` (serves `dist-web/` + `/api/health`), config in `wrangler.toml`       |
-| Run / build     | `make dev` → http://localhost:1421 · `make build-web` → `dist-web/` · `make deploy-web` |
-| Tests           | `make test-web` (backend unit tests) · `make web-smoke` (Chromium e2e)                  |
-
-Details: `docs/WEB.md` (web), `docs/RUNNING.md` §1–2 (both).
+The shared React UI lives in `packages/ui`; the browser host lives in
+`apps/web`. Run: `make desktop` · `make desktop-build`.

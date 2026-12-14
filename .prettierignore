@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+**/dist/
+**/dist-web/
+**/node_modules/
+docs/adr/
+apps/desktop/src-tauri/
+apps/android/generated/
+packages/ui/src/components/quire/vaultCorpus.generated.ts

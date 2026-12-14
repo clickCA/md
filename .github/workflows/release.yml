@@ -142,7 +142,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           make build-web
-          tar -czf md-web-native.tar.gz -C apps/desktop/dist-web .
+          tar -czf md-web-native.tar.gz -C apps/web/dist-web .
       - name: Wait for the release, then upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 /* Same design system as the web app — the single source of truth is
-   apps/desktop/src/theme.css, so the landing can never drift from the
+   packages/ui/src/theme.css, so the landing can never drift from the
    product's palette. */
-@import "../../../desktop/src/theme.css";
+@import "../../../../packages/ui/src/theme.css";
 
 @layer base {
   html {
