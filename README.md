@@ -30,23 +30,27 @@ again as of 2026-12-14 — see the ADR above.
 ## Repository map
 
 ```
-apps/                     ← md-desktop / md-android (future repo split)
-├── desktop/              ←   Tauri 2 shell (src-tauri) + React UI, also the web PWA (OPFS backend + Worker)
-├── android/              ←   Jetpack Compose over UniFFI
-├── landing/              ←   Astro landing page
-├── core/                 ←   all domain logic (Rust, zero UI)
-│   ├── vault-core/       ←     engine: vault, git sync, merge, search, history
-│   ├── vault-client/     ←     application assembly (ops + VaultSession + DTOs)
-│   ├── vault-ffi/        ←     UniFFI facade for Android
-│   └── vault-wasm/       ←     planned web binding (see docs/adr/2026-12-14-*.md)
-└── generated/            ←   generated outputs (bindings + tokens, never hand-edit)
-docs/  scripts/  bench/   ← docs, release tooling, perf budget
+apps/                     ← only shipping hosts
+├── desktop/              ←   Tauri 2 host (src-tauri shell, mounts @md/ui)
+├── web/                  ←   browser/PWA host (OPFS backend + Worker, mounts @md/ui)
+├── android/              ←   Jetpack Compose over UniFFI (+ generated/ bindings)
+└── landing/              ←   Astro landing page
+packages/ui/              ← @md/ui: shared React UI + browser tests
+core/                     ← all domain logic (Rust, zero UI)
+├── vault-core/           ←   engine: vault, git sync, merge, search, history
+├── vault-client/         ←   application assembly (ops + VaultSession + DTOs)
+├── vault-ffi/            ←   UniFFI facade for Android
+└── vault-wasm/           ←   planned web binding (see docs/adr/2026-12-14-*.md)
+contracts/                ← hand-maintained token sources (tokens.json)
+tools/                    ← Rust codegen + local release assembler
+docs/  bench/             ← docs and perf budget
 ```
 
 Every folder carries its own `README.md` explaining what belongs
 there — start with `apps/README.md` / `core/README.md` for the two
 halves. ADR for the app split:
-`docs/adr/2026-12-14-tauri-desktop-native-android.md`; layering rules:
+`docs/adr/2026-12-14-tauri-desktop-native-android.md`; folder placement:
+`docs/adr/2026-12-14-repository-layout.md`; layering rules:
 `docs/ARCHITECTURE.md`.
 
 ## Architecture

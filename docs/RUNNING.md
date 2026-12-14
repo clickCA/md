@@ -1,8 +1,9 @@
 # Running md locally — desktop, web, Android
 
 One `make` entry point per app, from the repo root. `make` with no
-arguments lists all targets. Apps: `apps/desktop` (Tauri + web PWA,
-same React UI), `apps/android` (Compose), `apps/landing` (Astro).
+arguments lists all targets. Apps: `apps/desktop` (Tauri host), `apps/web`
+(PWA host) — both mount `packages/ui` — `apps/android` (Compose),
+`apps/landing` (Astro).
 Decision: `docs/adr/2026-12-14-tauri-desktop-native-android.md`.
 
 ## 0. One-time setup (all apps)
@@ -49,7 +50,7 @@ make dev        # alias: make dev-web
 - Stop: `Ctrl+C`. Port 1421 is strict — if it is taken, the server exits
   with an error instead of picking another port; free the port and retry.
 
-Production bundle: `make build-web` → `apps/desktop/dist-web`, served by
+Production bundle: `make build-web` → `apps/web/dist-web`, served by
 the Cloudflare Worker (`make deploy-web`) or any static host.
 
 ## 2. Desktop (Tauri) — the local app

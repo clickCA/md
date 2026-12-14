@@ -228,7 +228,7 @@ generate: ## Regenerate design tokens and UniFFI Kotlin bindings
 
 generate-check: ## Fail when generated outputs drift from their sources
 	$(MAKE) generate
-	@drift="$$(git status --porcelain -- apps/android/generated)"; \
+	@drift="$$(git status --porcelain -- apps/android/generated packages/ui/src/tokens.generated.css)"; \
 	if [ -n "$$drift" ]; then echo "generated outputs drift:"; echo "$$drift"; exit 1; fi; \
 	echo "generated outputs in sync"
 

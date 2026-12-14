@@ -7,8 +7,8 @@ const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 /**
  * Web build: the same React UI, with the Tauri boundary swapped for the
- * browser backend (see `web/src`). `--mode web` flips `isWeb` in
- * `src/lib/platform.ts`, so the app uses the sandboxed vault manager instead
+ * browser backend (see `src/`). `--mode web` flips `isWeb` in
+ * `packages/ui/src/lib/platform.ts`, so the app uses the sandboxed vault manager instead
  * of the native folder picker.
  */
 export default defineConfig({

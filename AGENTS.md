@@ -1,8 +1,10 @@
 # AGENTS.md — working rules for coding agents (and humans) in this repo
 
-`md` is a personal Markdown vault: Tauri desktop + web React UI (`apps/desktop/src`) and a native Android shell on a shared Rust
-core (`core/vault-core/`), plus an Astro landing page (`apps/landing/`). Notes are
-plain files; syncing is any standard git remote; conflicts become conflict-copies.
+`md` is a personal Markdown vault: Tauri desktop and web hosts mount the shared
+React UI (`packages/ui/`), Android is a native shell, and all domain logic lives
+in the shared Rust core (`core/`), plus an Astro landing page (`apps/landing/`).
+Notes are plain files; syncing is any standard git remote; conflicts become
+conflict-copies.
 
 ## Command map — `make` owns orchestration
 
@@ -25,8 +27,21 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
   | Build | `make build` | `vite build` + `cargo build` |
 
 - `make check` = all of the above. **A change is not done until `make check` is green.**
-- JS: pnpm only, workspace filters (`pnpm --filter md-desktop …`). Rust: cargo directly
-  (`make test-rust` etc. wrap it). Never add npm/yarn scripts.
+- JS: pnpm only, workspace filters (`pnpm --filter @md/ui …`, `md-web`,
+  `md-desktop`). Rust: cargo directly (`make test-rust` etc. wrap it). Never add
+  npm/yarn scripts.
+
+## Repository layout
+
+- `apps/` holds only shipping hosts: `desktop` (Tauri), `web` (PWA), `android`,
+  and `landing`. `packages/` holds JS workspace libraries with a real consumer
+  (`@md/ui`); shared lint/format/tsconfig lives at the repo root.
+- `core/` is the Rust engine. `contracts/` holds hand-maintained non-code
+  sources (currently design tokens). `tools/` holds non-shipping generators and
+  release tooling (`md-codegen`); `make` stays the only task entry point.
+- Generated outputs sit beside their sole consumer and carry an `@@generated`
+  header; never hand-edit them. A new top-level folder needs an ADR
+  (`docs/adr/2026-12-14-repository-layout.md`).
 
 ## Language & code rules
 
@@ -46,7 +61,7 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 - Rustfmt is law (`cargo fmt`); keep `Cargo.lock` committed and consistent —
   `cargo tree -q >/dev/null` after any manifest edit.
 
-### TypeScript / React (`apps/desktop/src`)
+### TypeScript / React (`packages/ui/`, `apps/web/`, `apps/desktop/src/`)
 - TypeScript 7 (native) for `tsc`; **oxlint** for linting (`.oxlintrc.json`) — do
   not reintroduce ESLint/typescript-eslint (TS 7 has no API for it; see commit
   `99048ff`).
@@ -58,9 +73,10 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
   Playwright Chromium). Add tests for viewer/editor behavior changes.
 
 ### Landing (`apps/landing/`)
-- Astro + Tailwind; reuse tokens from `apps/desktop/src/theme.css` — don't fork
-  the design system. Rebuild `apps/landing/dist` (`pnpm build:landing`) whenever
-  `apps/landing/src` changes; `dist` is committed on purpose.
+- Astro + Tailwind; reuse `packages/ui/src/theme.css` (generated token values
+  come from `contracts/tokens.json`) — don't fork the design system. Rebuild
+  `apps/landing/dist` (`pnpm build:landing`) whenever `apps/landing/src`
+  changes; `dist` is committed on purpose.
 
 ## Git, branches, commits
 
@@ -71,7 +87,7 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
   commit; explain *why* in the body when it isn't obvious.
 - Never commit: keystores/signing material (`*.jks`, `keystore.properties`),
   generated Android build outputs (`apps/android/app/build`), or personal note content
-  (`apps/desktop/src/components/quire/vaultCorpus.generated.ts` — it's gitignored;
+  (`packages/ui/src/components/quire/vaultCorpus.generated.ts` — it's gitignored;
   keep it that way).
 
 ## Versioning & releases (read `docs/RELEASING.md` before shipping)

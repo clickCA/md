@@ -65,7 +65,7 @@ android {
             // UniFFI bindings + generated design tokens (make generate).
             java.srcDirs(
                 "src/main/java",
-                "../../generated",
+                "../generated",
             )
         }
     }

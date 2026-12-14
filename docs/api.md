@@ -334,7 +334,7 @@ config; Quire never holds API keys.
 ## Boundary rules
 
 1. All cross-boundary DTOs are camelCase and defined once per side
-   (`core/vault-client/src/dto.rs` ⇄ `apps/desktop/src/types.ts`).
+   (`core/vault-client/src/dto.rs` ⇄ `packages/ui/src/types.ts`).
 2. The UI never touches the filesystem or Git directly — every effect goes through a
    command listed here (Tauri plugins for dialogs/opener/clipboard-manager/updater/process
    are the only exceptions). The agent commands spawn the user's _own_ coding-agent CLI as an

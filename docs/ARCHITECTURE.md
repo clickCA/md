@@ -3,34 +3,43 @@
 **Status:** Authoritative. TDLib-style layering adopted 2026-12-13
 (`docs/adr/2026-12-13-tdlib-vault-client-architecture.md`); app split
 amended 2026-12-14 (`docs/adr/2026-12-14-tauri-desktop-native-android.md`):
-one Rust application core, Tauri desktop + web (shared React UI),
-native Android.
+one Rust application core, Tauri desktop + web hosts over the shared
+`@md/ui` package, native Android. Folder placement is governed by
+`docs/adr/2026-12-14-repository-layout.md`.
 
 ## Repository layout
 
 ```
 md/
-├── apps/
-│   ├── desktop/                 ← Tauri 2 desktop (src-tauri) + same React UI
-│   │                              in web/PWA mode (+ OPFS backend + Worker)
+├── apps/                        ← only shipping hosts
+│   ├── desktop/                 ← Tauri 2 host (entry + src-tauri shell)
+│   ├── web/                     ← browser/PWA host (OPFS backend + Worker)
 │   ├── android/                 ← Kotlin/Compose over UniFFI VaultSession
-│   ├── landing/                 ← Astro site
-│   ├── core/                    ← all domain logic (Rust, zero UI/Tauri)
-│   │   ├── vault-core/          ←   engine: vault lifecycle, git sync/merge,
-│   │   │                            search index, exclusions, history, journal
-│   │   ├── vault-client/        ←   application layer ("TDLib client"):
-│   │   │                            ops + DTOs + VaultSession
-│   │   ├── vault-ffi/           ←   UniFFI exports for Android (Kotlin bindings)
-│   │   ├── md-syntax/           ←   pure Markdown spans/outline/links/diff
-│   │   └── vault-wasm/          ←   md-syntax for the browser (planned)
-│   └── generated/               ← generated outputs: kotlin-bindings/, design-tokens/
+│   │   └── generated/           ← UniFFI bindings + Tokens.kt (make generate)
+│   └── landing/                 ← Astro site
+├── packages/
+│   └── ui/                      ← @md/ui: shared React app + browser tests
+├── core/                        ← all domain logic (Rust, zero UI/Tauri)
+│   ├── vault-core/              ←   engine: vault lifecycle, git sync/merge,
+│   │                                search index, exclusions, history, journal
+│   ├── vault-client/            ←   application layer ("TDLib client"):
+│   │                                ops + DTOs + VaultSession
+│   ├── vault-ffi/               ←   UniFFI exports for Android (Kotlin bindings)
+│   ├── md-syntax/               ←   pure Markdown spans/outline/links/diff
+│   └── vault-wasm/              ←   md-syntax for the browser (planned)
+├── contracts/
+│   └── tokens.json              ← canonical design tokens (generated to CSS/Kotlin)
+├── tools/
+│   └── md-codegen/              ← Rust generators (make generate)
 └── docs/                        ← adr/, api.md, NATIVE_PLAN.md, WEB.md
 ```
 
 ## Layers and dependency direction
 
 ```
-apps/desktop (Tauri shell → vault-client directly; web mode → OPFS backend)
+packages/ui (@md/ui — shared React UI)
+  ├── apps/desktop (Tauri host → vault-client directly)
+  └── apps/web (PWA host → OPFS backend)
 apps/android (Compose)
       │  UniFFI generated Kotlin bindings (Android only)
       ▼
@@ -49,9 +58,10 @@ core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 conta
 
 Desktop is Tauri again (2026-12-14, superseding the alpha.13 deletion):
 `apps/desktop/src-tauri` commands are thin delegates over
-`core/vault-client` ops — the same surface the web mode shims in
+`core/vault-client` ops — the same surface the web host shims in
 TypeScript and Android consumes via UniFFI. The React UI lives in
-`apps/desktop/src` and is shared by desktop and web verbatim.
+`packages/ui` (`@md/ui`) and is mounted verbatim by the desktop and web
+hosts.
 
 **Rules (enforced by review, documented here per FND-09):**
 
@@ -70,7 +80,7 @@ TypeScript and Android consumes via UniFFI. The React UI lives in
 5. Frontend shared helpers (`src/lib/*`) stay pure TypeScript — no Tauri `invoke` calls
    except `lib/ipc.ts`-style adapters and components that own their data loading.
 
-### Android shell behavior — historical (deleted Tauri app, `apps/desktop/src` lineage)
+### Android shell behavior — historical (deleted Tauri app, `packages/ui` lineage)
 
 - **Edge-to-edge:** `MainActivity` calls `enableEdgeToEdge()` and the web page uses
   `viewport-fit=cover`, so the app draws behind the Android status bar; every
