@@ -60,7 +60,7 @@ make desktop-build  # release bundle for this OS → target/release/bundle/
 ```
 
 - Same React UI as the web PWA, but commands run in-process against
-  `apps/core/vault-client` (real folders, git sync, agent CLIs).
+  `core/vault-client` (real folders, git sync, agent CLIs).
 - Linux needs the WebKitGTK/GTK dev libraries (§0) and a display
   (`$DISPLAY`/`$WAYLAND_DISPLAY`); SSH needs `ssh -X` or Wayland.
 - The binary is the workspace `md-desktop` crate

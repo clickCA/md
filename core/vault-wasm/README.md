@@ -1,6 +1,6 @@
-# apps/core/vault-wasm — web binding for the shared core
+# core/vault-wasm — web binding for the shared core
 
-wasm-bindgen surface over the pure `apps/core/md-syntax` primitives (JSON
+wasm-bindgen surface over the pure `core/md-syntax` primitives (JSON
 in/out: `md_parse_spans_json`, `md_extract_outline_json`,
 `md_extract_links_json`, `md_diff_lines_json`, `md_protocol_version`).
 Build: `cargo build -p vault-wasm --target wasm32-unknown-unknown`.

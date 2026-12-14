@@ -24,7 +24,7 @@ BENCH_WORDS ?= 120
 ANDROID_AVD    ?= mdtest35
 ANDROID_SERIAL ?= emulator-5554
 
-.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust build-ffi android-ffi-lib android-app android-run android-emulator android-emulator-stop gen-bindings gen-tokens release-local \
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust build-ffi android-ffi-lib android-app android-run android-emulator android-emulator-stop generate generate-check release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
@@ -90,7 +90,7 @@ test-web: ## Browser-vault backend tests for the web build (Vitest, node)
 test-rust: ## cargo test over the workspace
 	$(CARGO) test --workspace
 
-test-ffi: ## cargo test for the Android FFI facade (apps/core/vault-ffi)
+test-ffi: ## cargo test for the Android FFI facade (core/vault-ffi)
 	$(CARGO) test -p vault-ffi
 
 build: build-js build-rust build-web ## Build everything
@@ -219,14 +219,21 @@ android-emulator-stop: ## Stop the Android emulator gracefully (ANDROID_SERIAL=e
 	done; \
 	echo "android-emulator-stop: still shutting down — check '$$ADB devices'" >&2; exit 1
 
-gen-tokens: ## Regenerate design tokens (CSS + Kotlin) from apps/generated/design-tokens/tokens.json
-	node scripts/gen-tokens.mjs
+generate: ## Regenerate design tokens and UniFFI Kotlin bindings
+	$(CARGO) run -q -p md-codegen tokens
+	$(CARGO) build -q -p vault-ffi
+	$(CARGO) run -q -p vault-ffi --bin uniffi-bindgen -- generate \
+	  --library target/debug/libvault_ffi.so --language kotlin \
+	  --out-dir apps/android/generated/kotlin-bindings
 
-gen-bindings: ## Regenerate UniFFI Kotlin bindings into apps/generated/kotlin-bindings/
-	./scripts/gen-bindings.sh
+generate-check: ## Fail when generated outputs drift from their sources
+	$(MAKE) generate
+	@drift="$$(git status --porcelain -- apps/android/generated)"; \
+	if [ -n "$$drift" ]; then echo "generated outputs drift:"; echo "$$drift"; exit 1; fi; \
+	echo "generated outputs in sync"
 
 release-local: ## Assemble local release artifacts (desktop + web + android) into dist-release/
-	./scripts/release-local.sh
+	./tools/release-local.sh
 
 check: lint format-check typecheck test build build-landing bundle-check ## Full verification suite (mirrors CI)
 

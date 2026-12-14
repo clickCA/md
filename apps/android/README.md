@@ -2,7 +2,7 @@
 
 The native mobile app (decision: `docs/adr/2026-12-14-tauri-desktop-native-android.md`).
 Compose (Material 3) UI calling the Rust core through UniFFI-generated
-Kotlin bindings (`apps/generated/kotlin-bindings/`): `VaultSession` for the
+Kotlin bindings (`apps/android/generated/kotlin-bindings/`): `VaultSession` for the
 live workspace plus stateless free ops. `libvault_ffi.so` (arm64) is
 staged into `jniLibs/arm64-v8a` by `make android-ffi-lib`; JNA loads it
 for the bindings.

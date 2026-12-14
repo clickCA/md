@@ -1,7 +1,7 @@
 # apps/desktop/src-tauri — Tauri desktop shell (Rust)
 
 Thin native shell for Windows/macOS/Linux. Every command delegates to
-`apps/core/vault-client` ops — **no domain logic, no filesystem/Git access
+`core/vault-client` ops — **no domain logic, no filesystem/Git access
 in this folder** (path containment REL-11 lives in `vault-core`).
 
 | Path | What |

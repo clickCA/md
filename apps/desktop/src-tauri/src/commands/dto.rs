@@ -1,4 +1,4 @@
-//! Wire DTOs are owned by `vault-client` (`apps/core/vault-client/src/dto.rs`)
+//! Wire DTOs are owned by `vault-client` (`core/vault-client/src/dto.rs`)
 //! since the Phase A consolidation — this module re-exports them so the
 //! command signatures stay unchanged, and keeps only the Tauri-side
 //! credential argument shape.

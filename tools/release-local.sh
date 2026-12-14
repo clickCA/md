@@ -41,7 +41,7 @@ fi
 cat > "$OUT/RELEASE_NOTES.md" <<EOF
 # md $VERSION — Tauri desktop + native Android, shared Rust core
 
-apps/core/ owns all domain logic (Rust); desktop is a Tauri shell over
+core/ owns all domain logic (Rust); desktop is a Tauri shell over
 vault-client, Android is Compose over vault-ffi (UniFFI), web is the
 same React UI on the OPFS browser backend. Sync is git, client-side.
 

@@ -34,14 +34,14 @@ apps/desktop (Tauri shell → vault-client directly; web mode → OPFS backend)
 apps/android (Compose)
       │  UniFFI generated Kotlin bindings (Android only)
       ▼
-apps/core/vault-ffi            thin export layer: UniFFI, zero logic
+core/vault-ffi            thin export layer: UniFFI, zero logic
       │
       ▼
-apps/core/vault-client         application assembly: VaultSession + ops + DTOs + ClientError
+core/vault-client         application assembly: VaultSession + ops + DTOs + ClientError
       │  search/notes/git/history ops, auto-sync, watcher, events
-      ├── apps/core/md-syntax    pure Markdown primitives (spans/outline/links/diff)
+      ├── core/md-syntax    pure Markdown primitives (spans/outline/links/diff)
       ▼
-apps/core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 containment
+core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 containment
       ├── gix + git2/libgit2  transports (in-process, never a git subprocess)
       ├── rusqlite            journal/conflicts/index (rebuildable)
       └── imara-diff          merge + line diffs
@@ -49,7 +49,7 @@ apps/core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 
 
 Desktop is Tauri again (2026-12-14, superseding the alpha.13 deletion):
 `apps/desktop/src-tauri` commands are thin delegates over
-`apps/core/vault-client` ops — the same surface the web mode shims in
+`core/vault-client` ops — the same surface the web mode shims in
 TypeScript and Android consumes via UniFFI. The React UI lives in
 `apps/desktop/src` and is shared by desktop and web verbatim.
 

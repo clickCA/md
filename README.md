@@ -44,7 +44,7 @@ docs/  scripts/  bench/   ← docs, release tooling, perf budget
 ```
 
 Every folder carries its own `README.md` explaining what belongs
-there — start with `apps/README.md` / `apps/core/README.md` for the two
+there — start with `apps/README.md` / `core/README.md` for the two
 halves. ADR for the app split:
 `docs/adr/2026-12-14-tauri-desktop-native-android.md`; layering rules:
 `docs/ARCHITECTURE.md`.
@@ -55,7 +55,7 @@ halves. ADR for the app split:
 ┌──────────────────────────────────────────────┐
 │  desktop (Tauri) · web (PWA) · android        │
 ├──────────────────────────────────────────────┤
-│  apps/core/vault-core  (shared Rust engine)     │
+│  core/vault-core  (shared Rust engine)     │
 │    vault      notes CRUD, FS scan            │
 │    git        GitBackend trait               │
 │               ├ gix: objects/fetch/merge     │
@@ -64,7 +64,7 @@ halves. ADR for the app split:
 │    sync       state machine + recovery       │
 │    db         SQLite journal + conflicts     │
 ├──────────────────────────────────────────────┤
-│  apps/core/vault-core  bin: vault-cli           │
+│  core/vault-core  bin: vault-cli           │
 │    (test harness + crash-injection tests)    │
 └──────────────────────────────────────────────┘
 Files + SQLite index per vault · standard Git remote · single main branch

@@ -121,7 +121,7 @@ Gap: fault injection exists only in-test; nothing runs the expensive tiers regul
   and the cycle is linear per run; the crash tests prove recovery at every state. An
   enum adds type safety but no user-visible guarantee — revisit only when a
   non-linear cycle (e.g. parallel remotes) is actually introduced.
-- **Repo restructure** (`apps/` + `apps/generated/` split): already adjudicated by
-  `ARCHITECTURE.md` (FND-09) — modules stay together until a real boundary benefit.
+- **More repo restructuring**: the layout is settled in `docs/ARCHITECTURE.md`
+  and the repository-layout ADR; revisit only when a real boundary benefit appears.
 - **Filesystem watcher**: convergence-not-instantaneity is the documented design;
   revisit only if users report staleness on desktop.

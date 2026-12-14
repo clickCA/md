@@ -1,4 +1,4 @@
-# apps/core/vault-ffi — UniFFI facade for Android
+# core/vault-ffi — UniFFI facade for Android
 
 Synchronous, typed export layer over `vault-client` for the one
 remaining native shell: Android (`apps/android`). No logic of its
@@ -9,8 +9,8 @@ must invoke off the main thread).
 | --- | --- |
 | `src/lib.rs` | Stateless ops (create/probe/clone, note CRUD, search, sync) mirroring `docs/api.md` |
 | `src/uniffi_api.rs` | UniFFI-exported free functions + error mapping to `VaultClientError` |
-| `src/bin/` | `uniffi-bindgen` binary used by `scripts/gen-bindings.sh` |
+| `src/bin/` | `uniffi-bindgen` binary used by the `make generate` target |
 
-Output lands in `apps/generated/kotlin-bindings/` (`make gen-bindings`,
+Output lands in `apps/android/generated/kotlin-bindings/` (`make generate`,
 CI drift-checks). The old JSON C ABI/JNI shim was deleted 2026-12-14 —
 Android uses UniFFI types (incl. `VaultSession` from `vault-client`) only.
