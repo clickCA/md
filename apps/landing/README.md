@@ -1,7 +1,7 @@
 # Landing — Astro site
 
-Astro + Tailwind marketing page (moved from `landing/` in the Phase 1
-native restructure, `docs/NATIVE_PLAN.md`).
+Astro + Tailwind marketing/download page
+(`docs/adr/2026-12-14-tauri-desktop-native-android.md`).
 
 | | |
 | --- | --- |

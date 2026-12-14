@@ -1,14 +1,20 @@
-# Android — Kotlin + Jetpack Compose, JNI engine
+# Android — Kotlin + Jetpack Compose, UniFFI engine
 
-Native Android app per `docs/NATIVE_PLAN.md` (VetCare architecture):
-Compose (Material 3) UI calling `core/vault-ffi` through its JNI bridge
-(`Java_com_clickca_md_VaultFfi_nativeCall`, `libvault_ffi.so` staged into
-`jniLibs/arm64-v8a` by `make android-ffi-lib`; UniFFI-generated Kotlin
-bindings are the planned replacement for the hand-written JNI facade in
-`VaultFfi.kt`).
+The native mobile app (decision: `docs/adr/2026-12-14-tauri-desktop-native-android.md`).
+Compose (Material 3) UI calling the Rust core through UniFFI-generated
+Kotlin bindings (`generated/kotlin-bindings/`): `VaultSession` for the
+live workspace plus stateless free ops. `libvault_ffi.so` (arm64) is
+staged into `jniLibs/arm64-v8a` by `make android-ffi-lib`; JNA loads it
+for the bindings.
 
 | | |
 | --- | --- |
-| Build | `make android-app` (JDK 17 + Android SDK/NDK) |
+| Build | `make android-app` (JDK 17 + Android SDK/NDK; see `docs/RUNNING.md` §0/§4) |
+| Run | `make android-emulator` then `make android-run` (or attach a device) |
 | Storage | App sandbox `filesDir/vaults/default` (no raw-path picker) |
-| Status | ✅ debug APK builds locally; release signing is a gated CI step |
+| Scope | Capture/read/write/search/sync + styled preview from shared `md-syntax` spans. No agent panel/history UI (desktop-only surfaces) |
+| Status | ✅ debug APK builds locally + in CI (`android-ci.yml`); signed release is future work |
+
+The editor is a guarded-save plain text field with base-content
+tracking (`stale` = changed on disk → reload). A native-feeling
+editor surface is the known mobile polish backlog item.

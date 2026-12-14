@@ -43,8 +43,11 @@ generated/                ← generated outputs (bindings + tokens, never hand-e
 docs/  scripts/  bench/   ← docs, release tooling, perf budget
 ```
 
-Start at `docs/adr/2026-12-14-tauri-desktop-native-android.md` for the
-app split, `docs/ARCHITECTURE.md` for layering.
+Every folder carries its own `README.md` explaining what belongs
+there — start with `apps/README.md` / `core/README.md` for the two
+halves. ADR for the app split:
+`docs/adr/2026-12-14-tauri-desktop-native-android.md`; layering rules:
+`docs/ARCHITECTURE.md`.
 
 ## Architecture
 
