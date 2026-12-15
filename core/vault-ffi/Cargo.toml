@@ -25,7 +25,7 @@ uniffi = { version = "0.33", features = ["bindgen", "cli"] }
 # Android: JNI bridge used by platforms/android (Java_com_clickca_md_VaultFfi_nativeCall).
 # Mirrors the android-only deps vault-core already takes for TLS.
 [target.'cfg(target_os = "android")'.dependencies]
-jni = "0.21"
+jni = "0.22"
 
 [dev-dependencies]
 tempfile = { workspace = true }
