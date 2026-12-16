@@ -122,6 +122,48 @@ hosts.
   so is the outline inspector toggle. Don't render a toggle for a surface that
   can't appear.
 
+### Android shell behavior — Expo RN app (`apps/mobile`, #141)
+
+The RN replacements for the historical rules above; the WebView-era
+behaviour they preserve is specified in the historical section:
+
+- **Root layout:** `app/_layout.tsx` nests `GestureHandlerRootView` →
+  `SafeAreaProvider` → `ThemeProvider` → `OverlayStackProvider` → the
+  expo-router `Stack`. Edge-to-edge is the platform default at
+  targetSdk 36 (see the `app.config.ts` comment); screens that mount
+  at the top consume `useSafeAreaInsets()` themselves (the shell
+  header and drawer content do).
+- **System back:** `src/shell/OverlayStackProvider.tsx` owns one
+  `BackHandler` listener and a stack (`src/shell/overlayStack.ts`)
+  that overlays register with via `useBackClose(open, close)` — the
+  RN replacement for the history-entry trick. Back pops the topmost
+  overlay (drawer, sheets, dialogs) and only falls through to the
+  router default — pop the route, or leave the app at `/` — when
+  nothing is open. New overlays must call `useBackClose`.
+- **Mobile drawer:** `src/shell/ShellDrawer.tsx`
+  (`react-native-gesture-handler` + Reanimated, all motion on the UI
+  thread) keeps the historical gesture contract: 1:1 panel drag
+  rubber-banded past both edges, release snaps by velocity then
+  position, left-28px edge pull reveals a closed drawer, vertical
+  scrolling inside the panel stays native (`failOffsetY`). Spring
+  parameters live in `src/shell/drawerMath.ts`, ported from
+  `@md/shared`'s `spring.ts` family (open ~2% overshoot, close
+  near-critical); a light `expo-haptics` impact fires when a settle
+  spring finishes (`src/shell/haptics.ts`). The drawer registers
+  itself with the overlay stack while open and stays mounted
+  off-screen (removed from the accessibility tree) while closed.
+  Drawer content at `/` is a placeholder until the file tree (#144).
+- **Theme:** `src/theme/ThemeProvider.tsx` publishes the resolved
+  system scheme (`useColorScheme`, null-safe via `resolveScheme`),
+  the generated-token theme (`src/theme/theme.ts` over
+  `tokens.generated.ts` from #127) as NativeWind `--color-*`
+  variables painted on the provider's root view before children
+  mount — no light flash on a dark-mode launch — plus the matching
+  status-bar icon style. Screens read it with `useTheme()`.
+- **Dev screens stay reachable:** `/engine-spike` (vault-ffi bridge,
+  #126) and `/shell-spike` (shell feel, #129) are linked from the
+  shell and its drawer; they are scaffolding, not product UI.
+
 ## Build, quality gates, and CI
 
 | Concern        | Command (repo root)         | Notes                                           |

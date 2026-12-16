@@ -33,6 +33,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // and the share target for ACTION_SEND text/plain + text/markdown
     // (plugin adds the intent filters + singleTask MainActivity).
     "expo-background-task",
+    // #141: light impact when a drawer settle finishes (src/shell/haptics.ts).
+    "expo-haptics",
     "expo-secure-store",
     [
       "expo-share-intent",

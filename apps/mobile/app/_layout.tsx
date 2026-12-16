@@ -6,23 +6,36 @@ import "../src/lib/backgroundSync";
 
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { vars } from "nativewind";
-import { useColorScheme, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { themeVars } from "../src/theme/theme";
+import { OverlayStackProvider } from "../src/shell/OverlayStackProvider";
+import { ThemeProvider, useTheme } from "../src/theme/ThemeProvider";
 
+/** Status-bar icons follow the active scheme (legible edge-to-edge). */
+function ThemedStatusBar() {
+  const { statusBarStyle } = useTheme();
+  return <StatusBar style={statusBarStyle} />;
+}
+
+/**
+ * Root layout (#141 product shell): gesture-handler root, safe-area
+ * provider, system theme (applied before children paint, so no
+ * light/dark flash), the overlay stack that owns system back, then
+ * the expo-router stack. Pushed routes (dev spikes, credentials,
+ * share capture) inherit all of it.
+ */
 export default function RootLayout() {
-  const scheme = useColorScheme();
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <View style={[{ flex: 1 }, vars(themeVars(scheme))]}>
-        <SafeAreaProvider>
-          <Stack screenOptions={{ headerShown: false }} />
-          <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-        </SafeAreaProvider>
-      </View>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <OverlayStackProvider>
+            <Stack screenOptions={{ headerShown: false }} />
+            <ThemedStatusBar />
+          </OverlayStackProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }

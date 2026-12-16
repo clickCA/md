@@ -1,6 +1,14 @@
 import tailwindConfig from "../tailwind.config";
 import { dark, light } from "../src/theme/tokens.generated";
-import { darkTheme, lightTheme, themeForScheme, themes, themeVars } from "../src/theme/theme";
+import {
+  darkTheme,
+  lightTheme,
+  resolveScheme,
+  statusBarStyleForScheme,
+  themeForScheme,
+  themes,
+  themeVars,
+} from "../src/theme/theme";
 
 const lightTokens: Record<string, string> = light;
 const darkTokens: Record<string, string> = dark;
@@ -27,6 +35,17 @@ test("themeForScheme follows the scheme and defaults to light", () => {
   expect(themeForScheme(undefined)).toBe(lightTheme);
   expect(themes.dark).toBe(darkTheme);
   expect(themes.light).toBe(lightTheme);
+});
+
+test("resolveScheme pins a concrete scheme (no first-frame flash) and status bar follows it", () => {
+  expect(resolveScheme("dark")).toBe("dark");
+  expect(resolveScheme("light")).toBe("light");
+  expect(resolveScheme(null)).toBe("light");
+  expect(resolveScheme(undefined)).toBe("light");
+  // Dark scheme → light status-bar icons; light scheme → dark icons.
+  expect(statusBarStyleForScheme("dark")).toBe("light");
+  expect(statusBarStyleForScheme("light")).toBe("dark");
+  expect(statusBarStyleForScheme(null)).toBe("dark");
 });
 
 test("tailwind colours are CSS variables named after the theme colours", () => {

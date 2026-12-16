@@ -89,4 +89,18 @@ half; the desktop half stands) · **Plan:** `docs/NATIVE_PLAN.md`
 
 ### Shell feel
 
+- The #129 spike (`/shell-spike`: native drawer, system back, 2,000-row
+  FlashList, light/dark) was promoted into the product shell by #141:
+  `apps/mobile/app/index.tsx` + `src/shell/ShellDrawer.tsx`, the
+  `useBackClose` overlay stack replacing the WebView history-entry
+  trick, `ThemeProvider` over the #127 generated tokens, and an
+  `expo-haptics` tick on drawer settle. The spike routes stay
+  reachable as dev screens (`/shell-spike`, `/engine-spike`).
+- Budgets carried forward from the #129 proposal (cold start ≤ 2 s on
+  a mid-range device to interactive; drawer drag and list scroll
+  ≥ 60 fps with < 5% janky frames). **Not re-measured in #141** — no
+  emulator/device numbers were taken for that change; the Maestro
+  harness (#142) is the gate that turns these budgets into regression
+  checks (`am start -W`, `dumpsys gfxinfo`).
+
 ### Editor feel

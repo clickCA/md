@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Pressable, Text, useColorScheme, View } from "react-native";
+import { Pressable, Text, useColorScheme, View } from "react-native";
 
 import { FlashList } from "@shopify/flash-list";
 import { Menu, Moon, NotebookText, Sun, X } from "lucide-react-native";
@@ -7,15 +7,18 @@ import { vars } from "nativewind";
 
 import { generateBenchRows, type BenchRow } from "../src/shell/bench";
 import { ShellDrawer } from "../src/shell/ShellDrawer";
+import { useBackClose } from "../src/shell/OverlayStackProvider";
 import { themeForScheme, themeVars, type ColorScheme } from "../src/theme/theme";
 
 /**
- * Dev-only shell-feel spike route (#129) — not product UI (#141 replaces
- * this). Prototypes, with fake data only (no engine/vault on the path):
- * the native drawer (edge pull, rubber-band, velocity snap), system back
- * closing overlay → drawer → screen, a 2,000-row FlashList, light/dark
- * NativeWind theme and native press states. Measurements from this screen
- * are recorded in docs/adr/2026-12-15-expo-mobile-tauri-desktop.md.
+ * Dev-only shell-feel spike route (#129), kept reachable after #141
+ * promoted its drawer/back/theme into the product shell (`/`). Fake
+ * data only (no engine/vault on the path): the product drawer (edge
+ * pull, rubber-band, velocity snap), system back closing overlay →
+ * drawer → screen via the shared `useBackClose` overlay stack, a
+ * 2,000-row FlashList, light/dark NativeWind theme and native press
+ * states. Measurements from this screen were for the ADR spike
+ * outcomes in docs/adr/2026-12-15-expo-mobile-tauri-desktop.md.
  */
 
 const ROW_COUNT = 2000;
@@ -62,11 +65,11 @@ export default function ShellSpike() {
   const [firstListMs, setFirstListMs] = useState<number | null>(null);
   const listLoadLoggedRef = useRef(false);
 
-  // Keep the back handler reading current state without re-subscribing.
-  const stateRef = useRef({ drawerOpen, selected });
-  useEffect(() => {
-    stateRef.current = { drawerOpen, selected };
-  });
+  // System back via the root overlay stack: this screen's row-detail
+  // overlay registers here (topmost — child drawer registered first),
+  // the drawer registers itself; back pops the topmost, and with
+  // nothing open the router pops this dev route.
+  useBackClose(selected !== null, () => setSelected(null));
 
   const rows = useMemo(() => generateBenchRows(ROW_COUNT), []);
 
@@ -75,24 +78,6 @@ export default function ShellSpike() {
       `[shell-spike] jsMount performance.now=${performance.now().toFixed(1)}ms rows=${rows.length}`,
     );
   }, [rows.length]);
-
-  // System back: topmost overlay first, then the drawer, then let the
-  // router pop this dev route back to the engine-bridge screen.
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      const { drawerOpen: isDrawerOpen, selected: selectedRow } = stateRef.current;
-      if (selectedRow) {
-        setSelected(null);
-        return true;
-      }
-      if (isDrawerOpen) {
-        setDrawerOpen(false);
-        return true;
-      }
-      return false;
-    });
-    return () => subscription.remove();
-  }, []);
 
   const onListLoad = useCallback(() => {
     if (listLoadLoggedRef.current) return;
@@ -163,7 +148,7 @@ export default function ShellSpike() {
       </View>
 
       {/* Drawer (fake vault folders) */}
-      <ShellDrawer open={drawerOpen} onOpenChange={setDrawerOpen}>
+      <ShellDrawer open={drawerOpen} onOpenChange={setDrawerOpen} edgeStripTop={64}>
         <View className="flex-1 border-r border-border bg-sidebar px-4 pb-4 pt-12">
           <Text className="text-lg font-semibold text-sidebar-foreground">Vault</Text>
           <Text className="mt-1 text-xs text-muted-foreground">

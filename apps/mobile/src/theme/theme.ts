@@ -84,9 +84,28 @@ export type ColorScheme = keyof typeof themes;
 export type Theme = (typeof themes)[ColorScheme];
 export type ThemeColorName = keyof Theme;
 
+/**
+ * Resolve an unknown/null OS scheme to a concrete one. React Native's
+ * `useColorScheme` can return null before the appearance settles;
+ * callers (the theme provider) must still paint a definite scheme on
+ * the first frame rather than flashing.
+ */
+export function resolveScheme(scheme: ColorScheme | null | undefined): ColorScheme {
+  return scheme === "dark" ? "dark" : "light";
+}
+
 /** The active scheme's theme; an unknown/null scheme falls back to light. */
 export function themeForScheme(scheme: ColorScheme | null | undefined): Theme {
-  return scheme === "dark" ? darkTheme : lightTheme;
+  return resolveScheme(scheme) === "dark" ? darkTheme : lightTheme;
+}
+
+/**
+ * `expo-status-bar` style for a scheme: light icons on the dark
+ * background, dark icons on the light one, so the status bar stays
+ * legible edge-to-edge in both schemes.
+ */
+export function statusBarStyleForScheme(scheme: ColorScheme | null | undefined): "light" | "dark" {
+  return resolveScheme(scheme) === "dark" ? "light" : "dark";
 }
 
 /**
