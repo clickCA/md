@@ -15,10 +15,6 @@ pub mod dto;
 pub mod ops;
 pub mod session;
 
-// Per-crate UniFFI scaffolding (defines this crate's UniFfiTag, which
-// the Record/Object derives in this crate reference).
-uniffi::setup_scaffolding!();
-
 use serde::{Deserialize, Serialize};
 
 /// One error type for the whole client surface. `code` is the stable
@@ -76,64 +72,13 @@ impl From<std::io::Error> for ClientError {
 
 pub type ClientResult<T> = Result<T, ClientError>;
 
-/// Foreign-boundary error (UniFFI): one variant per `docs/api.md` code so
-/// Kotlin/Swift callers match exhaustively instead of string-matching.
-/// The JSON C ABI keeps using `ClientError`'s code strings.
-#[derive(Debug, Clone, thiserror::Error, uniffi::Error)]
-pub enum VaultClientError {
-    #[error("authentication required")]
-    Auth { detail: String },
-    #[error("{detail}")]
-    Vault { detail: String },
-    #[error("{detail}")]
-    PathEscape { detail: String },
-    #[error("{detail}")]
-    InvalidInput { detail: String },
-    #[error("{detail}")]
-    Io { detail: String },
-    #[error("{detail}")]
-    Internal { detail: String },
-    #[error("{detail}")]
-    Stale { detail: String },
-}
-
-impl VaultClientError {
-    pub fn code(&self) -> &'static str {
-        match self {
-            Self::Auth { .. } => "auth",
-            Self::Vault { .. } => "vault",
-            Self::PathEscape { .. } => "path-escape",
-            Self::InvalidInput { .. } => "invalid-input",
-            Self::Io { .. } => "io",
-            Self::Internal { .. } => "internal",
-            Self::Stale { .. } => "stale",
-        }
-    }
-}
-
-impl From<ClientError> for VaultClientError {
-    fn from(e: ClientError) -> Self {
-        match e.code.as_str() {
-            "auth" => Self::Auth { detail: e.message },
-            "path-escape" => Self::PathEscape { detail: e.message },
-            "invalid-input" => Self::InvalidInput { detail: e.message },
-            "io" => Self::Io { detail: e.message },
-            "internal" => Self::Internal { detail: e.message },
-            "stale" => Self::Stale { detail: e.message },
-            _ => Self::Vault { detail: e.message },
-        }
-    }
-}
-
-impl From<anyhow::Error> for VaultClientError {
-    fn from(e: anyhow::Error) -> Self {
-        ClientError::from(e).into()
-    }
-}
+// The typed foreign-boundary error enum lives in `core/vault-ffi`
+// (`vault_ffi::VaultClientError`, its sole foreign consumer); this
+// crate's error surface is `ClientError` above.
 
 /// Credentials for one sync/clone/git call. Used only for the duration of
 /// the call, never persisted or logged (same rule as `docs/api.md`).
-#[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Credentials {
     pub username: String,
