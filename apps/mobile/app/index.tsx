@@ -208,7 +208,10 @@ export default function Index() {
           >
             <Text className="text-center text-sm font-medium text-foreground">Switch vault…</Text>
           </Pressable>
-          <Link href="/dev" className="mt-4 text-primary">
+          <Link href="/background-sync" className="mt-4 text-primary">
+            Background sync →
+          </Link>
+          <Link href="/dev" className="mt-2 text-primary">
             Engine bridge dev screen →
           </Link>
         </View>
