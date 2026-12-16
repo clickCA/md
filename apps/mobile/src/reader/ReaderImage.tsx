@@ -1,0 +1,66 @@
+import { useEffect, useState } from "react";
+import { Image, Pressable, Text, View } from "react-native";
+
+export function ReaderImage({
+  src,
+  alt,
+  resolveImage,
+  onOpen,
+}: {
+  src: string;
+  alt: string;
+  resolveImage(src: string): Promise<string>;
+  onOpen(src: string, alt: string): void;
+}) {
+  const [state, setState] = useState<{ src: string; uri: string | null; failed: boolean }>({
+    src,
+    uri: null,
+    failed: false,
+  });
+  if (state.src !== src) {
+    setState({ src, uri: null, failed: false });
+  }
+  const { uri, failed } = state.src === src ? state : { uri: null, failed: false };
+
+  useEffect(() => {
+    let cancelled = false;
+    resolveImage(src)
+      .then((resolved) => {
+        if (!cancelled) setState({ src, uri: resolved, failed: false });
+      })
+      .catch(() => {
+        if (!cancelled) setState({ src, uri: null, failed: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolveImage, src]);
+
+  const label = alt.trim() || src.split("/").pop() || src;
+  return (
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={`Open image ${label}`}
+      onPress={() => onOpen(src, alt)}
+      className="my-2 overflow-hidden rounded-md border border-border bg-card"
+    >
+      {uri ? (
+        <Image
+          source={{ uri }}
+          accessibilityLabel={label}
+          style={{ width: "100%", height: 220 }}
+          resizeMode="contain"
+        />
+      ) : (
+        <View className="px-3 py-4">
+          <Text
+            selectable
+            className={failed ? "text-sm text-destructive" : "text-sm italic text-muted-foreground"}
+          >
+            {label}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
