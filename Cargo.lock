@@ -6678,6 +6678,7 @@ dependencies = [
  "anyhow",
  "md-syntax",
  "serde",
+ "serde_json",
  "tempfile",
  "uniffi",
  "vault-client",
