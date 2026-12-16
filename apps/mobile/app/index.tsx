@@ -199,6 +199,17 @@ export default function Index() {
           </View>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Sync"
+            onPress={() => {
+              setDrawerOpen(false);
+              router.push({ pathname: "/sync", params: { dir: mgr.dir } });
+            }}
+            className="mt-3 rounded-md border border-border bg-card px-3 py-2"
+          >
+            <Text className="text-center text-sm font-medium text-foreground">Sync</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Switch vault"
             onPress={() => {
               setDrawerOpen(false);
