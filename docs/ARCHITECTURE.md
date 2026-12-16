@@ -1,11 +1,14 @@
 # Architecture & Package Boundaries
 
 **Status:** Authoritative. TDLib-style layering adopted 2026-12-13
-(`docs/adr/2026-12-13-tdlib-vault-client-architecture.md`); app split
-amended 2026-12-14 (`docs/adr/2026-12-14-tauri-desktop-native-android.md`):
-one Rust application core, Tauri desktop + web hosts over the shared
-`@md/ui` package, native Android. Folder placement is governed by
-`docs/adr/2026-12-14-repository-layout.md` as amended by
+(`docs/adr/2026-12-13-tdlib-vault-client-architecture.md`); the app split
+was amended 2026-12-14 (`docs/adr/2026-12-14-tauri-desktop-native-android.md`,
+desktop half stands) and again 2026-12-15
+(`docs/adr/2026-12-15-expo-mobile-tauri-desktop.md`, Android half): one
+Rust application core, Tauri desktop + web PWA hosts mounting `@md/ui`
+over `@md/shared`, and the Expo React Native mobile app
+(`apps/mobile/`) over the `vault-ffi` JSON dispatcher. Folder placement
+is governed by `docs/adr/2026-12-14-repository-layout.md` as amended by
 `docs/adr/2026-12-16-root-consolidation.md`.
 
 ## Repository layout
@@ -15,38 +18,43 @@ md/
 ├── apps/                        ← only shipping hosts
 │   ├── desktop/                 ← Tauri 2 host (entry + src-tauri shell)
 │   ├── web/                     ← browser/PWA host (OPFS backend + Worker)
-│   ├── android/                 ← Kotlin/Compose over UniFFI VaultSession
-│   │   └── generated/           ← UniFFI bindings + Tokens.kt (make generate)
+│   ├── mobile/                  ← Expo / React Native host (CNG: no committed android/ or ios/)
+│   │   ├── app/                 ← expo-router routes
+│   │   ├── src/                 ← shell, theme, vault manager, JS adapters
+│   │   ├── modules/vault-ffi/   ← local Expo module over vault-ffi
+│   │   ├── generated/           ← Kotlin bindings (make generate)
+│   │   └── __tests__/           ← jest-expo tests
 │   └── landing/                 ← Astro site
 ├── packages/
-│   └── ui/                      ← @md/ui: shared React app + browser tests
+│   ├── ui/                      ← @md/ui: shared React app (desktop/web) + browser tests
+│   └── shared/                  ← @md/shared: DOM-free IPC contract + shared hooks
 ├── core/                        ← all domain logic (Rust, zero UI/Tauri)
 │   ├── vault-core/              ←   engine: vault lifecycle, git sync/merge,
 │   │                                search index, exclusions, history, journal
 │   ├── vault-client/            ←   application layer ("TDLib client"):
 │   │                                ops + DTOs + VaultSession
-│   ├── vault-ffi/               ←   UniFFI exports for Android (Kotlin bindings)
+│   ├── vault-ffi/               ←   JSON dispatcher (vault_invoke) + typed md-syntax exports
 │   ├── md-syntax/               ←   pure Markdown spans/outline/links/diff
-│   └── vault-wasm/              ←   md-syntax for the browser (planned)
+│   └── vault-wasm/              ←   md-syntax for the browser (wasm-bindgen JSON surface)
 ├── tools/                       ← non-shipping tooling, sources, budgets
 │   ├── contracts/
-│   │   └── tokens.json          ← canonical design tokens (generated to CSS/Kotlin)
+│   │   └── tokens.json          ← canonical design tokens (generated to CSS + RN tokens)
 │   ├── bench/
 │   │   └── budget.txt           ← nightly perf budget (`make bench-check`)
 │   └── md-codegen/              ← Rust generators (make generate)
-└── docs/                        ← adr/, api.md, NATIVE_PLAN.md, WEB.md
+└── docs/                        ← adr/ (index + archive/), api.md, NATIVE_PLAN.md, WEB.md
 ```
 
 ## Layers and dependency direction
 
 ```
-packages/ui (@md/ui — shared React UI)
+packages/ui (@md/ui — shared React UI, desktop/web) + packages/shared (@md/shared — DOM-free IPC contract + hooks)
   ├── apps/desktop (Tauri host → vault-client directly)
   └── apps/web (PWA host → OPFS backend)
-apps/android (Compose)
-      │  UniFFI generated Kotlin bindings (Android only)
+apps/mobile (Expo / React Native)
+      │  local Expo module (apps/mobile/modules/vault-ffi)
       ▼
-core/vault-ffi            thin export layer: UniFFI, zero logic
+core/vault-ffi            JSON dispatcher (vault_invoke / JsonVaultSession): routing only, zero logic
       │
       ▼
 core/vault-client         application assembly: VaultSession + ops + DTOs + ClientError
@@ -62,9 +70,12 @@ core/vault-core           domain engine: git, merge, FTS5, journal, REL-11 conta
 Desktop is Tauri again (2026-12-14, superseding the alpha.13 deletion):
 `apps/desktop/src-tauri` commands are thin delegates over
 `core/vault-client` ops — the same surface the web host shims in
-TypeScript and Android consumes via UniFFI. The React UI lives in
+TypeScript and the mobile host reaches through the `vault-ffi` JSON
+dispatcher via its local Expo module. The React UI lives in
 `packages/ui` (`@md/ui`) and is mounted verbatim by the desktop and web
-hosts.
+hosts; `@md/shared` holds the DOM-free contract and hooks both sides
+register their transport into. Mobile has its own React Native UI in
+`apps/mobile` — `@md/ui` carries no React Native code.
 
 **Rules (enforced by review, documented here per FND-09):**
 
@@ -116,7 +127,14 @@ hosts.
   plus the root background land in the same frame (no flash), and the
   status-bar icon style follows the resolved scheme.
 
-### Android shell behavior — historical (deleted Tauri app, `packages/ui` lineage)
+### Android shell behavior — historical spec (deleted Tauri app, `packages/ui` lineage)
+
+Retained as the historical spec for how the app should behave on a
+phone: the Expo shell above follows it through ported equivalents
+(overlay-stack back handling, the gesture drawer, safe-area
+compensation), and the web PWA on phones follows it directly through
+the `@md/ui` components below. New phone surfaces on either host
+should keep this intent.
 
 - **Edge-to-edge:** `MainActivity` calls `enableEdgeToEdge()` and the web page uses
   `viewport-fit=cover`, so the app draws behind the Android status bar; every
@@ -157,6 +175,7 @@ hosts.
 | Typecheck      | `make typecheck`            | `tsc --noEmit`                                  |
 | Lint / format  | `make lint` / `make format` | oxlint + Prettier (JS); clippy + rustfmt (Rust) |
 | Frontend tests | `make test-js`              | Vitest in Chromium (Playwright)                 |
+| Mobile tests   | `make test-mobile`          | jest-expo (React Native component tests)        |
 | Rust tests     | `make test-rust`            | workspace tests incl. crash-recovery suite      |
 | Build          | `make build`                | `vite build` + `cargo build`                    |
 | Bundle budget  | `make bundle-check`         | size-limit: entry + total JS after a build      |
@@ -165,7 +184,10 @@ hosts.
 
 CI runs the same gates on `ubuntu-latest` (`.github/workflows/ci.yml`; its
 Rust job apt-installs the Tauri/WebKitGTK dev libraries `md-desktop`
-needs), plus Android build gates in `.github/workflows/android-ci.yml`.
+needs). Mobile gates live in `.github/workflows/mobile-ci.yml`:
+`vault-ffi` test/clippy/fmt, the Kotlin binding drift check
+(`make generate`), and the Expo Android APK build (`make mobile-app`);
+`ci.yml` additionally runs the jest-expo smoke test (`make test-mobile`).
 The former `md-ci` builder image was removed — see
 `docs/adr/2026-12-13-remove-ci-builder-image.md`.
 
