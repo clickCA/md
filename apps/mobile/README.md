@@ -62,6 +62,11 @@ via `make test-mobile`.
   `vault_list {home}`, `vault_clone {home,url,name?,credentials?}`,
   `vault_make`, `vault_probe`); last-vault persistence
   (`md.lastVault` in SecureStore) and probe-gated reopen.
+- `app/history.tsx` + `src/history/` — history screen (#150): note and
+  vault scopes over `note_history`/`vault_history`, a revision diffed
+  against the current note with native diff rows (shared `@md/shared`
+  diff), and confirmed `note_restore`/`vault_restore` (the engine's
+  `stale` guard against unsaved edits surfaces inline — sync first).
 - `app/dev.tsx` — engine-bridge dev screen (#126) kept reachable for
   debugging the vault-ffi module and native integrations.
 - `src/shell/AppDrawer.tsx` + `drawerMath.ts` — native drawer
