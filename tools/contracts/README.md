@@ -1,4 +1,4 @@
-# contracts/
+# tools/contracts/
 
 Hand-maintained, platform-neutral sources that generators turn into per-app
 files. Nothing here is imported directly by an app.

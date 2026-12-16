@@ -40,12 +40,14 @@ conflict-copies.
   (Expo), and `landing`. `packages/` holds JS workspace libraries with a real consumer
   (`@md/ui`, plus `@md/shared` — the DOM-free IPC contract each host registers
   its transport into); shared lint/format/tsconfig lives at the repo root.
-- `core/` is the Rust engine. `contracts/` holds hand-maintained non-code
-  sources (currently design tokens). `tools/` holds non-shipping generators and
-  release tooling (`md-codegen`); `make` stays the only task entry point.
+- `core/` is the Rust engine. `tools/` holds non-shipping generators and
+  release tooling (`md-codegen`), hand-maintained non-code sources
+  (`tools/contracts/`, currently design tokens), and the perf budget
+  (`tools/bench/`); `make` stays the only task entry point.
 - Generated outputs sit beside their sole consumer and carry an `@@generated`
   header; never hand-edit them. A new top-level folder needs an ADR
-  (`docs/adr/2026-12-14-repository-layout.md`).
+  (`docs/adr/2026-12-14-repository-layout.md`, amended by
+  `docs/adr/2026-12-16-root-consolidation.md`).
 
 ## Language & code rules
 
@@ -78,7 +80,7 @@ conflict-copies.
 
 ### Landing (`apps/landing/`)
 - Astro + Tailwind; reuse `packages/ui/src/theme.css` (generated token values
-  come from `contracts/tokens.json`) — don't fork the design system. Rebuild
+  come from `tools/contracts/tokens.json`) — don't fork the design system. Rebuild
   `apps/landing/dist` (`pnpm build:landing`) whenever `apps/landing/src`
   changes; `dist` is committed on purpose.
 

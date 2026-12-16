@@ -1,7 +1,7 @@
 [package]
 name = "md-codegen"
 version = "0.1.0"
-description = "Generates per-app token files and test fixtures from contracts/"
+description = "Generates per-app token files and test fixtures from tools/contracts/"
 edition.workspace = true
 license.workspace = true
 

@@ -1,6 +1,6 @@
 /* Design-system core, shared by every surface that must look like `md`:
    the Tauri app, the web PWA, and the standalone landing page.
-   Token values are generated from contracts/tokens.json by tools/md-codegen.
+   Token values are generated from tools/contracts/tokens.json by tools/md-codegen.
    Only Tailwind mappings and theme-wide primitives live here; app shell
    chrome and component styles stay in each surface's own CSS. */
 

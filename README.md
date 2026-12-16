@@ -41,16 +41,16 @@ core/                     ← all domain logic (Rust, zero UI)
 ├── vault-client/         ←   application assembly (ops + VaultSession + DTOs)
 ├── vault-ffi/            ←   UniFFI facade for Android
 └── vault-wasm/           ←   planned web binding (see docs/adr/2026-12-14-*.md)
-contracts/                ← hand-maintained token sources (tokens.json)
-tools/                    ← Rust codegen + local release assembler
-docs/  bench/             ← docs and perf budget
+tools/                    ← Rust codegen, token sources (contracts/), perf budget (bench/)
+docs/                     ← docs and ADRs
 ```
 
 Every folder carries its own `README.md` explaining what belongs
 there — start with `apps/README.md` / `core/README.md` for the two
 halves. ADR for the app split:
 `docs/adr/2026-12-14-tauri-desktop-native-android.md`; folder placement:
-`docs/adr/2026-12-14-repository-layout.md`; layering rules:
+`docs/adr/2026-12-14-repository-layout.md` (amended by
+`docs/adr/2026-12-16-root-consolidation.md`); layering rules:
 `docs/ARCHITECTURE.md`.
 
 ## Architecture
