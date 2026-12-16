@@ -92,6 +92,8 @@ export function ImageViewer({ dir, images, index, onNavigate, onClose }: Props) 
   const count = images.length;
   const safeIndex = count === 0 ? 0 : Math.max(0, Math.min(index, count - 1));
   const current = count > 0 ? images[safeIndex] : null;
+  const src = current?.src ?? null;
+  const loadKey = JSON.stringify([dir, src]);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(IDENTITY);
@@ -103,6 +105,15 @@ export function ImageViewer({ dir, images, index, onNavigate, onClose }: Props) 
   const [dragging, setDragging] = useState(false);
   const [copied, setCopied] = useState(false);
   const [revealing, setRevealing] = useState(false);
+  const [prevLoadKey, setPrevLoadKey] = useState(loadKey);
+
+  if (loadKey !== prevLoadKey) {
+    setPrevLoadKey(loadKey);
+    setUrl(null);
+    setFailed(false);
+    setView(IDENTITY);
+    setFit(1);
+  }
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<Gesture>(idleGesture());
@@ -115,16 +126,10 @@ export function ImageViewer({ dir, images, index, onNavigate, onClose }: Props) 
 
   /* ── load the active image ─────────────────────────────────────────── */
 
-  const src = current?.src ?? null;
-
   useEffect(() => {
-    let cancelled = false;
-    setUrl(null);
-    setFailed(false);
     natRef.current = null;
-    setView(IDENTITY);
-    setFit(1);
     if (!src) return;
+    let cancelled = false;
     resolveImage(dir, src)
       .then((u) => {
         if (!cancelled) setUrl(u);

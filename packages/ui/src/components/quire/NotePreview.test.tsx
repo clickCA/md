@@ -88,6 +88,34 @@ describe("MarkdownPreview images", () => {
     expect(missing?.textContent).toBe("shot");
   });
 
+  it("re-resolves the same src when dir changes", async () => {
+    vi.mocked(invoke).mockImplementation(async (_cmd: unknown, args?: unknown) => {
+      const { dir } = (args ?? {}) as { dir?: string };
+      if (dir === "/vault") return "QUJD";
+      throw { code: "io", message: "nope" };
+    });
+    const content = "![shot](Images/Shot.png)\n";
+    const screen = await renderPreview({ file: { ...file, content } });
+    await expect.element(page.getByRole("img")).toBeInTheDocument();
+
+    await screen.rerender(
+      <MarkdownPreview
+        file={{ ...file, content }}
+        dir="/other"
+        onOpenLink={noop}
+        onToggleTask={noop}
+      />,
+    );
+    await expect.element(page.getByRole("img")).not.toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-image-state="missing"]')?.textContent).toBe("shot");
+    });
+    expect(invoke).toHaveBeenCalledWith("read_file_bytes", {
+      dir: "/other",
+      path: "Images/Shot.png",
+    });
+  });
+
   it("renders remote images without touching the vault", async () => {
     await renderPreview({
       file: { ...file, content: "![shot](https://example.com/a.png)\n" },
