@@ -18,11 +18,11 @@ Thin native shell: every command delegates to `core/vault-client` ops —
 REL-11 lives in `vault-core`). Linux build deps: WebKitGTK 4.1 + GTK 3
 dev libraries (see `docs/RUNNING.md` §0). Crate: `md-desktop`.
 
-| Path | What |
-| --- | --- |
-| `src-tauri/src/lib.rs` | App entry: plugins (opener/dialog/clipboard/updater/process), logging, command registry |
-| `src-tauri/src/main.rs` | Binary entry (`md_desktop_lib::run()`) |
-| `src-tauri/src/commands/` | One file per `docs/api.md` group: `vault`, `notes`, `git`, `fsx` (files/images), `agent` (spawns user CLIs — desktop-only), `ai` (inline AI via same CLIs), shared `mod.rs` (`blocking` pool, child-process helpers) |
-| `src-tauri/src/error.rs` | Structured `AppError` payloads (FND-13 codes) |
-| `src-tauri/capabilities/` | Tauri permissions for the main window |
-| `src-tauri/tauri.conf.json` | Bundle config: devUrl :1420, updater endpoints/pubkey, icons |
+| Path                        | What                                                                                                                                                                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src-tauri/src/lib.rs`      | App entry: plugins (opener/dialog/clipboard/updater/process), logging, command registry                                                                                                                              |
+| `src-tauri/src/main.rs`     | Binary entry (`md_desktop_lib::run()`)                                                                                                                                                                               |
+| `src-tauri/src/commands/`   | One file per `docs/api.md` group: `vault`, `notes`, `git`, `fsx` (files/images), `agent` (spawns user CLIs — desktop-only), `ai` (inline AI via same CLIs), shared `mod.rs` (`blocking` pool, child-process helpers) |
+| `src-tauri/src/error.rs`    | Structured `AppError` payloads (FND-13 codes)                                                                                                                                                                        |
+| `src-tauri/capabilities/`   | Tauri permissions for the main window                                                                                                                                                                                |
+| `src-tauri/tauri.conf.json` | Bundle config: devUrl :1420, updater endpoints/pubkey, icons                                                                                                                                                         |
