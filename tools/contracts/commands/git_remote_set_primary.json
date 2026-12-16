@@ -1,0 +1,34 @@
+{
+  "command": "git_remote_set_primary",
+  "setup": {
+    "remotes": {
+      "origin": "https://example.com/vault.git",
+      "mirror": "https://example.com/mirror.git"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "name": "mirror"
+      },
+      "expect": {
+        "resultSubset": {
+          "primary": "mirror",
+          "remotes": "$any"
+        }
+      }
+    },
+    {
+      "name": "unknown-remote",
+      "args": {
+        "dir": "$DIR",
+        "name": "nope"
+      },
+      "expect": {
+        "error": "vault"
+      }
+    }
+  ]
+}

@@ -8,7 +8,7 @@
  */
 
 import { register } from "../tauri/core";
-import { base, join, opfsFs, type WebFs } from "./fs";
+import { base, opfsFs, resolveInside, type WebFs } from "./fs";
 import { brokenLinks } from "./links";
 import {
   getSetting,
@@ -232,7 +232,7 @@ export function installWebBackend(options: WebBackendOptions = {}): void {
     return bytesToBase64(await vault.fs.readBytes(vault.abs(str(path))));
   });
 
-  register("vault_path", ({ dir, path }) => join(str(dir), str(path)));
+  register("vault_path", ({ dir, path }) => resolveInside(str(dir), str(path)));
 
   /* ── git ────────────────────────────────────────────────────────── */
 

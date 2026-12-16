@@ -1,0 +1,37 @@
+{
+  "command": "vault_restore",
+  "description": "Web vault restore is unavailable; excluded.",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    },
+    "sync": true,
+    "remoteUrl": "$REMOTE",
+    "remoteNotes": {}
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "oid": "$OID"
+      },
+      "expect": {
+        "result": null
+      },
+      "adapters": ["ffi", "tauri"]
+    },
+    {
+      "name": "blank-oid",
+      "args": {
+        "dir": "$DIR",
+        "oid": ""
+      },
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": ["ffi"]
+    }
+  ]
+}

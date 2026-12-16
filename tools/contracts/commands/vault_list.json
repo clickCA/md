@@ -1,0 +1,38 @@
+{
+  "command": "vault_list",
+  "description": "Tauri vault_list needs an AppHandle (sandboxed home); not exercised here.",
+  "dir": "$HOME/work",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "home": "$HOME"
+      },
+      "expect": {
+        "result": [
+          {
+            "name": "work",
+            "dir": "$HOME/work",
+            "remoteUrl": null,
+            "noteCount": 2
+          }
+        ]
+      },
+      "adapters": ["ffi", "web"]
+    },
+    {
+      "name": "missing-home",
+      "args": {},
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": ["ffi"]
+    }
+  ]
+}

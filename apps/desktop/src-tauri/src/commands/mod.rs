@@ -13,6 +13,9 @@
 //! argument names (camelCase) and DTO shapes are UI-visible API: change them
 //! in lockstep with `packages/ui/src/**` or not at all.
 
+#[cfg(test)]
+mod fixtures;
+
 pub mod agent;
 pub mod ai;
 pub mod dto;

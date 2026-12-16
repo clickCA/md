@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@md/shared": "workspace:*",
+    "@ronradtke/react-native-markdown-display": "9.0.3",
     "@shopify/flash-list": "2.3.3",
     "expo": "58.1.3",
     "expo-background-task": "58.0.14",
