@@ -1,0 +1,16 @@
+appId: com.clickca.md
+env:
+  METRO_URL: "http://127.0.0.1:8081"
+---
+# Timeout expiry fails the flow: this is the asserted emulator/debug cold-start budget (see README).
+- launchApp:
+    clearState: true
+# The dev client does not auto-connect from a deep link, so enter the Metro URL the make target serves (adb reverse tcp:8081).
+- longPressOn: "http://"
+- tapOn: "Select All"
+- inputText: "${METRO_URL}"
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "No vault open yet"
+    timeout: 20000
+- assertVisible: "No vault open yet"

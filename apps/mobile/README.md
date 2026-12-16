@@ -35,6 +35,55 @@ Builds need JDK 17 and the Android SDK from `~/Android/env.sh` (the make
 targets source it when present). `make check` runs the jest-expo smoke test
 via `make test-mobile`.
 
+## Maestro e2e (`make mobile-e2e`)
+
+Black-box device tests live in `e2e/` and drive the installed debug APK
+with [Maestro](https://docs.maestro.dev) over the React Native
+accessibility tree (the 2026-12-07 WebView harness needed CDP because
+the old shell exposed one opaque WebView node; the native shell is
+visible to Maestro again):
+
+```sh
+make android-emulator   # boot the AVD (once)
+make mobile-e2e         # build + install + run every flow in e2e/
+```
+
+`make mobile-e2e` owns the whole loop. Because the debug APK is a dev
+client, it also starts Metro on `:8081`, `adb reverse`s that port from
+the device/emulator, warms the JS bundle transform, and tears both down
+on exit; Maestro itself (installed by its CLI when missing) is the only
+driver. The same target runs in CI (the `Mobile e2e` job in
+`.github/workflows/mobile-ci.yml`, API 35 `google_apis` x86_64 emulator;
+Maestro artifacts upload on failure).
+
+Flows:
+
+- `01-cold-start.yaml` — `launchApp` with `clearState`, connect the dev
+  client to Metro (the flows type the URL into the dev launcher — a
+  deep link does not auto-connect on SDK 58), then the shell
+  (`No vault open yet`) must appear within the asserted cold-start
+  budget, enforced by `extendedWaitUntil` timing out at that budget.
+  The #129 spike proposed ≤ 2 s cold start on a mid-range device, but
+  its ADR budget headings were never filled in, and that number is a
+  device/release-build target: this harness asserts the budget a debug
+  dev-client build can actually meet on an emulator (JS fetched from
+  Metro, no Hermes bytecode) — **20 s** from connecting to the shell
+  (the make target pre-warms the bundle transform via the manifest's
+  `launchAsset` URL, so this measures launch, not first transform). To
+  verify the gate bites, lower `timeout` in the flow below the real
+  startup time and watch the flow fail.
+- `02-drawer-back.yaml` — swipe from the left edge opens the drawer,
+  system back (`pressKey: back`, i.e. KEYCODE_BACK /
+  `adb shell input keyevent 4`) closes it, and the app is still in the
+  foreground on the shell. Disabling the overlay back handling makes
+  this flow fail.
+- `helpers/disk-assert.sh` — shell-side assertions for later flows: a
+  Maestro flow cannot run `adb`, so a flow that writes to the vault
+  pairs its Maestro run with this helper, e.g.
+  `e2e/helpers/disk-assert.sh contains files/vaults/md/notes/hello.md "# Hello"`
+  (`exists` / `contains` / `cat` against the sandbox via
+  `adb shell run-as com.clickca.md`; debug APKs are debuggable).
+
 ## Layout
 
 - `app.config.ts` — Expo config: name `md`, `android.package`
@@ -69,6 +118,8 @@ via `make test-mobile`.
   `stale` guard against unsaved edits surfaces inline — sync first).
 - `app/dev.tsx` — engine-bridge dev screen (#126) kept reachable for
   debugging the vault-ffi module and native integrations.
+- `e2e/` — Maestro flows (`make mobile-e2e`, see above) plus the
+  `helpers/disk-assert.sh` sandbox-assertion helper for later flows.
 - `src/shell/AppDrawer.tsx` + `drawerMath.ts` — native drawer
   (gesture-handler + Reanimated): left 28px edge pull, 1:1 drag with
   rubber-banding past both edges, snap by release velocity then
