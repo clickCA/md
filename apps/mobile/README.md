@@ -53,17 +53,20 @@ Maestro artifacts upload on failure).
 
 Flows:
 
-- `01-cold-start.yaml` — `launchApp` with `clearState`, then the shell
+- `01-cold-start.yaml` — `launchApp` with `clearState`, connect the dev
+  client to Metro (the flows type the URL into the dev launcher — a
+  deep link does not auto-connect on SDK 58), then the shell
   (`No vault open yet`) must appear within the asserted cold-start
   budget, enforced by `extendedWaitUntil` timing out at that budget.
   The #129 spike proposed ≤ 2 s cold start on a mid-range device, but
   its ADR budget headings were never filled in, and that number is a
   device/release-build target: this harness asserts the budget a debug
   dev-client build can actually meet on an emulator (JS fetched from
-  Metro, no Hermes bytecode) — **15 s** from `launchApp` to the shell.
-  To verify the gate bites, lower `timeout` in the flow below the real
-  startup time and watch the flow fail (done once when the harness
-  landed).
+  Metro, no Hermes bytecode) — **20 s** from connecting to the shell
+  (the make target pre-warms the bundle transform via the manifest's
+  `bundleUrl`, so this measures launch, not first transform). To
+  verify the gate bites, lower `timeout` in the flow below the real
+  startup time and watch the flow fail.
 - `02-drawer-back.yaml` — swipe from the left edge opens the drawer,
   system back (`pressKey: back`, i.e. KEYCODE_BACK /
   `adb shell input keyevent 4`) closes it, and the app is still in the

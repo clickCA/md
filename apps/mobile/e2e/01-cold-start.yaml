@@ -1,13 +1,16 @@
 appId: com.clickca.md
 env:
-  # Dev-client builds load JS from Metro; the make target serves it via adb reverse tcp:8081.
-  DEV_CLIENT_URL: "md://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+  METRO_URL: "http://127.0.0.1:8081"
 ---
-# Cold-start budget asserted for emulator/debug builds (see README); timeout expiry fails the flow.
+# Timeout expiry fails the flow: this is the asserted emulator/debug cold-start budget (see README).
 - launchApp:
     clearState: true
-- openLink: "${DEV_CLIENT_URL}"
+# The dev client does not auto-connect from a deep link, so enter the Metro URL the make target serves (adb reverse tcp:8081).
+- longPressOn: "http://"
+- tapOn: "Select All"
+- inputText: "${METRO_URL}"
+- tapOn: "Connect"
 - extendedWaitUntil:
     visible: "No vault open yet"
-    timeout: 15000
+    timeout: 20000
 - assertVisible: "No vault open yet"

@@ -182,5 +182,6 @@ jobs:
           path: |
             ~/.maestro/tests
             /tmp/md-metro-e2e.log
+            /tmp/md-e2e-manifest.json
           if-no-files-found: ignore
           retention-days: 14
