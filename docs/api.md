@@ -61,12 +61,18 @@ errors use the codes above — unknown command → `internal`, malformed `args_j
 required statelessly; `root` accepted as an alias; session `invoke` ignores `dir`).
 
 Covered so far (the commands the FFI exported before the dispatcher, plus the
-vault-manager/folder/links set): `vault_make`, `vault_probe`, `vault_status`,
-`note_list`, `note_read`, `note_write`, `note_delete`, `note_move`, `search_notes`
-(optional `limit`), `vault_sync`, `vault_clone` (`{dir, remoteUrl?, credentials?}` →
-`Sync`, or the manager shape `{home, url, name?, credentials?}` → `VaultInfo`),
-`vault_path` (`{dir, path}` → `string`), `folder_create` (`{dir, path}` → `null`;
-a blank `path` is `invalid-input`), `broken_links` (`{dir}` → `BrokenLink[]`).
+vault-manager/folder/links set and the sync-options/file-image set): `vault_make`,
+`vault_probe`, `vault_status`, `note_list`, `note_read`, `note_write`, `note_delete`,
+`note_move`, `search_notes` (optional `limit`), `vault_sync`, `vault_clone`
+(`{dir, remoteUrl?, credentials?}` → `Sync`, or the manager shape
+`{home, url, name?, credentials?}` → `VaultInfo`), `vault_path` (`{dir, path}` →
+`string`), `folder_create` (`{dir, path}` → `null`; a blank `path` is
+`invalid-input`), `broken_links` (`{dir}` → `BrokenLink[]`),
+`vault_set_sync_excluded` (`{dir, on}` → `Status`; a missing `on` is
+`invalid-input`), `vault_sync_from` (`{dir, remote, credentials?}` → `Sync`; a
+missing/blank `remote` name is `invalid-input`), `read_file_bytes`
+(`{dir, path}` → base64 `string`, capped — see [Files & images](#files--images)),
+and `save_image` (`{dir, data, ext}` → vault-relative `string`).
 The shell-specific commands take the base directory explicitly on this surface —
 the native module owns the sandbox path: `vaults_home` and `default_vault_dir`
 take `{baseDir}` (`base`/`dir`/`root` accepted as aliases) and return
@@ -180,6 +186,15 @@ flag reflects the sync view so excluded edits never surface as pending.
 
 `read_file_bytes` and `vault_path` reject with `path-escape` when the resolved path
 leaves the vault root.
+
+On the JSON dispatcher (`vault-ffi`) only, `read_file_bytes` additionally refuses
+files larger than **25 MiB** (`MAX_READ_FILE_BYTES` = 26,214,400 bytes in
+`core/vault-ffi/src/dispatch.rs`) with `invalid-input`, checked from the file's
+metadata before the bytes are read and base64-encoded for the JSON transport. The
+Tauri command is uncapped. `save_image` on the dispatcher takes the same
+`{dir, data, ext}` base64 shape as Tauri and writes atomically under
+`assets/paste-<ms>.<ext>`, exactly as the Tauri command does (via
+`vault_client::ops::save_image`).
 
 ## Git state & actions
 

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vault_client::VaultClientError;
-use vault_ffi::dispatch::{JsonVaultSession, vault_invoke};
+use vault_ffi::dispatch::{JsonVaultSession, MAX_READ_FILE_BYTES, vault_invoke};
 
 fn call(command: &str, args: Value) -> Result<String, VaultClientError> {
     vault_invoke(command.to_string(), args.to_string())
@@ -646,5 +646,402 @@ fn session_dispatch_covers_manager_folder_and_links_commands() {
     assert_eq!(err.code(), "invalid-input");
     let err = invoke("folder_create", json!({ "path": "" }))
         .expect_err("session blank folder name must fail");
+    assert_eq!(err.code(), "invalid-input");
+}
+
+#[test]
+fn sync_options_and_image_commands_round_trip() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let primary = make_bare_remote(dir.path());
+    let primary_url = primary.to_string_lossy().into_owned();
+    let secondary = dir.path().join("secondary.git");
+    vault_core::Vault::create_remote(&secondary).expect("create secondary bare remote");
+    let secondary_url = secondary.to_string_lossy().into_owned();
+
+    // A feeder vault publishes the shared note to the secondary remote.
+    let feeder = dir.path().join("feeder");
+    let feeder_s = feeder.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": feeder_s, "remoteUrl": secondary_url }),
+    )
+    .expect("make feeder");
+    call_json(
+        "note_write",
+        json!({ "dir": feeder_s, "path": "shared.md", "content": "from secondary\n" }),
+    )
+    .expect("feeder writes shared note");
+    call_json("vault_sync", json!({ "dir": feeder_s })).expect("feeder syncs to secondary");
+
+    // The target's primary is `primary`; `upstream` (the secondary) is
+    // fetch-only for `vault_sync_from`.
+    let target = dir.path().join("target");
+    let target_s = target.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": target_s, "remoteUrl": primary_url }),
+    )
+    .expect("make target");
+    {
+        let mut vault = vault_core::Vault::open(&target).expect("open target");
+        vault
+            .add_remote("upstream", &secondary_url)
+            .expect("add upstream remote");
+    }
+
+    // vault_sync_from: fetch + merge FROM `upstream`, push to the primary.
+    let raw_sync_from = call(
+        "vault_sync_from",
+        json!({ "dir": target_s, "remote": "upstream" }),
+    )
+    .expect("vault_sync_from");
+    let sync_from: SyncShape =
+        serde_json::from_str(&raw_sync_from).expect("sync_from JSON is a SyncDto");
+    assert!(!sync_from.action.is_empty());
+    assert!(
+        sync_from.head.is_some(),
+        "sync_from lands a head: {sync_from:?}"
+    );
+    let read = call_json("note_read", json!({ "dir": target_s, "path": "shared.md" }))
+        .expect("read merged note");
+    assert_eq!(read, json!("from secondary\n"));
+
+    // The merge was pushed to the primary: a fresh clone of the primary
+    // carries the note (fetching from the still-empty primary alone
+    // could not have produced it).
+    let verify = dir.path().join("verify");
+    let verify_s = verify.to_string_lossy().into_owned();
+    call_json(
+        "vault_clone",
+        json!({ "dir": verify_s, "remoteUrl": primary_url }),
+    )
+    .expect("clone primary");
+    let cloned = call_json("note_read", json!({ "dir": verify_s, "path": "shared.md" }))
+        .expect("read note cloned from primary");
+    assert_eq!(cloned, json!("from secondary\n"));
+
+    // vault_set_sync_excluded: returns Status, toggle persists across calls.
+    let on = call_json(
+        "vault_set_sync_excluded",
+        json!({ "dir": target_s, "on": true }),
+    )
+    .expect("set sync excluded on");
+    assert_eq!(on["root"], target_s);
+    assert_eq!(on["syncExcluded"], true);
+    let status = call_json("vault_status", json!({ "dir": target_s })).expect("vault_status");
+    assert_eq!(status["syncExcluded"], true, "toggle persisted: {status}");
+    let off = call_json(
+        "vault_set_sync_excluded",
+        json!({ "dir": target_s, "on": false }),
+    )
+    .expect("set sync excluded off");
+    assert_eq!(off["syncExcluded"], false);
+    let status = call_json("vault_status", json!({ "dir": target_s })).expect("vault_status");
+    assert_eq!(status["syncExcluded"], false);
+
+    // save_image: base64 in, vault-relative `assets/paste-<ms>.<ext>` out,
+    // written under the vault exactly as the Tauri command writes it.
+    let raw_rel = call(
+        "save_image",
+        json!({ "dir": target_s, "data": "aGVsbG8=", "ext": "PNG" }),
+    )
+    .expect("save_image");
+    let rel: String = serde_json::from_str(&raw_rel).expect("save_image JSON is a string");
+    assert!(
+        rel.starts_with("assets/paste-"),
+        "saved under assets/: {rel}"
+    );
+    assert!(rel.ends_with(".png"), "extension lower-cased: {rel}");
+    assert_eq!(
+        std::fs::read(target.join(&rel)).expect("saved image on disk"),
+        b"hello"
+    );
+    // A second save (same-millisecond prone) must not overwrite the first.
+    let raw_rel2 = call(
+        "save_image",
+        json!({ "dir": target_s, "data": "d29ybGQ=", "ext": "png" }),
+    )
+    .expect("save_image second");
+    let rel2: String = serde_json::from_str(&raw_rel2).expect("second save JSON is a string");
+    assert_ne!(rel, rel2);
+    assert_eq!(
+        std::fs::read(target.join(&rel)).expect("first image intact"),
+        b"hello"
+    );
+    assert_eq!(
+        std::fs::read(target.join(&rel2)).expect("second image"),
+        b"world"
+    );
+
+    // read_file_bytes: base64 JSON string of the saved image, and of
+    // arbitrary binary content written directly into the vault.
+    let bytes = call_json("read_file_bytes", json!({ "dir": target_s, "path": rel }))
+        .expect("read_file_bytes saved image");
+    assert_eq!(bytes, json!("aGVsbG8="));
+    std::fs::write(target.join("assets/blob.bin"), [0x00u8, 0x01, 0x02, 0xff])
+        .expect("write binary blob");
+    let blob = call_json(
+        "read_file_bytes",
+        json!({ "dir": target_s, "path": "assets/blob.bin" }),
+    )
+    .expect("read_file_bytes binary blob");
+    assert_eq!(blob, json!("AAEC/w=="));
+}
+
+#[test]
+fn sync_options_and_image_error_cases() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+    call_json("vault_make", json!({ "dir": root_s })).expect("vault_make");
+    std::fs::write(dir.path().join("outside.png"), b"secret").expect("write outside file");
+
+    // path-escape: `../` climbs are refused by the engine underneath,
+    // for a plain parent climb and one hidden behind a subfolder alike.
+    assert_eq!(
+        err_code(
+            "read_file_bytes",
+            json!({ "dir": root_s, "path": "../outside.png" })
+        ),
+        "path-escape"
+    );
+    assert_eq!(
+        err_code(
+            "read_file_bytes",
+            json!({ "dir": root_s, "path": "assets/../../outside.png" })
+        ),
+        "path-escape"
+    );
+    // A symlinked file inside the vault pointing outside is an escape too.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.path().join("outside.png"), root.join("link.png"))
+            .expect("symlink outside file into vault");
+        assert_eq!(
+            err_code(
+                "read_file_bytes",
+                json!({ "dir": root_s, "path": "link.png" })
+            ),
+            "path-escape"
+        );
+    }
+
+    // Size cap: a file past MAX_READ_FILE_BYTES (sparse, so this stays
+    // cheap) is refused with `invalid-input` naming the limit, before
+    // any base64 payload is produced.
+    let big = std::fs::File::create(root.join("big.bin")).expect("create big file");
+    big.set_len(MAX_READ_FILE_BYTES + 1)
+        .expect("extend big file past the cap");
+    drop(big);
+    let err = call(
+        "read_file_bytes",
+        json!({ "dir": root_s, "path": "big.bin" }),
+    )
+    .expect_err("oversized read must fail");
+    assert_eq!(err.code(), "invalid-input");
+    assert!(
+        matches!(&err, VaultClientError::InvalidInput { detail } if detail.contains(&MAX_READ_FILE_BYTES.to_string())),
+        "cap error must name the limit: {err:?}"
+    );
+
+    // invalid-input: vault_set_sync_excluded needs an explicit `on`
+    // (missing or wrongly typed must not default to `false`).
+    assert_eq!(
+        err_code("vault_set_sync_excluded", json!({ "dir": root_s })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "vault_set_sync_excluded",
+            json!({ "dir": root_s, "on": "yes" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("vault_set_sync_excluded", json!({ "on": true })),
+        "invalid-input"
+    );
+
+    // invalid-input: vault_sync_from needs a non-blank remote name.
+    assert_eq!(
+        err_code("vault_sync_from", json!({ "dir": root_s })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("vault_sync_from", json!({ "dir": root_s, "remote": "  " })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("vault_sync_from", json!({ "remote": "upstream" })),
+        "invalid-input"
+    );
+
+    // invalid-input: save_image needs both `data` and `ext`, a decodable
+    // base64 payload, and an extension with at least one alphanumeric.
+    assert_eq!(
+        err_code("save_image", json!({ "dir": root_s, "ext": "png" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("save_image", json!({ "dir": root_s, "data": "aGVsbG8=" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "save_image",
+            json!({ "dir": root_s, "data": "not base64!!", "ext": "png" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "save_image",
+            json!({ "dir": root_s, "data": "aGVsbG8=", "ext": "!!!" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("save_image", json!({ "data": "aGVsbG8=", "ext": "png" })),
+        "invalid-input"
+    );
+
+    // invalid-input: read_file_bytes needs a dir (and a string path).
+    assert_eq!(
+        err_code("read_file_bytes", json!({ "path": "a.png" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("read_file_bytes", json!({ "dir": root_s, "path": 42 })),
+        "invalid-input"
+    );
+}
+
+#[test]
+fn session_dispatch_covers_sync_options_and_image_commands() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let primary = make_bare_remote(dir.path());
+    let primary_url = primary.to_string_lossy().into_owned();
+    let secondary = dir.path().join("secondary.git");
+    vault_core::Vault::create_remote(&secondary).expect("create secondary bare remote");
+    let secondary_url = secondary.to_string_lossy().into_owned();
+
+    // Feeder publishes to the secondary; the session vault takes its
+    // primary from `primary` and fetches from `upstream` (secondary).
+    let feeder = dir.path().join("feeder");
+    let feeder_s = feeder.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": feeder_s, "remoteUrl": secondary_url }),
+    )
+    .expect("make feeder");
+    call_json(
+        "note_write",
+        json!({ "dir": feeder_s, "path": "shared.md", "content": "from secondary\n" }),
+    )
+    .expect("feeder writes shared note");
+    call_json("vault_sync", json!({ "dir": feeder_s })).expect("feeder syncs to secondary");
+
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": root_s, "remoteUrl": primary_url }),
+    )
+    .expect("make session vault");
+    {
+        let mut vault = vault_core::Vault::open(&root).expect("open session vault");
+        vault
+            .add_remote("upstream", &secondary_url)
+            .expect("add upstream remote");
+    }
+    std::fs::write(dir.path().join("outside.png"), b"secret").expect("write outside file");
+
+    let session = JsonVaultSession::open(root_s.clone()).expect("session open");
+    let invoke = |command: &str, args: Value| -> Result<Value, VaultClientError> {
+        let raw = session.invoke(command.to_string(), args.to_string())?;
+        Ok(serde_json::from_str(&raw).expect("result must be JSON"))
+    };
+
+    // Vault-bound commands use the session root (no `dir` needed).
+    let on = invoke("vault_set_sync_excluded", json!({ "on": true }))
+        .expect("session vault_set_sync_excluded on");
+    assert_eq!(on["root"], root_s);
+    assert_eq!(on["syncExcluded"], true);
+    let status = invoke("vault_status", json!({})).expect("session vault_status");
+    assert_eq!(
+        status["syncExcluded"], true,
+        "toggle visible to session: {status}"
+    );
+    let off = invoke("vault_set_sync_excluded", json!({ "on": false }))
+        .expect("session vault_set_sync_excluded off");
+    assert_eq!(off["syncExcluded"], false);
+
+    let sync_from = invoke("vault_sync_from", json!({ "remote": "upstream" }))
+        .expect("session vault_sync_from");
+    assert!(
+        !sync_from["action"].as_str().expect("action").is_empty(),
+        "{sync_from}"
+    );
+    assert!(
+        sync_from["head"].is_string(),
+        "sync_from lands a head: {sync_from}"
+    );
+    assert_eq!(
+        invoke("note_read", json!({ "path": "shared.md" })).expect("read merged note"),
+        json!("from secondary\n")
+    );
+
+    let rel = invoke("save_image", json!({ "data": "aGVsbG8=", "ext": "jpg" }))
+        .expect("session save_image");
+    let rel = rel
+        .as_str()
+        .expect("save_image returns a string")
+        .to_string();
+    assert!(
+        rel.starts_with("assets/paste-") && rel.ends_with(".jpg"),
+        "{rel}"
+    );
+    assert_eq!(
+        std::fs::read(root.join(&rel)).expect("saved image"),
+        b"hello"
+    );
+    assert_eq!(
+        invoke("read_file_bytes", json!({ "path": rel })).expect("session read_file_bytes"),
+        json!("aGVsbG8=")
+    );
+
+    // The session merge reached the primary remote.
+    let verify = dir.path().join("verify");
+    let verify_s = verify.to_string_lossy().into_owned();
+    call_json(
+        "vault_clone",
+        json!({ "dir": verify_s, "remoteUrl": primary_url }),
+    )
+    .expect("clone primary");
+    assert_eq!(
+        call_json("note_read", json!({ "dir": verify_s, "path": "shared.md" }))
+            .expect("read note cloned from primary"),
+        json!("from secondary\n")
+    );
+
+    // Errors through the session carry the same codes.
+    let err = invoke("read_file_bytes", json!({ "path": "../outside.png" }))
+        .expect_err("session path-escape must fail");
+    assert_eq!(err.code(), "path-escape");
+    let big = std::fs::File::create(root.join("big.bin")).expect("create big file");
+    big.set_len(MAX_READ_FILE_BYTES + 1)
+        .expect("extend big file past the cap");
+    drop(big);
+    let err = invoke("read_file_bytes", json!({ "path": "big.bin" }))
+        .expect_err("session oversized read must fail");
+    assert_eq!(err.code(), "invalid-input");
+    let err =
+        invoke("vault_set_sync_excluded", json!({})).expect_err("session missing `on` must fail");
+    assert_eq!(err.code(), "invalid-input");
+    let err = invoke("vault_sync_from", json!({ "remote": "  " }))
+        .expect_err("session blank remote must fail");
+    assert_eq!(err.code(), "invalid-input");
+    let err =
+        invoke("save_image", json!({ "ext": "png" })).expect_err("session missing data must fail");
     assert_eq!(err.code(), "invalid-input");
 }
