@@ -45,6 +45,69 @@ jest.mock("expo-haptics", () => ({
   impactAsync: jest.fn(async () => undefined),
 }));
 
+jest.mock("../modules/vault-ffi/src/VaultFfiModule", () => ({
+  __esModule: true,
+  default: {
+    invoke: jest.fn(async (command: string) => {
+      switch (command) {
+        case "vaults_home":
+          return JSON.stringify("/data/files/vaults");
+        case "vault_list":
+          return "[]";
+        case "vault_probe":
+          return JSON.stringify({
+            exists: false,
+            isVault: false,
+            remoteUrl: null,
+            noteCount: null,
+          });
+        case "note_list":
+        case "note_snapshot":
+          return "[]";
+        case "vault_status":
+          return JSON.stringify({
+            root: "/v",
+            head: null,
+            remoteMain: null,
+            pending: false,
+            syncExcluded: false,
+            conflicts: [],
+            lastRun: null,
+          });
+        case "git_state_cmd":
+          return JSON.stringify({
+            remoteUrl: null,
+            branch: "main",
+            head: null,
+            remote: null,
+            relation: "no-remote",
+          });
+        default:
+          return "null";
+      }
+    }),
+    sessionOpen: jest.fn(async (root: string) => root),
+    sessionInvoke: jest.fn(async () => "null"),
+    sessionClose: jest.fn(async () => undefined),
+    defaultVaultDir: jest.fn(() => "/data/files/vaults/default"),
+    sandboxDir: jest.fn(() => "/data/files"),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
+}));
+
+jest.mock("expo-secure-store", () => {
+  const data = new Map<string, string>();
+  return {
+    getItemAsync: jest.fn(async (key: string) => data.get(key) ?? null),
+    setItemAsync: jest.fn(async (key: string, value: string) => {
+      data.set(key, value);
+    }),
+    deleteItemAsync: jest.fn(async (key: string) => {
+      data.delete(key);
+    }),
+  };
+});
+
 import Index from "../app/index";
 import { OverlayStackProvider } from "../src/shell/OverlayStackProvider";
 import { ThemeProvider } from "../src/theme/ThemeProvider";
@@ -66,9 +129,9 @@ function collectStrings(node: JsonNode, acc: string[]): string[] {
   return acc;
 }
 
-test("app shell home renders inside the root providers", () => {
+test("first launch boots the vault manager to the welcome screen (#143)", async () => {
   let tree!: TestRenderer.ReactTestRenderer;
-  TestRenderer.act(() => {
+  await TestRenderer.act(async () => {
     tree = TestRenderer.create(
       <ThemeProvider schemeOverride="light">
         <SafeAreaProvider
@@ -84,9 +147,11 @@ test("app shell home renders inside the root providers", () => {
       </ThemeProvider>,
     );
   });
+  await TestRenderer.act(async () => {});
   const text = collectStrings(tree.toJSON(), []).join(" ");
   expect(text).toContain("md");
-  expect(text).toContain("No vault open yet");
+  expect(text).toContain("Create new vault");
+  expect(text).toContain("Clone from URL");
   TestRenderer.act(() => {
     tree.unmount();
   });
