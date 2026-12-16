@@ -55,6 +55,15 @@ module.exports = {
         code: ["JetBrainsMono_400Regular"],
         "code-medium": ["JetBrainsMono_500Medium"],
       },
+      // `@md/ui` derives its radii from --radius (0.375rem) in theme.css:
+      // sm 3.6px, md 4.8px, lg 6px, xl 8.4px. NativeWind's stock scale is
+      // looser (md 6px, lg 8px), so mirror the design system exactly.
+      borderRadius: {
+        sm: "3.6px",
+        md: "4.8px",
+        lg: "6px",
+        xl: "8.4px",
+      },
     },
   },
   plugins: [],

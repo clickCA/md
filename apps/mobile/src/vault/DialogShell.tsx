@@ -36,7 +36,16 @@ export function DialogShell({
           className="absolute inset-0"
           onPress={() => onOpenChange(false)}
         />
-        <View className="max-h-[86%] w-full max-w-sm rounded-lg border border-border bg-popover p-4 text-popover-foreground">
+        <View
+          className="max-h-[86%] w-full max-w-sm rounded-lg border border-border bg-popover p-4 text-popover-foreground"
+          style={{
+            elevation: 8,
+            shadowColor: "#000000",
+            shadowOpacity: 0.25,
+            shadowRadius: 24,
+            shadowOffset: { width: 0, height: 12 },
+          }}
+        >
           {children}
         </View>
       </View>
