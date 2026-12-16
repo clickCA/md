@@ -6,9 +6,10 @@ import Markdown, {
   type MarkdownStyleMap,
   type RenderRules,
 } from "@ronradtke/react-native-markdown-display";
-import { ChevronLeft, Link2, X } from "lucide-react-native";
+import { ChevronLeft, ImagePlus, Link2, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { toVaultError } from "../lib/ipc";
 import { useTheme } from "../theme/ThemeProvider";
 import { LinksPanel } from "./LinksPanel";
 import {
@@ -36,6 +37,7 @@ export function NoteReader({
   onOpenImage,
   onOpenSource,
   onOpenExternal,
+  onInsertImage,
 }: {
   path: string;
   dirParam?: string;
@@ -46,12 +48,32 @@ export function NoteReader({
   onOpenImage(src: string, alt: string, dir: string): void;
   onOpenSource(source: string, line: number, dir: string): void;
   onOpenExternal?(url: string): void;
+  onInsertImage?(): Promise<string | null>;
 }) {
   const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const reader = useNoteReader(path, dirParam, deps);
   const [panelOpen, setPanelOpen] = useState(false);
   const [unresolved, setUnresolved] = useState<string | null>(null);
+  const [insertedSnippet, setInsertedSnippet] = useState<string | null>(null);
+  const [insertError, setInsertError] = useState<string | null>(null);
+  const [inserting, setInserting] = useState(false);
+
+  // No editor yet (#155): the returned snippet is shown here for copying.
+  const handleInsertImage = useCallback(async () => {
+    if (!onInsertImage || inserting) return;
+    setInserting(true);
+    setInsertError(null);
+    try {
+      const snippet = await onInsertImage();
+      if (snippet) setInsertedSnippet(snippet);
+    } catch (e) {
+      const { code, message } = toVaultError(e);
+      setInsertError(`[${code}] ${message}`);
+    } finally {
+      setInserting(false);
+    }
+  }, [inserting, onInsertImage]);
 
   const { linksAttempted, loadBrokenLinks } = reader;
   useEffect(() => {
@@ -264,7 +286,57 @@ export function NoteReader({
         >
           <Link2 color={theme.foreground} size={20} />
         </Pressable>
+        {onInsertImage ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Insert image"
+            accessibilityState={{ disabled: inserting }}
+            disabled={inserting}
+            onPress={() => void handleInsertImage()}
+            className="p-2"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            {inserting ? (
+              <ActivityIndicator color={theme.foreground} size={20} />
+            ) : (
+              <ImagePlus color={theme.foreground} size={20} />
+            )}
+          </Pressable>
+        ) : null}
       </View>
+
+      {insertedSnippet ? (
+        <View className="flex-row items-center gap-2 bg-muted px-4 py-2">
+          <Text className="text-xs text-muted-foreground">Image inserted:</Text>
+          <Text selectable className="min-w-0 flex-1 text-xs text-foreground" numberOfLines={2}>
+            {insertedSnippet}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss inserted image notice"
+            onPress={() => setInsertedSnippet(null)}
+            className="p-1"
+          >
+            <X color={theme["muted-foreground"]} size={14} />
+          </Pressable>
+        </View>
+      ) : null}
+
+      {insertError ? (
+        <View className="flex-row items-center gap-2 bg-destructive/10 px-4 py-2">
+          <Text className="flex-1 text-xs text-destructive" numberOfLines={2}>
+            {insertError}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss insert image error"
+            onPress={() => setInsertError(null)}
+            className="p-1"
+          >
+            <X color={theme.destructive} size={14} />
+          </Pressable>
+        </View>
+      ) : null}
 
       {unresolved ? (
         <View className="flex-row items-center gap-2 bg-destructive/10 px-4 py-2">

@@ -2,6 +2,7 @@ import { useCallback } from "react";
 
 import { useLocalSearchParams, useRouter } from "expo-router";
 
+import { defaultInsertImageDeps, insertImageFromPicker } from "../src/image/insertImage";
 import { NoteReader } from "../src/reader/NoteReader";
 import { registerMobileSharedHosts } from "../src/lib/sharedHost";
 
@@ -37,6 +38,11 @@ export default function NoteRoute() {
     [router],
   );
 
+  const onInsertImage = useCallback(async (): Promise<string | null> => {
+    const inserted = await insertImageFromPicker(defaultInsertImageDeps, { dir: dirParam });
+    return inserted?.markdown ?? null;
+  }, [dirParam]);
+
   return (
     <NoteReader
       path={path}
@@ -46,6 +52,7 @@ export default function NoteRoute() {
       onOpenNote={onOpenNote}
       onOpenImage={onOpenImage}
       onOpenSource={onOpenSource}
+      onInsertImage={onInsertImage}
     />
   );
 }

@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { BrokenLink } from "@md/shared";
 
+import { resolveVaultImageUri } from "../image/imagePaths";
 import { toVaultError, vaultIpc, type VaultEvent } from "../lib/ipc";
 import { vaultManager } from "../lib/vaultManager";
 import { classifyHref, type LinkAction } from "./links";
+
+export { mimeOf } from "../image/imagePaths";
 
 export type ModifiedState = "clean" | "modified" | "untracked";
 
@@ -28,35 +31,12 @@ export const defaultNoteReaderDeps: NoteReaderDeps = {
   onVaultEvent: (listener) => vaultIpc.onVaultEvent(listener),
 };
 
-export function mimeOf(src: string): string {
-  const clean = src.split(/[?#]/)[0].toLowerCase();
-  if (clean.endsWith(".png")) return "image/png";
-  if (clean.endsWith(".jpg") || clean.endsWith(".jpeg")) return "image/jpeg";
-  if (clean.endsWith(".gif")) return "image/gif";
-  if (clean.endsWith(".svg")) return "image/svg+xml";
-  if (clean.endsWith(".webp")) return "image/webp";
-  if (clean.endsWith(".avif")) return "image/avif";
-  if (clean.endsWith(".bmp")) return "image/bmp";
-  return "application/octet-stream";
-}
-
 export async function resolveVaultImage(
   deps: Pick<NoteReaderDeps, "readFileBytes">,
   dir: string,
   src: string,
 ): Promise<string> {
-  if (/^(https?:|data:|blob:)/i.test(src)) return src;
-  const path = src.includes("%")
-    ? (() => {
-        try {
-          return decodeURIComponent(src);
-        } catch {
-          return src;
-        }
-      })()
-    : src;
-  const bytes = await deps.readFileBytes(dir, path);
-  return `data:${mimeOf(path)};base64,${bytes}`;
+  return resolveVaultImageUri(deps, dir, src);
 }
 
 export interface UseNoteReader {
