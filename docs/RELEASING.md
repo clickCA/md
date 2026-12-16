@@ -104,7 +104,7 @@ carries a written disposition here.
 | Property sweep | `make test-property PROP_CASES=600` | pass | |
 | Index rebuild | `cargo test -p vault-core --test search_tests` | 100% pass | |
 | Unhandled sync transitions | journal assertions in `kill_tests` | 0 | |
-| Bench regression | `make bench-check` | within `bench/budget.txt` | |
+| Bench regression | `make bench-check` | within `tools/bench/budget.txt` | |
 | Secret scanning | GitGuardian check on the release PR | pass | |
 | Supported-platform build | Release workflow (Tauri Win/macOS/Linux, Android, web) | 100% | |
 
