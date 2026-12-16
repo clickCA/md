@@ -95,9 +95,10 @@ Flows:
   with `useSafeAreaInsets`.
 - `app/index.tsx` — product home: boots through the vault manager
   (probe last vault → workspace, else welcome), then the #141 shell
-  (safe-area header, drawer with the vault switcher, placeholder main
-  surface — file tree is #144). Registers the `@md/shared` transport +
-  host (`src/lib/sharedHost.ts`) before mounting `useVault`.
+  (safe-area header, drawer with the vault switcher, file tree and
+  search #144/#146, placeholder main surface).
+  Registers the `@md/shared` transport + host
+  (`src/lib/sharedHost.ts`) before mounting `useVault`.
 - `src/vault/` — vault-manager screens (#143), RN mirrors of `@md/ui`'s
   `Welcome.tsx` / `dialogs/{VaultsDialog,AddVaultDialog,CredentialsDialog}.tsx`:
   `Welcome`, `VaultsDialog`, `AddVaultDialog` (create/clone tabs),
@@ -109,8 +110,15 @@ Flows:
 - `src/lib/vaultManager.ts` — dispatcher ops over the stateless
   adapter with the mobile argument shapes (`vaults_home {baseDir}`,
   `vault_list {home}`, `vault_clone {home,url,name?,credentials?}`,
-  `vault_make`, `vault_probe`); last-vault persistence
+  `vault_make`, `vault_probe`, `note_list {dir}`,
+  `search_notes {dir,query}`); last-vault persistence
   (`md.lastVault` in SecureStore) and probe-gated reopen.
+- `src/notes/` — drawer file tree (#144: `NoteList` over
+  `flattenNoteTree`/`useNoteList`) and full-text search (#146:
+  `useNoteSearch` debounces (180 ms) `search_notes` → `SearchResults`
+  grouped by path with highlighted snippets; a tap opens `/note` with
+  `path` + `line`, which the reader (#145) consumes as `targetLine`
+  for its initial scroll chunk).
 - `app/history.tsx` + `src/history/` — history screen (#150): note and
   vault scopes over `note_history`/`vault_history`, a revision diffed
   against the current note with native diff rows (shared `@md/shared`
