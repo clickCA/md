@@ -1,12 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@md/shared";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { FileText } from "lucide-react";
 import type { Creds, Probe, VaultInfo } from "./types";
 import { DEFAULT_DIR, resolveDefaultDir, sanitizeVaultName } from "./lib/vault";
-import { isAuthError } from "./lib/ipc";
+import { isAuthError } from "@md/shared";
 import { isMobile, persistLastVault, readLastVault } from "./lib/platform";
-import { selection } from "./lib/haptics";
 import { useVault } from "./hooks/useVault";
 import { useTypography } from "./hooks/useTypography";
 import { useUpdate } from "./hooks/useUpdate";
@@ -60,9 +59,8 @@ export default function App() {
     setAddOpen(true);
   };
 
-  /** Discrete switch: a selection tick grounds the change on touch devices. */
+  /** Discrete switch. */
   const toggleTheme = () => {
-    void selection();
     setIsLight((v) => !v);
   };
 

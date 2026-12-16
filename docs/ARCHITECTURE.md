@@ -77,8 +77,10 @@ hosts.
    `docs/api.md`; rename in lockstep or not at all.
 4. Markdown files on disk are the source of truth; SQLite (`db.rs`) is a rebuildable
    index/journal, never a second copy of note contents.
-5. Frontend shared helpers (`src/lib/*`) stay pure TypeScript — no Tauri `invoke` calls
-   except `lib/ipc.ts`-style adapters and components that own their data loading.
+5. Frontend shared helpers (`src/lib/*`) stay pure TypeScript — no direct Tauri
+   `invoke` calls; the typed contract lives in `@md/shared` (`packages/shared`)
+   behind an injected transport each host registers, and components that own
+   their data loading call that shared `invoke`.
 
 ### Android shell behavior — historical (deleted Tauri app, `packages/ui` lineage)
 

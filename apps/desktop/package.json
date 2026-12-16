@@ -14,7 +14,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@md/ui": "workspace:*"
+    "@md/shared": "workspace:*",
+    "@md/ui": "workspace:*",
+    "@tauri-apps/api": "^2.13.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",

@@ -32,11 +32,38 @@ classified unauthenticated **or** carries
 and the libgit2 push path maps status-401 / "authentication" failures the same
 way.
 
-The UI resolves all rejections through `src/lib/ipc.ts` (`errorMessage`, `isAuthError`),
+The UI resolves all rejections through `@md/shared` (`errorMessage`, `isAuthError`),
 which also accepts plain-string errors for transport paths outside Tauri's serializer.
+Each host registers its transport (`invoke` + optional `Channel`) with
+`registerInvoke` from `@md/shared` before mounting — desktop passes the real
+Tauri functions, web passes its browser shim; there is no module-swap alias
+for the command boundary anymore.
 
 Every command runs inside a `tracing` span named after the command; failures are logged
 at `error` level with the span context. Verbosity is controlled by `RUST_LOG` (default `info`).
+
+## JSON dispatcher (`vault-ffi`)
+
+Native shells without generated per-command bindings drive the same contract through
+`core/vault-ffi/src/dispatch.rs`: the free function
+`vault_invoke(command, args_json) -> Result<String, VaultClientError>` for stateless
+commands, and `JsonVaultSession` (`open`/`create`/`root`/`invoke`/`poll_events_json`/
+`sync_start`/`poll_job`/`cancel_job`) wrapping `vault_client::VaultSession`. The table
+routes only to `vault_client::ops` / `VaultSession`; results are the DTOs' `Serialize`
+shapes below (identical to Tauri's by construction), `void` commands return `null`, and
+errors use the codes above — unknown command → `internal`, malformed `args_json` →
+`invalid-input`. Arguments are a JSON object with the Tauri argument names (`dir`
+required statelessly; `root` accepted as an alias; session `invoke` ignores `dir`).
+
+Covered so far (the commands the FFI exported before the dispatcher): `vault_make`,
+`vault_probe`, `vault_status`, `note_list`, `note_read`, `note_write`, `note_delete`,
+`note_move`, `search_notes` (optional `limit`), `vault_sync`, `vault_clone`
+(`{dir, remoteUrl?, credentials?}` → `Sync`, or the manager shape
+`{home, url, name?, credentials?}` → `VaultInfo`). Everything is synchronous and
+blocking — callers invoke off the main thread. Session events drain as a JSON array of
+`{type, …}` objects (`statusChanged`, `syncPhase`, `syncFinished`, `syncFailed`,
+`externalChanges`, `conflictsDetected`, `noteStale`); `poll_job` returns
+`{id, state, phase, result, errorCode, errorMessage}` or `null` for an unknown id.
 
 ## Vault lifecycle & sync
 

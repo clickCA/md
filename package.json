@@ -8,11 +8,11 @@
     "dev:landing": "pnpm --filter md-landing dev",
     "build": "pnpm --filter md-web build",
     "build:landing": "pnpm --filter md-landing build",
-    "test": "pnpm --filter @md/ui --filter md-web test",
-    "lint": "pnpm --filter @md/ui --filter md-web --filter md-desktop --filter md-mobile lint",
-    "format": "pnpm --filter @md/ui --filter md-web --filter md-desktop --filter md-mobile format",
-    "format:check": "pnpm --filter @md/ui --filter md-web --filter md-desktop --filter md-mobile format:check",
-    "typecheck": "pnpm --filter @md/ui --filter md-web --filter md-desktop --filter md-mobile typecheck"
+    "test": "pnpm --filter @md/ui --filter @md/shared --filter md-web test",
+    "lint": "pnpm --filter @md/ui --filter @md/shared --filter md-web --filter md-desktop --filter md-mobile lint",
+    "format": "pnpm --filter @md/ui --filter @md/shared --filter md-web --filter md-desktop --filter md-mobile format",
+    "format:check": "pnpm --filter @md/ui --filter @md/shared --filter md-web --filter md-desktop --filter md-mobile format:check",
+    "typecheck": "pnpm --filter @md/ui --filter @md/shared --filter md-web --filter md-desktop --filter md-mobile typecheck"
   },
   "packageManager": "pnpm@12.9.1",
   "engines": {

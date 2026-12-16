@@ -1,16 +1,10 @@
-import { invoke } from "@tauri-apps/api/core";
+import { DEFAULT_DIR, getIpc } from "@md/shared";
 
-export const DEFAULT_DIR = "/tmp/md-vault";
+export { DEFAULT_DIR };
 
 /** Platform-appropriate vault location (app-sandboxed on mobile). */
 export async function resolveDefaultDir(): Promise<string> {
-  try {
-    const d = await invoke<string>("default_vault_dir");
-    if (d) return d;
-  } catch {
-    // fall back to the desktop demo default
-  }
-  return DEFAULT_DIR;
+  return getIpc().resolveDefaultDir(DEFAULT_DIR);
 }
 
 export function short(oid: string | null): string {

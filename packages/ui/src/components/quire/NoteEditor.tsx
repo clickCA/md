@@ -6,12 +6,12 @@ import { indentWithTab } from "@codemirror/commands";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@md/shared";
 import { Sparkles } from "lucide-react";
 import { fileName, type VaultFile } from "@/lib/vault";
 import { TYPOGRAPHY_EVENT } from "@/lib/typography";
 import { useBackClose } from "@/hooks/useBackClose";
-import { errorMessage } from "@/lib/ipc";
+import { errorMessage } from "@md/shared";
 import { pickAiProvider, runAiText, stopAi } from "@/lib/ai";
 import { readAgentProvider, type AgentProviderInfo } from "@/lib/agent";
 import {

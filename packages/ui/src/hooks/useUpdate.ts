@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { errorMessage } from "../lib/ipc";
+import { errorMessage } from "@md/shared";
 
 const hasTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 

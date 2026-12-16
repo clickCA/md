@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@md/shared";
 import { pickAiProvider } from "@/lib/ai";
 import { AGENT_PROVIDER_KEY, type AgentProviderId, type AgentProviderInfo } from "@/lib/agent";
 

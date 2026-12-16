@@ -30,6 +30,7 @@ import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import uniffi.md_syntax.DiffLine
 import uniffi.md_syntax.FfiConverterTypeDiffLine
 import uniffi.md_syntax.FfiConverterTypeHeadingItem
@@ -38,12 +39,15 @@ import uniffi.md_syntax.FfiConverterTypeSyntaxSpan
 import uniffi.md_syntax.HeadingItem
 import uniffi.md_syntax.ParsedLink
 import uniffi.md_syntax.SyntaxSpan
+import uniffi.vault_client.Credentials
+import uniffi.vault_client.FfiConverterTypeCredentials
 import uniffi.vault_client.FfiConverterTypeVaultClientError
 import uniffi.vault_client.VaultClientException
 import uniffi.md_syntax.RustBuffer as RustBufferDiffLine
 import uniffi.md_syntax.RustBuffer as RustBufferHeadingItem
 import uniffi.md_syntax.RustBuffer as RustBufferParsedLink
 import uniffi.md_syntax.RustBuffer as RustBufferSyntaxSpan
+import uniffi.vault_client.RustBuffer as RustBufferCredentials
 import uniffi.vault_client.RustBuffer as RustBufferVaultClientError
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
@@ -747,6 +751,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_vault_ffi_checksum_func_vault_invoke(
+    ): Int
     external fun uniffi_vault_ffi_checksum_func_md_diff_lines(
     ): Int
     external fun uniffi_vault_ffi_checksum_func_md_extract_links(
@@ -773,6 +779,22 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vault_ffi_checksum_func_vault_sync(
     ): Int
+    external fun uniffi_vault_ffi_checksum_method_jsonvaultsession_cancel_job(
+    ): Int
+    external fun uniffi_vault_ffi_checksum_method_jsonvaultsession_invoke(
+    ): Int
+    external fun uniffi_vault_ffi_checksum_method_jsonvaultsession_poll_events_json(
+    ): Int
+    external fun uniffi_vault_ffi_checksum_method_jsonvaultsession_poll_job(
+    ): Int
+    external fun uniffi_vault_ffi_checksum_method_jsonvaultsession_root(
+    ): Int
+    external fun uniffi_vault_ffi_checksum_method_jsonvaultsession_sync_start(
+    ): Int
+    external fun uniffi_vault_ffi_checksum_constructor_jsonvaultsession_create(
+    ): Int
+    external fun uniffi_vault_ffi_checksum_constructor_jsonvaultsession_open(
+    ): Int
     external fun ffi_vault_ffi_uniffi_contract_version(
     ): Int
 
@@ -780,6 +802,11 @@ internal object IntegrityCheckingUniffiLib {
 }
 
 internal object UniffiLib {
+    
+    // The Cleaner for the whole library
+    internal val CLEANER: UniffiCleaner by lazy {
+        UniffiCleaner.create()
+    }
     
 
     init {
@@ -791,6 +818,28 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_vault_ffi_fn_clone_jsonvaultsession(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_vault_ffi_fn_free_jsonvaultsession(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_vault_ffi_fn_constructor_jsonvaultsession_create(`root`: RustBuffer.ByValue,`remoteUrl`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_vault_ffi_fn_constructor_jsonvaultsession_open(`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_vault_ffi_fn_method_jsonvaultsession_cancel_job(`ptr`: Long,`id`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_vault_ffi_fn_method_jsonvaultsession_invoke(`ptr`: Long,`command`: RustBuffer.ByValue,`argsJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vault_ffi_fn_method_jsonvaultsession_poll_events_json(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vault_ffi_fn_method_jsonvaultsession_poll_job(`ptr`: Long,`id`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vault_ffi_fn_method_jsonvaultsession_root(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_vault_ffi_fn_method_jsonvaultsession_sync_start(`ptr`: Long,`credentials`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_vault_ffi_fn_func_vault_invoke(`command`: RustBuffer.ByValue,`argsJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_vault_ffi_fn_func_md_diff_lines(`base`: RustBuffer.ByValue,`current`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_vault_ffi_fn_func_md_extract_links(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -936,6 +985,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_vault_ffi_checksum_func_vault_invoke() and 0xFFFF) != 59887) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_vault_ffi_checksum_func_md_diff_lines() and 0xFFFF) != 61830) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -973,6 +1025,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vault_ffi_checksum_func_vault_sync() and 0xFFFF) != 39729) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_cancel_job() and 0xFFFF) != 36958) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_invoke() and 0xFFFF) != 20995) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_poll_events_json() and 0xFFFF) != 23569) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_poll_job() and 0xFFFF) != 60151) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_root() and 0xFFFF) != 16552) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_sync_start() and 0xFFFF) != 40086) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_constructor_jsonvaultsession_create() and 0xFFFF) != 19342) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_vault_ffi_checksum_constructor_jsonvaultsession_open() and 0xFFFF) != 10460) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1067,6 +1143,70 @@ object UniffiWithHandle
  * @suppress
  * */
 object NoHandle
+/**
+ * The cleaner interface for Object finalization code to run.
+ * This is the entry point to any implementation that we're using.
+ *
+ * The cleaner registers objects and returns cleanables, so now we are
+ * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
+ * different implmentations available at compile time.
+ *
+ * @suppress
+ */
+interface UniffiCleaner {
+    interface Cleanable {
+        fun clean()
+    }
+
+    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
+
+    companion object
+}
+
+// The fallback Jna cleaner, which is available for both Android, and the JVM.
+private class UniffiJnaCleaner : UniffiCleaner {
+    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
+}
+
+private class UniffiJnaCleanable(
+    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
+
+
+// We decide at uniffi binding generation time whether we were
+// using Android or not.
+// There are further runtime checks to chose the correct implementation
+// of the cleaner.
+private fun UniffiCleaner.Companion.create(): UniffiCleaner =
+    try {
+        // For safety's sake: if the library hasn't been run in android_cleaner = true
+        // mode, but is being run on Android, then we still need to think about
+        // Android API versions.
+        // So we check if java.lang.ref.Cleaner is there, and use that…
+        java.lang.Class.forName("java.lang.ref.Cleaner")
+        JavaLangRefCleaner()
+    } catch (e: ClassNotFoundException) {
+        // … otherwise, fallback to the JNA cleaner.
+        UniffiJnaCleaner()
+    }
+
+private class JavaLangRefCleaner : UniffiCleaner {
+    val cleaner = java.lang.ref.Cleaner.create()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        JavaLangRefCleanable(cleaner.register(value, cleanUpTask))
+}
+
+private class JavaLangRefCleanable(
+    val cleanable: java.lang.ref.Cleaner.Cleanable
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
 
 /**
  * @suppress
@@ -1088,6 +1228,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 
     override fun write(value: UInt, buf: ByteBuffer) {
         buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterULong: FfiConverter<ULong, Long> {
+    override fun lift(value: Long): ULong {
+        return value.toULong()
+    }
+
+    override fun read(buf: ByteBuffer): ULong {
+        return lift(buf.getLong())
+    }
+
+    override fun lower(value: ULong): Long {
+        return value.toLong()
+    }
+
+    override fun allocationSize(value: ULong) = 8UL
+
+    override fun write(value: ULong, buf: ByteBuffer) {
+        buf.putLong(value.toLong())
     }
 }
 
@@ -1168,6 +1331,451 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
         val byteBuf = toUtf8(value)
         buf.putInt(byteBuf.limit())
         buf.put(byteBuf)
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * JSON-dispatch session handle: a UniFFI object wrapping
+ * `vault_client::VaultSession`. The typed session surface stays
+ * available from `vault-client`; this wrapper is the JSON-shaped
+ * counterpart native shells drive through `invoke`, with pull-based
+ * events as a JSON array string.
+ */
+public interface JsonVaultSessionInterface {
+    
+    /**
+     * Cancel a queued job (returns `true`) or request cancellation of
+     * a running one (returns `false`); unknown/finished ids return
+     * `false`. Mirrors `VaultSession::cancel_job`.
+     */
+    fun `cancelJob`(`id`: kotlin.ULong): kotlin.Boolean
+    
+    /**
+     * Dispatch one command against this session's vault. Same table,
+     * argument shapes, and result shapes as [`vault_invoke`], except
+     * `dir` is not required (the session root is used).
+     */
+    fun `invoke`(`command`: kotlin.String, `argsJson`: kotlin.String): kotlin.String
+    
+    /**
+     * Drain queued events (including external-change detection) as a
+     * JSON array string of `{type, …}` objects — see
+     * [`event_value`]. Infallible by construction: a serialization
+     * failure (unreachable for these DTOs) yields `"[]"`.
+     */
+    fun `pollEventsJson`(): kotlin.String
+    
+    /**
+     * Poll a sync job as a JSON object string
+     * (`{id, state, phase, result, errorCode, errorMessage}` —
+     * `result` is the `SyncDto` payload or `null`), or `None` for an
+     * unknown job id.
+     */
+    fun `pollJob`(`id`: kotlin.ULong): kotlin.String?
+    
+    /**
+     * Absolute path of the session's vault root.
+     */
+    fun `root`(): kotlin.String
+    
+    /**
+     * Start an asynchronous sync cycle on the session worker thread;
+     * returns the job id for [`Self::poll_job`]/[`Self::cancel_job`].
+     */
+    fun `syncStart`(`credentials`: Credentials?): kotlin.ULong
+    
+    companion object
+}
+
+/**
+ * JSON-dispatch session handle: a UniFFI object wrapping
+ * `vault_client::VaultSession`. The typed session surface stays
+ * available from `vault-client`; this wrapper is the JSON-shaped
+ * counterpart native shells drive through `invoke`, with pull-based
+ * events as a JSON array string.
+ */
+open class JsonVaultSession: Disposable, AutoCloseable, JsonVaultSessionInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_vault_ffi_fn_free_jsonvaultsession(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_vault_ffi_fn_clone_jsonvaultsession(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Cancel a queued job (returns `true`) or request cancellation of
+     * a running one (returns `false`); unknown/finished ids return
+     * `false`. Mirrors `VaultSession::cancel_job`.
+     */override fun `cancelJob`(`id`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_method_jsonvaultsession_cancel_job(
+        it,
+        
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Dispatch one command against this session's vault. Same table,
+     * argument shapes, and result shapes as [`vault_invoke`], except
+     * `dir` is not required (the session root is used).
+     */
+    @Throws(VaultClientException::class)override fun `invoke`(`command`: kotlin.String, `argsJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_method_jsonvaultsession_invoke(
+        it,
+        
+        FfiConverterString.lower(`command`),
+        FfiConverterString.lower(`argsJson`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Drain queued events (including external-change detection) as a
+     * JSON array string of `{type, …}` objects — see
+     * [`event_value`]. Infallible by construction: a serialization
+     * failure (unreachable for these DTOs) yields `"[]"`.
+     */override fun `pollEventsJson`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_method_jsonvaultsession_poll_events_json(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Poll a sync job as a JSON object string
+     * (`{id, state, phase, result, errorCode, errorMessage}` —
+     * `result` is the `SyncDto` payload or `null`), or `None` for an
+     * unknown job id.
+     */override fun `pollJob`(`id`: kotlin.ULong): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_method_jsonvaultsession_poll_job(
+        it,
+        
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Absolute path of the session's vault root.
+     */override fun `root`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_method_jsonvaultsession_root(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Start an asynchronous sync cycle on the session worker thread;
+     * returns the job id for [`Self::poll_job`]/[`Self::cancel_job`].
+     */override fun `syncStart`(`credentials`: Credentials?): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_method_jsonvaultsession_sync_start(
+        it,
+        
+        FfiConverterOptionalTypeCredentials.lower(`credentials`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * Create a vault (or open-or-set-remote, like `vault_make`) and
+     * open it as a JSON-dispatch session.
+     */
+    @Throws(VaultClientException::class) fun `create`(`root`: kotlin.String, `remoteUrl`: kotlin.String?): JsonVaultSession {
+            return FfiConverterTypeJsonVaultSession.lift(
+    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_constructor_jsonvaultsession_create(
+    
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterOptionalString.lower(`remoteUrl`),_status)
+}
+    )
+    }
+    
+
+        
+    /**
+     * Open an existing vault as a JSON-dispatch session.
+     */
+    @Throws(VaultClientException::class) fun `open`(`root`: kotlin.String): JsonVaultSession {
+            return FfiConverterTypeJsonVaultSession.lift(
+    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_constructor_jsonvaultsession_open(
+    
+        
+        FfiConverterString.lower(`root`),_status)
+}
+    )
+    }
+    
+
+        
+    }
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeJsonVaultSession: FfiConverter<JsonVaultSession, Long> {
+    override fun lower(value: JsonVaultSession): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): JsonVaultSession {
+        return JsonVaultSession(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): JsonVaultSession {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: JsonVaultSession) = 8UL
+
+    override fun write(value: JsonVaultSession, buf: ByteBuffer) {
+        buf.putLong(lower(value))
     }
 }
 
@@ -1417,6 +2025,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeCredentials: FfiConverterRustBuffer<Credentials?> {
+    override fun read(buf: ByteBuffer): Credentials? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCredentials.read(buf)
+    }
+
+    override fun allocationSize(value: Credentials?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCredentials.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Credentials?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCredentials.write(value, buf)
         }
     }
 }
@@ -1687,6 +2327,8 @@ public object FfiConverterSequenceTypeSearchMatch: FfiConverterRustBuffer<List<S
 
 
 
+
+
 object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<VaultClientException> {
     override fun lift(error_buf: RustBuffer.ByValue): VaultClientException =
         uniffi.vault_client.VaultClientException.ErrorHandler.lift(
@@ -1696,7 +2338,24 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
                 data = error_buf.data
             }
         )
-} fun `mdDiffLines`(`base`: kotlin.String, `current`: kotlin.String): List<DiffLine> {
+}
+        /**
+         * Free-function JSON entry point for stateless commands. See the
+         * module docs for the blocking contract and argument/result shapes.
+         */
+    @Throws(VaultClientException::class) fun `vaultInvoke`(`command`: kotlin.String, `argsJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_vault_ffi_fn_func_vault_invoke(
+    
+        
+        FfiConverterString.lower(`command`),
+        FfiConverterString.lower(`argsJson`),_status)
+}
+    )
+    }
+    
+ fun `mdDiffLines`(`base`: kotlin.String, `current`: kotlin.String): List<DiffLine> {
             return FfiConverterSequenceTypeDiffLine.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_md_diff_lines(

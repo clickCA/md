@@ -17,7 +17,14 @@
 //! the desktop layer), and clone takes an explicit sandbox `root` +
 //! `remoteUrl` instead of `url` + derived `name` — the Android shell owns
 //! its sandbox layout, so the engine does not derive paths from URLs.
+//! (The JSON dispatcher in [`dispatch`] serializes the `vault-client`
+//! DTOs directly, so its `conflicts[].at` is the DTO's string value.)
+//!
+//! [`dispatch`] is the JSON-shaped counterpart of the typed surface
+//! below: `vault_invoke(command, args_json)` plus `JsonVaultSession`,
+//! routing to `vault_client::ops` / `VaultSession` only.
 
+pub mod dispatch;
 pub mod uniffi_api;
 
 // Per-crate UniFFI scaffolding (defines this crate's UniFfiTag, which

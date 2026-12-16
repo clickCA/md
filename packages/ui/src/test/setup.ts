@@ -6,6 +6,10 @@ import { vi } from "vitest";
  * with `vi.mocked(invoke)`; a suite needing entirely different behavior can
  * still override with its own local `vi.mock`.
  *
+ * Product code now reaches the boundary through `@md/shared`'s injected
+ * transport, so the mock below is also registered there — `vi.mocked(invoke)`
+ * in a suite therefore controls exactly the fn the UI dispatches through.
+ *
  * Keep this export list a superset of what `src/` imports from each module —
  * an import missing here is silently `undefined` in every suite.
  */
@@ -20,3 +24,8 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(),
   revealItemInDir: vi.fn(),
 }));
+
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { registerInvoke } from "@md/shared";
+
+registerInvoke(invoke, Channel);

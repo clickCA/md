@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
+      "@md/shared": ["../shared/src/index.ts"],
       "@/*": ["./src/*"]
     }
   },
