@@ -26,11 +26,11 @@ make build-web >/dev/null
 tar -czf "$OUT/md-web-native.tar.gz" -C apps/web/dist-web .
 
 # 3. Android APK (debug build if present).
-APK="apps/android/app/build/outputs/apk/debug/app-debug.apk"
+APK="apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
 if [ -f "$APK" ]; then
   cp "$APK" "$OUT/md-android-arm64-native-debug.apk"
 else
-  echo "release-local: no Android APK at $APK — run 'make android-app' first (skipping)" >&2
+  echo "release-local: no Android APK at $APK — run 'make mobile-app' first (skipping)" >&2
 fi
 
 # 4. Checksums + draft notes.
@@ -42,13 +42,13 @@ cat > "$OUT/RELEASE_NOTES.md" <<EOF
 # md $VERSION — Tauri desktop + native Android, shared Rust core
 
 core/ owns all domain logic (Rust); desktop is a Tauri shell over
-vault-client, Android is Compose over vault-ffi (UniFFI), web is the
-same React UI on the OPFS browser backend. Sync is git, client-side.
+vault-client, Android is the Expo app over vault-ffi (UniFFI), web is
+the same React UI on the OPFS browser backend. Sync is git, client-side.
 
 ## Artifacts
 - \`md-desktop\` — Tauri desktop binary for this host (CI builds installers per OS).
 - \`md-web-native.tar.gz\` — web/PWA bundle.
-- \`md-android-arm64-native-debug.apk\` — native Compose debug APK, if staged.
+- \`md-android-arm64-native-debug.apk\` — Expo (React Native) debug APK, if staged.
 EOF
 
 echo "release-local: done —"

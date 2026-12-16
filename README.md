@@ -2,7 +2,7 @@
 
 Personal Markdown vault with a Git-backed sync engine. One portable vault on
 macOS, Linux, Windows, Android, and the web — Tauri desktop + web sharing one
-React UI, native Android, all on one shared Rust core
+React UI, Expo Android, all on one shared Rust core
 (`docs/adr/2026-12-14-tauri-desktop-native-android.md`).
 
 Plain `.md` files on disk, a standard git remote for syncing, conflicts preserved as
@@ -20,7 +20,7 @@ Prebuilt builds live at
 | Windows x64 | Tauri bundle (`.msi`/`.exe`) | desktop app, unsigned — SmartScreen: *More info → Run anyway* |
 | macOS (Apple Silicon + Intel) | Tauri bundle (`.dmg`) | desktop app, unsigned — right-click → **Open** on first launch |
 | Linux x86_64 | Tauri bundle (`.deb`/`.rpm`/AppImage) | desktop app; needs WebKitGTK 4.1 at runtime |
-| Android (arm64) | `md-android-arm64-native-debug.apk` | native Compose debug APK, sideload; Android 8.0+ |
+| Android (arm64) | `md-android-arm64-native-debug.apk` | Expo (React Native) debug APK, sideload; Android 8.0+ |
 | Web | `md-web-native.tar.gz` / live PWA | https://md-web.chanakorn-aramsak.workers.dev |
 
 Older alpha releases built from the short-lived fully-native shells
@@ -33,7 +33,7 @@ again as of 2026-12-14 — see the ADR above.
 apps/                     ← only shipping hosts
 ├── desktop/              ←   Tauri 2 host (src-tauri shell, mounts @md/ui)
 ├── web/                  ←   browser/PWA host (OPFS backend + Worker, mounts @md/ui)
-├── android/              ←   Jetpack Compose over UniFFI (+ generated/ bindings)
+├── mobile/               ←   Expo / React Native over UniFFI (+ generated/ bindings)
 └── landing/              ←   Astro landing page
 packages/ui/              ← @md/ui: shared React UI + browser tests
 core/                     ← all domain logic (Rust, zero UI)
@@ -141,7 +141,7 @@ Rust invocations, and neither duplicates the other):
 | `make desktop`      | Tauri desktop app in dev → http://localhost:1420 (needs WebKitGTK on Linux + a display) |
 | `make desktop-build` | Tauri release bundle for this OS |
 | `make android-emulator` | Boot the Android emulator (`mdtest35`; needs Linux KVM — §4a of RUNNING) |
-| `make android-run`  | Build + install + launch Android on a connected device/emulator |
+| `make mobile-run`   | Build + install + launch Android on a connected device/emulator |
 | `make android-emulator-stop` | Stop the emulator gracefully |
 | `make lint`         | oxlint + clippy (warnings are errors)     |
 | `make format-check` | Verify Prettier + rustfmt formatting      |
@@ -157,7 +157,7 @@ Rust invocations, and neither duplicates the other):
 
 Granular targets: `lint-js` / `lint-rust`, `test-js` / `test-rust`,
 `format-js` / `format-rust` (plus `-check` variants), `build-js` / `build-rust`,
-`build-landing`, `build-web`, `android-app`. Run `make` with no arguments
+`build-landing`, `build-web`, `mobile-app`. Run `make` with no arguments
 to list them.
 
 ## Test suite

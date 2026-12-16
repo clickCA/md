@@ -8,7 +8,6 @@ and generators in `tools/`. See `docs/adr/2026-12-14-repository-layout.md`.
 | ---------- | ------------ | ---------------------------------------------------------- | ------------------ |
 | `desktop/` | `md-desktop` | Tauri 2 host for `@md/ui` (`src-tauri/` is the Rust shell) | `make desktop`     |
 | `web/`     | `md-web`     | Browser/PWA host for `@md/ui` (OPFS backend + Worker)      | `make dev`         |
-| `android/` | —            | Kotlin + Jetpack Compose over UniFFI                       | `make android-run` |
 | `mobile/`  | `md-mobile`  | Expo / React Native (dev client; CNG — no committed native folders) | `make mobile-run`  |
 | `landing/` | `md-landing` | Astro + Tailwind (static site)                             | `make dev-landing` |
 

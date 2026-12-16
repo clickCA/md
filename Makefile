@@ -24,7 +24,7 @@ BENCH_WORDS ?= 120
 ANDROID_AVD    ?= mdtest35
 ANDROID_SERIAL ?= emulator-5554
 
-.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust build-ffi android-ffi-lib android-app android-run android-emulator android-emulator-stop mobile-ffi mobile-app mobile-run mobile-dev generate generate-check release-local \
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-app mobile-run mobile-dev generate generate-check release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-mobile test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
@@ -154,41 +154,9 @@ bench-check: ## Nightly perf gate: every bench phase must stay within bench/budg
 android-log: ## Follow the app's logcat output for a connected device
 	$(HOME)/Android/Sdk/platform-tools/adb logcat --pid=$$($(HOME)/Android/Sdk/platform-tools/adb shell pidof -s com.clickca.md)
 
-build-ffi: ## Build the vault-ffi library (release) for Android
-	$(CARGO) build --release -p vault-ffi
-
-# Apps (docs/adr/2026-12-14-tauri-desktop-native-android.md):
-# apps/desktop = Tauri shell + React UI (+ web PWA mode); apps/android = Compose over vault-ffi.
-android-ffi-lib: ## Cross-build libvault_ffi.so (arm64) into apps/android jniLibs — needs Android SDK/NDK
-	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; fi; \
-	[ -n "$${NDK_HOME:-}" ] || { echo "android-ffi-lib: set NDK_HOME (or create ~/Android/env.sh)" >&2; exit 1; }; \
-	TC="$$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" && \
-	SHIMS="$$HOME/.cache/md/android-shims" && mkdir -p "$$SHIMS" && \
-	for tool in clang clang++; do \
-	  printf '#!/bin/sh\nexec %s/%s21-%s "$$@"\n' "$$TC" aarch64-linux-android "$$tool" > "$$SHIMS/aarch64-linux-android-$$tool"; \
-	  chmod +x "$$SHIMS/aarch64-linux-android-$$tool"; \
-	done && \
-	for tool in ar ranlib nm strip objcopy as ld; do ln -sf "$$TC/llvm-$$tool" "$$SHIMS/aarch64-linux-android-$$tool"; done && \
-	PATH="$$SHIMS:$$PATH" \
-	CC_aarch64_linux_android="$$SHIMS/aarch64-linux-android-clang" \
-	AR_aarch64_linux_android="$$SHIMS/aarch64-linux-android-ar" \
-	RUSTFLAGS="-C linker=$$SHIMS/aarch64-linux-android-clang" \
-	$(CARGO) build --release -p vault-ffi --target aarch64-linux-android && \
-	mkdir -p apps/android/app/src/main/jniLibs/arm64-v8a && \
-	cp target/aarch64-linux-android/release/libvault_ffi.so apps/android/app/src/main/jniLibs/arm64-v8a/
-
-android-app: android-ffi-lib ## Build the native Android debug APK (Compose + JNI; JDK 17 + Android SDK)
-	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
-	cd apps/android && ./gradlew :app:assembleDebug --console=plain
-
-android-run: android-app ## Build + install + launch the Android app on a connected device/emulator (make android-log for logs)
-	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export ANDROID_HOME ANDROID_SDK_ROOT; fi; \
-	ADB="$${ANDROID_HOME:-$(HOME)/Android/Sdk}/platform-tools/adb"; \
-	SERIAL=$$("$$ADB" devices | awk '$$2=="device" {print $$1; exit}'); \
-	[ -n "$$SERIAL" ] || { echo "android-run: no device/emulator connected — run 'make android-emulator' (or attach a device), then retry" >&2; exit 1; }; \
-	"$$ADB" -s "$$SERIAL" install -r -d -g apps/android/app/build/outputs/apk/debug/app-debug.apk && \
-	"$$ADB" -s "$$SERIAL" shell am start -n com.clickca.md/.MainActivity && \
-	echo "android-run: launched on $$SERIAL — follow logs with: make android-log"
+# Apps (docs/adr/2026-12-15-expo-mobile-tauri-desktop.md):
+# apps/desktop = Tauri shell + React UI (+ web PWA mode); apps/mobile = Expo (React Native)
+# over the vault-ffi module.
 
 android-emulator: ## Boot the Android emulator AVD (ANDROID_AVD=mdtest35, ANDROID_SERIAL=emulator-5554; see docs/RUNNING.md §5)
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export ANDROID_HOME ANDROID_SDK_ROOT; fi; \
@@ -206,7 +174,7 @@ android-emulator: ## Boot the Android emulator AVD (ANDROID_AVD=mdtest35, ANDROI
 	nohup "$$EMU" -avd "$(ANDROID_AVD)" -port "$$PORT" >/tmp/md-emulator.log 2>&1 & \
 	for i in $$(seq 1 90); do \
 	  BOOTED=$$("$$ADB" -s "$$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true); \
-	  if [ "$$BOOTED" = "1" ]; then echo "android-emulator: $$SERIAL booted — run 'make android-run'"; exit 0; fi; \
+	  if [ "$$BOOTED" = "1" ]; then echo "android-emulator: $$SERIAL booted — run 'make mobile-run'"; exit 0; fi; \
 	  sleep 2; \
 	done; \
 	echo "android-emulator: $$SERIAL did not finish booting in 180s — see /tmp/md-emulator.log" >&2; exit 1
@@ -233,7 +201,7 @@ android-emulator-stop: ## Stop the Android emulator gracefully (ANDROID_SERIAL=e
 	done; \
 	echo "android-emulator-stop: still shutting down — check '$$ADB devices'" >&2; exit 1
 
-# mobile-ffi mirrors android-ffi-lib's NDK shim technique, generalized
+# mobile-ffi uses the NDK shim technique generalized
 # over both ABIs the Expo app ships: arm64-v8a (devices) and x86_64 (the
 # Linux emulator, so dev builds need no arm64 translation). The .so
 # files land in the vault-ffi module's staging folder, which the
@@ -283,11 +251,11 @@ generate: ## Regenerate design tokens and UniFFI Kotlin bindings
 
 generate-check: ## Fail when generated outputs drift from their sources
 	$(MAKE) generate
-	@drift="$$(git status --porcelain -- apps/mobile/generated apps/android/generated packages/ui/src/tokens.generated.css apps/mobile/src/theme/tokens.generated.ts)"; \
+	@drift="$$(git status --porcelain -- apps/mobile/generated packages/ui/src/tokens.generated.css apps/mobile/src/theme/tokens.generated.ts)"; \
 	if [ -n "$$drift" ]; then echo "generated outputs drift:"; echo "$$drift"; exit 1; fi; \
 	echo "generated outputs in sync"
 
-release-local: ## Assemble local release artifacts (desktop + web + android) into dist-release/
+release-local: ## Assemble local release artifacts (desktop + web + mobile) into dist-release/
 	./tools/release-local.sh
 
 check: lint format-check typecheck test build build-landing bundle-check ## Full verification suite (mirrors CI)

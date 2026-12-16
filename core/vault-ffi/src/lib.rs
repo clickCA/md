@@ -1,5 +1,5 @@
-//! FFI facade over `vault-core` for the native Android app
-//! (`apps/android`; see `docs/adr/2026-12-14-tauri-desktop-native-android.md`).
+//! FFI facade over `vault-core` for the mobile Android app
+//! (`apps/mobile`; see `docs/adr/2026-12-15-expo-mobile-tauri-desktop.md`).
 //! Desktop talks to `vault-client` directly through Tauri commands.
 //!
 //! This crate mirrors the `docs/api.md` DTOs and typed error codes with

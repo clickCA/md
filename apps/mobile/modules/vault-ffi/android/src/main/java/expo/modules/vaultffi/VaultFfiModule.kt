@@ -13,8 +13,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Expo module bridge to the Rust engine (`core/vault-ffi`): loads
- * `libvault_ffi.so` through the UniFFI-generated Kotlin bindings (JNA,
- * as the Compose app does) and exposes JSON dispatch to JS.
+ * `libvault_ffi.so` through the UniFFI-generated Kotlin bindings (JNA)
+ * and exposes JSON dispatch to JS.
  *
  * Every engine call is synchronous and blocking (disk/Git/SQLite), so
  * each one runs on a background executor — never on the JS thread and
