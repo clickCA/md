@@ -3,7 +3,7 @@ name = "vault-ffi"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "FFI facade over vault-core for the Android app (see docs/adr/2026-12-14-tauri-desktop-native-android.md)"
+description = "UniFFI bindings over vault-client: JSON dispatcher for mobile shells plus typed md-syntax exports"
 
 [lib]
 name = "vault_ffi"
@@ -14,7 +14,6 @@ crate-type = ["cdylib", "rlib"]
 vault-core = { version = "0.1.0", path = "../vault-core" }
 vault-client = { version = "0.1.0", path = "../vault-client" }
 md-syntax = { version = "0.1.0", path = "../md-syntax" }
-anyhow = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

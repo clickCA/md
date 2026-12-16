@@ -12,7 +12,7 @@ vault-core   engine: vault lifecycle, git (gix + libgit2 push), merge,
 vault-client application assembly: full docs/api.md ops + DTOs,
              VaultSession (events/watcher/auto-sync/jobs)
    ▲
-vault-ffi    UniFFI facade for Android (synchronous, typed DTOs)
+vault-ffi    UniFFI bindings for mobile shells (JSON dispatcher + typed md-syntax)
 md-syntax    pure Markdown primitives — depended on by vault-core + vault-wasm
 vault-wasm   md-syntax for the browser (planned web convergence)
 ```
@@ -57,22 +57,24 @@ no FFI derives here; rename DTO fields/codes only in lockstep with
 | `vault-client/src/session.rs` | `VaultSession`: events, filesystem watcher, auto-sync, sync jobs (`sync_start`/`poll_job`/`cancel_job`) |
 | `vault-client/src/lib.rs` | Exports + `ClientError` classification |
 
-### `vault-ffi` — UniFFI facade for Android
+### `vault-ffi` — UniFFI bindings for mobile shells
 
-Synchronous, typed export layer over `vault-client` for Android
-(`apps/mobile`, via the vault-ffi Expo module). No logic of its own —
-plain owned DTOs, FND-13 error codes, blocking calls (Android must
-invoke off the main thread). All foreign bindings live here;
-`vault-client` is called directly by Tauri. The old JSON C ABI/JNI shim
-was deleted 2026-12-14; the typed `uniffi.vault_client` surface was
-removed in #137 — Android uses `uniffi.vault_ffi` only (incl.
-`VaultClientException` and `JsonVaultSession`).
+The mobile surface is the JSON dispatcher in `src/dispatch.rs`:
+`vault_invoke(command, args_json)` plus `JsonVaultSession`
+(`invoke`/`open`/`create`/`root`/`poll_events_json`/`sync_start`/
+`poll_job`/`cancel_job`), routing only to `vault_client::ops` /
+`VaultSession` and returning the same `docs/api.md` shapes Tauri
+returns. Beside it, `src/uniffi_api.rs` carries the typed md-syntax
+exports (`md_parse_spans`, `md_extract_outline`, `md_extract_links`,
+`md_diff_lines`). Every function is synchronous and blocking (disk/Git/
+SQLite work); native callers must invoke off the main thread. All
+foreign bindings live in this crate: `vault-client` is binding-free.
 
 | Path | What |
 | --- | --- |
-| `vault-ffi/src/lib.rs` | Stateless ops mirroring `docs/api.md`, plus the UniFFI error type `VaultClientError` |
-| `vault-ffi/src/uniffi_api.rs` | UniFFI-exported free functions + error mapping |
-| `vault-ffi/src/dispatch.rs` | JSON dispatcher `vault_invoke(command, args_json)` + `JsonVaultSession` over the same `docs/api.md` shapes Tauri returns |
+| `vault-ffi/src/lib.rs` | `VaultClientError` (one variant per `docs/api.md` code) plus `VaultCredentials`, the `sync_start` parameter type |
+| `vault-ffi/src/dispatch.rs` | JSON dispatcher over the same `docs/api.md` shapes Tauri returns |
+| `vault-ffi/src/uniffi_api.rs` | Typed md-syntax exports |
 | `vault-ffi/src/bin/` | `uniffi-bindgen` binary used by `make generate` |
 
 Output lands in `apps/mobile/generated/kotlin-bindings/` (`make generate`,

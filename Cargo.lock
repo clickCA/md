@@ -6674,7 +6674,6 @@ dependencies = [
 name = "vault-ffi"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "md-syntax",
  "serde",
  "serde_json",

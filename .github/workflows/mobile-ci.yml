@@ -12,7 +12,7 @@ on:
     paths:
       - "core/**"
       - "apps/mobile/**"
-      - "contracts/**"
+      - "tools/contracts/**"
       - "tools/**"
       - ".github/workflows/mobile-ci.yml"
       - ".cargo/config.toml"
@@ -26,7 +26,7 @@ on:
     paths:
       - "core/**"
       - "apps/mobile/**"
-      - "contracts/**"
+      - "tools/contracts/**"
       - "tools/**"
       - ".github/workflows/mobile-ci.yml"
       - ".cargo/config.toml"
