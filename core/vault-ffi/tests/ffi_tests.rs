@@ -1,6 +1,6 @@
 //! Contract tests for the FFI facade: the same guarantees the Tauri command
 //! layer enforces today (`stale` guarded writes, `path-escape` rejection),
-//! exercised without any UI or platform shell. See docs/NATIVE_PLAN.md.
+//! exercised without any UI or platform shell. See docs/ARCHITECTURE.md.
 
 use vault_ffi::{note_delete, note_list, note_read, note_write, search_notes, vault_create};
 
