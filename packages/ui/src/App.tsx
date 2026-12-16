@@ -6,7 +6,6 @@ import type { Creds, Probe, VaultInfo } from "./types";
 import { DEFAULT_DIR, resolveDefaultDir, sanitizeVaultName } from "./lib/vault";
 import { isAuthError } from "./lib/ipc";
 import { isMobile, persistLastVault, readLastVault } from "./lib/platform";
-import { selection } from "./lib/haptics";
 import { useVault } from "./hooks/useVault";
 import { useTypography } from "./hooks/useTypography";
 import { useUpdate } from "./hooks/useUpdate";
@@ -60,9 +59,8 @@ export default function App() {
     setAddOpen(true);
   };
 
-  /** Discrete switch: a selection tick grounds the change on touch devices. */
+  /** Discrete switch. */
   const toggleTheme = () => {
-    void selection();
     setIsLight((v) => !v);
   };
 
