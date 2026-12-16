@@ -19,20 +19,30 @@
 //! an alias for `dir`, matching the typed FFI surface). Results are the
 //! JSON serialization of the Tauri return value: DTO objects for
 //! `vault_make`/`vault_status`/`vault_probe`/`vault_sync`/`vault_clone`,
-//! arrays for `note_list`/`search_notes`, a JSON string for
-//! `note_read`, and `null` for the `void` commands.
+//! arrays for `note_list`/`search_notes`/`vault_list`/`broken_links`,
+//! a JSON string for `note_read`/`vault_path`/`vaults_home`/
+//! `default_vault_dir`, and `null` for the `void` commands.
 //!
-//! Covered commands (the ones the FFI exports today; the remaining
-//! `docs/api.md` surface lands in follow-up issues): `vault_make`,
-//! `vault_probe`, `vault_status`, `note_list`, `note_read`,
-//! `note_write`, `note_delete`, `note_move`, `search_notes`,
-//! `vault_sync`, `vault_clone`.
+//! Covered commands (the ones the FFI exports today plus the
+//! vault-manager/folder/links set; the remaining `docs/api.md` surface
+//! lands in follow-up issues): `vault_make`, `vault_probe`,
+//! `vault_status`, `note_list`, `note_read`, `note_write`,
+//! `note_delete`, `note_move`, `search_notes`, `vault_sync`,
+//! `vault_clone`, `vaults_home`, `default_vault_dir`, `vault_list`,
+//! `vault_path`, `folder_create`, `broken_links`.
 //!
 //! `vault_clone` takes the FFI shape `{ dir, remoteUrl?, credentials? }`
 //! (explicit destination, like the typed `vault_clone_url` export) and
 //! returns the `SyncDto`. The manager shape `{ home, url, name?,
 //! credentials? }` is also accepted (no `dir`) and returns the
 //! `VaultInfoDto` of `ops::vault_clone`, mirroring the Tauri command.
+//!
+//! `vaults_home`/`default_vault_dir` are shell-specific on Tauri (no
+//! arguments; the app handle supplies app-data). Here the native module
+//! owns the sandbox path, so they take `{ baseDir }` (`base`/`dir`/`root`
+//! accepted as aliases) and return `<baseDir>/vaults` /
+//! `<baseDir>/vault`, created on demand. `vault_list` takes `{ home }`
+//! (the vaults container, as in the `vault_clone` manager shape).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -78,10 +88,25 @@ fn to_json<T: Serialize>(value: &T) -> ClientResult<String> {
     serde_json::to_string(value).map_err(|e| internal(format!("serializing result: {e}")))
 }
 
-fn require_dir(command: &str, dir: Option<String>) -> ClientResult<PathBuf> {
-    dir.filter(|d| !d.trim().is_empty())
+fn require_path_arg(command: &str, arg: &str, value: Option<String>) -> ClientResult<PathBuf> {
+    value
+        .filter(|v| !v.trim().is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| invalid(format!("{command}: missing `dir` argument")))
+        .ok_or_else(|| invalid(format!("{command}: missing `{arg}` argument")))
+}
+
+fn require_dir(command: &str, dir: Option<String>) -> ClientResult<PathBuf> {
+    require_path_arg(command, "dir", dir)
+}
+
+/// A folder to create must have a name: a blank `path` is `invalid-input`
+/// (containment itself is enforced by the engine underneath).
+fn require_folder_path<'a>(command: &str, path: &'a str) -> ClientResult<&'a str> {
+    if path.trim().is_empty() {
+        Err(invalid(format!("{command}: missing `path` argument")))
+    } else {
+        Ok(path)
+    }
 }
 
 /// `{dir, remoteUrl?}` — Tauri names, `root`/`url` accepted as aliases.
@@ -136,6 +161,24 @@ struct SyncArgs {
     #[serde(alias = "root")]
     dir: Option<String>,
     credentials: Option<Credentials>,
+}
+
+/// `{baseDir}` — shell-owned app-data/sandbox base for `vaults_home` /
+/// `default_vault_dir`; `base`/`dir`/`root` accepted as aliases.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct BaseArgs {
+    #[serde(alias = "baseDir", alias = "base", alias = "dir", alias = "root")]
+    base_dir: Option<String>,
+}
+
+/// `{home}` — managed-vaults container for `vault_list`; `dir`/`root`
+/// accepted as aliases.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct HomeArgs {
+    #[serde(alias = "dir", alias = "root")]
+    home: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -252,6 +295,38 @@ fn invoke_stateless(command: &str, args: &Value) -> ClientResult<String> {
                 ))
             }
         }
+        "vaults_home" => {
+            let a: BaseArgs = parse_args(command, args)?;
+            let base = require_path_arg(command, "baseDir", a.base_dir)?;
+            to_json(&ops::vaults_home(&base)?)
+        }
+        "default_vault_dir" => {
+            let a: BaseArgs = parse_args(command, args)?;
+            let base = require_path_arg(command, "baseDir", a.base_dir)?;
+            to_json(&ops::default_vault_dir(&base)?)
+        }
+        "vault_list" => {
+            let a: HomeArgs = parse_args(command, args)?;
+            let home = require_path_arg(command, "home", a.home)?;
+            to_json(&ops::vault_list(&home)?)
+        }
+        "vault_path" => {
+            let a: NotePathArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            to_json(&ops::vault_path(&dir, &a.path)?)
+        }
+        "folder_create" => {
+            let a: NotePathArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let path = require_folder_path(command, &a.path)?;
+            ops::folder_create(&dir, path)?;
+            to_json(&())
+        }
+        "broken_links" => {
+            let a: DirArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            to_json(&ops::broken_links(&dir)?)
+        }
         other => Err(internal(format!("unknown command: {other}"))),
     }
 }
@@ -269,6 +344,9 @@ pub fn vault_invoke(command: String, args_json: String) -> Result<String, VaultC
 /// session root wins) — and note/sync operations go through the
 /// session inners so dirty tracking, the external-change watcher, and
 /// `NoteStale` events apply exactly as for the typed session methods.
+/// The vault-manager commands (`vaults_home`, `default_vault_dir`,
+/// `vault_list`) are not vault-bound: they use their explicit
+/// `baseDir`/`home` arguments and ignore the session root.
 fn invoke_session(session: &VaultSession, command: &str, args: &Value) -> ClientResult<String> {
     let root: PathBuf = session.root_path().to_path_buf();
     match command {
@@ -328,6 +406,35 @@ fn invoke_session(session: &VaultSession, command: &str, args: &Value) -> Client
                 None => ops::clone_existing(&root, a.credentials.as_ref())?,
             };
             to_json(&dto)
+        }
+        "vaults_home" => {
+            let a: BaseArgs = parse_args(command, args)?;
+            let base = require_path_arg(command, "baseDir", a.base_dir)?;
+            to_json(&ops::vaults_home(&base)?)
+        }
+        "default_vault_dir" => {
+            let a: BaseArgs = parse_args(command, args)?;
+            let base = require_path_arg(command, "baseDir", a.base_dir)?;
+            to_json(&ops::default_vault_dir(&base)?)
+        }
+        "vault_list" => {
+            let a: HomeArgs = parse_args(command, args)?;
+            let home = require_path_arg(command, "home", a.home)?;
+            to_json(&ops::vault_list(&home)?)
+        }
+        "vault_path" => {
+            let a: NotePathArgs = parse_args(command, args)?;
+            to_json(&ops::vault_path(&root, &a.path)?)
+        }
+        "folder_create" => {
+            let a: NotePathArgs = parse_args(command, args)?;
+            let path = require_folder_path(command, &a.path)?;
+            ops::folder_create(&root, path)?;
+            to_json(&())
+        }
+        "broken_links" => {
+            let _a: DirArgs = parse_args(command, args)?;
+            to_json(&ops::broken_links(&root)?)
         }
         other => Err(internal(format!("unknown command: {other}"))),
     }

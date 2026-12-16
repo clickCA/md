@@ -55,12 +55,21 @@ errors use the codes above — unknown command → `internal`, malformed `args_j
 `invalid-input`. Arguments are a JSON object with the Tauri argument names (`dir`
 required statelessly; `root` accepted as an alias; session `invoke` ignores `dir`).
 
-Covered so far (the commands the FFI exported before the dispatcher): `vault_make`,
-`vault_probe`, `vault_status`, `note_list`, `note_read`, `note_write`, `note_delete`,
-`note_move`, `search_notes` (optional `limit`), `vault_sync`, `vault_clone`
-(`{dir, remoteUrl?, credentials?}` → `Sync`, or the manager shape
-`{home, url, name?, credentials?}` → `VaultInfo`). Everything is synchronous and
-blocking — callers invoke off the main thread. Session events drain as a JSON array of
+Covered so far (the commands the FFI exported before the dispatcher, plus the
+vault-manager/folder/links set): `vault_make`, `vault_probe`, `vault_status`,
+`note_list`, `note_read`, `note_write`, `note_delete`, `note_move`, `search_notes`
+(optional `limit`), `vault_sync`, `vault_clone` (`{dir, remoteUrl?, credentials?}` →
+`Sync`, or the manager shape `{home, url, name?, credentials?}` → `VaultInfo`),
+`vault_path` (`{dir, path}` → `string`), `folder_create` (`{dir, path}` → `null`;
+a blank `path` is `invalid-input`), `broken_links` (`{dir}` → `BrokenLink[]`).
+The shell-specific commands take the base directory explicitly on this surface —
+the native module owns the sandbox path: `vaults_home` and `default_vault_dir`
+take `{baseDir}` (`base`/`dir`/`root` accepted as aliases) and return
+`<baseDir>/vaults` / `<baseDir>/vault`, created on demand; `vault_list` takes
+`{home}` (the vaults container) → `VaultInfo[]`. In session `invoke` the manager
+commands likewise use their explicit `baseDir`/`home` argument and ignore the
+session root. Everything is synchronous and blocking — callers invoke off the
+main thread. Session events drain as a JSON array of
 `{type, …}` objects (`statusChanged`, `syncPhase`, `syncFinished`, `syncFailed`,
 `externalChanges`, `conflictsDetected`, `noteStale`); `poll_job` returns
 `{id, state, phase, result, errorCode, errorMessage}` or `null` for an unknown id.
