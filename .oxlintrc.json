@@ -20,10 +20,8 @@
   "rules": {
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "warn",
-    // react-hooks strict mode: the codebase still uses the
-    // reset-state-on-input-change idiom in a few effects. Migrating to the
-    // key-based / during-render patterns is a follow-up refactor — tracked
-    // as UI tech debt, warnings must not grow.
+    // react-hooks strict mode: warn so the reset-state-on-input-change
+    // idiom does not creep back; use key-based / during-render patterns.
     "react/set-state-in-effect": "warn"
   }
 }
