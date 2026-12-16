@@ -22,7 +22,7 @@
       "name": "escape",
       "args": {
         "dir": "$DIR",
-        "from": "hello.md",
+        "from": "moved.md",
         "to": "../outside.md"
       },
       "expect": {
