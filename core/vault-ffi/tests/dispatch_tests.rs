@@ -1827,6 +1827,7 @@ fn session_dispatch_covers_history_and_restore_commands() {
     assert_eq!(err.code(), "invalid-input");
 }
 
+#[test]
 fn md_parse_spans_round_trip_stateless_and_session() {
     // #130: the editor spike styles native text from engine spans over
     // the JSON dispatcher. Offsets are UTF-16 (JS/RN string indexes).
