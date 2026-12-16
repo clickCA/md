@@ -62,10 +62,13 @@ android {
     }
     sourceSets {
         getByName("main") {
-            // UniFFI bindings + generated design tokens (make generate).
+            // UniFFI bindings (moved to apps/mobile/generated for the Expo
+            // module in #126; the Compose shell keeps consuming them from
+            // there until #136 deletes it) + generated design tokens.
             java.srcDirs(
                 "src/main/java",
                 "../generated",
+                "../../mobile/generated/kotlin-bindings",
             )
         }
     }

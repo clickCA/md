@@ -48,6 +48,26 @@ struct ConflictShape {
     at: String,
 }
 
+/// Mirror of the Tauri `VaultInfoDto` wire shape (`vault_list` result).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VaultInfoShape {
+    name: String,
+    dir: String,
+    remote_url: Option<String>,
+    note_count: Option<u64>,
+}
+
+/// Mirror of the Tauri `BrokenLinkDto` wire shape (`broken_links` result).
+#[derive(Debug, Deserialize)]
+struct BrokenLinkShape {
+    source: String,
+    target: String,
+    line: u32,
+    kind: String,
+    text: String,
+}
+
 fn make_bare_remote(dir: &Path) -> PathBuf {
     let remote = dir.join("remote.git");
     vault_core::Vault::create_remote(&remote).expect("create bare remote");
@@ -420,4 +440,211 @@ fn session_invoke_jobs_and_events() {
     // `open` constructor on the same root works after the fact.
     let reopened = JsonVaultSession::open(root_s.clone()).expect("session open");
     assert_eq!(reopened.root(), root_s);
+}
+
+#[test]
+fn vault_manager_folder_and_links_round_trip() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let base = dir.path().join("appdata");
+    let base_s = base.to_string_lossy().into_owned();
+
+    // vaults_home: explicit base (the native module owns the sandbox
+    // path), `<base>/vaults` created, result is a JSON string.
+    let raw_home = call("vaults_home", json!({ "baseDir": base_s })).expect("vaults_home");
+    let home: String = serde_json::from_str(&raw_home).expect("vaults_home JSON is a string");
+    let home_path = base.join("vaults");
+    assert_eq!(home, home_path.to_string_lossy());
+    assert!(home_path.is_dir(), "vaults_home creates its container");
+    // The `base` alias names the same argument.
+    let home_alias: String = serde_json::from_str(
+        &call("vaults_home", json!({ "base": base_s })).expect("vaults_home alias"),
+    )
+    .expect("alias home JSON is a string");
+    assert_eq!(home_alias, home);
+    let home_s = home.clone();
+
+    // default_vault_dir: `<base>/vault`, created.
+    let raw_default =
+        call("default_vault_dir", json!({ "baseDir": base_s })).expect("default_vault_dir");
+    let default_dir: String =
+        serde_json::from_str(&raw_default).expect("default_vault_dir JSON is a string");
+    assert_eq!(default_dir, base.join("vault").to_string_lossy());
+    assert!(base.join("vault").is_dir(), "default_vault_dir is created");
+
+    // Two managed vaults under the home, plus a non-vault entry that
+    // vault_list must skip.
+    let alpha = Path::new(&home).join("alpha");
+    let alpha_s = alpha.to_string_lossy().into_owned();
+    let beta = Path::new(&home).join("beta");
+    let beta_s = beta.to_string_lossy().into_owned();
+    std::fs::create_dir_all(Path::new(&home).join("not-a-vault")).expect("plain dir");
+    call_json("vault_make", json!({ "dir": alpha_s })).expect("make alpha");
+    call_json("vault_make", json!({ "dir": beta_s })).expect("make beta");
+    call_json(
+        "note_write",
+        json!({ "dir": alpha_s, "path": "b.md", "content": "bee\n" }),
+    )
+    .expect("alpha b.md");
+    call_json(
+        "note_write",
+        json!({ "dir": alpha_s, "path": "a.md", "content": "see [[ghost]] and [[b]]\n" }),
+    )
+    .expect("alpha a.md");
+
+    // vault_list: `{home}` in, VaultInfoDto array out (same shape as Tauri).
+    let raw_list = call("vault_list", json!({ "home": home_s })).expect("vault_list");
+    let vaults: Vec<VaultInfoShape> =
+        serde_json::from_str(&raw_list).expect("vault_list JSON is VaultInfoDto[]");
+    let names: Vec<&str> = vaults.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["alpha", "beta"], "sorted by name: {vaults:?}");
+    assert_eq!(vaults[0].dir, alpha_s);
+    assert_eq!(vaults[0].remote_url, None);
+    assert_eq!(vaults[0].note_count, Some(2));
+    assert_eq!(vaults[1].dir, beta_s);
+    assert_eq!(vaults[1].note_count, Some(0));
+
+    // folder_create: void -> null, folder exists inside the vault.
+    let created = call_json(
+        "folder_create",
+        json!({ "dir": alpha_s, "path": "docs/drafts" }),
+    )
+    .expect("folder_create");
+    assert_eq!(created, Value::Null);
+    assert!(alpha.join("docs/drafts").is_dir());
+
+    // vault_path: absolute path as a JSON string (the Tauri shape).
+    let raw_path = call(
+        "vault_path",
+        json!({ "dir": alpha_s, "path": "docs/drafts" }),
+    )
+    .expect("vault_path");
+    let abs: String = serde_json::from_str(&raw_path).expect("vault_path JSON is a string");
+    assert_eq!(abs, alpha.join("docs/drafts").to_string_lossy());
+
+    // broken_links: unresolved [[ghost]] only ([[b]] resolves), DTO shape.
+    let raw_links = call("broken_links", json!({ "dir": alpha_s })).expect("broken_links");
+    let links: Vec<BrokenLinkShape> =
+        serde_json::from_str(&raw_links).expect("broken_links JSON is BrokenLinkDto[]");
+    assert_eq!(links.len(), 1, "one unresolved link: {links:?}");
+    assert_eq!(links[0].source, "a.md");
+    assert_eq!(links[0].target, "ghost");
+    assert_eq!(links[0].line, 1);
+    assert_eq!(links[0].kind, "wiki");
+    assert_eq!(links[0].text, "ghost");
+}
+
+#[test]
+fn vault_manager_folder_and_links_error_cases() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+    call_json("vault_make", json!({ "dir": root_s })).expect("vault_make");
+
+    // invalid-input: shell-specific commands need an explicit base —
+    // missing, empty, and blank bases are all refused.
+    assert_eq!(err_code("vaults_home", json!({})), "invalid-input");
+    assert_eq!(
+        err_code("vaults_home", json!({ "baseDir": "" })),
+        "invalid-input"
+    );
+    assert_eq!(err_code("default_vault_dir", json!({})), "invalid-input");
+    assert_eq!(
+        err_code("default_vault_dir", json!({ "baseDir": "  " })),
+        "invalid-input"
+    );
+
+    // invalid-input: vault_list needs its `home` container; a
+    // nonexistent home is an `io` failure from the engine.
+    assert_eq!(err_code("vault_list", json!({})), "invalid-input");
+    assert_eq!(
+        err_code(
+            "vault_list",
+            json!({ "home": dir.path().join("missing").to_string_lossy() })
+        ),
+        "io"
+    );
+
+    // invalid-input: folder_create with a bad (blank) name, and
+    // broken_links without a dir.
+    assert_eq!(
+        err_code("folder_create", json!({ "dir": root_s, "path": "" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("folder_create", json!({ "dir": root_s, "path": "   " })),
+        "invalid-input"
+    );
+    assert_eq!(err_code("broken_links", json!({})), "invalid-input");
+
+    // path-escape: `..` climbs are rejected by the engine underneath
+    // containment — for folder creation and vault_path alike.
+    assert_eq!(
+        err_code(
+            "folder_create",
+            json!({ "dir": root_s, "path": "../escape" })
+        ),
+        "path-escape"
+    );
+    assert!(!dir.path().join("escape").exists());
+    assert_eq!(
+        err_code(
+            "vault_path",
+            json!({ "dir": root_s, "path": "../outside.md" })
+        ),
+        "path-escape"
+    );
+}
+
+#[test]
+fn session_dispatch_covers_manager_folder_and_links_commands() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let base = dir.path().join("appdata");
+    let base_s = base.to_string_lossy().into_owned();
+    let root = base.join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+
+    let session = JsonVaultSession::create(root_s.clone(), None).expect("session create");
+    let invoke = |command: &str, args: Value| -> Result<Value, VaultClientError> {
+        let raw = session.invoke(command.to_string(), args.to_string())?;
+        Ok(serde_json::from_str(&raw).expect("result must be JSON"))
+    };
+
+    // Vault-bound commands use the session root (no `dir` needed).
+    invoke("folder_create", json!({ "path": "docs/drafts" })).expect("session folder_create");
+    assert!(root.join("docs/drafts").is_dir());
+    let abs = invoke("vault_path", json!({ "path": "docs/drafts" })).expect("session vault_path");
+    assert_eq!(abs, json!(root.join("docs/drafts").to_string_lossy()));
+    invoke(
+        "note_write",
+        json!({ "path": "a.md", "content": "see [[ghost]]\n" }),
+    )
+    .expect("session note_write");
+    let links = invoke("broken_links", json!({})).expect("session broken_links");
+    assert_eq!(links[0]["source"], "a.md");
+    assert_eq!(links[0]["target"], "ghost");
+    assert_eq!(links[0]["kind"], "wiki");
+
+    // Manager commands are not vault-bound: explicit base/home required,
+    // session root ignored.
+    let home = invoke("vaults_home", json!({ "baseDir": base_s })).expect("session vaults_home");
+    assert_eq!(home, json!(base.join("vaults").to_string_lossy()));
+    let default_dir = invoke("default_vault_dir", json!({ "baseDir": base_s }))
+        .expect("session default_vault_dir");
+    assert_eq!(default_dir, json!(root_s));
+    let vaults = invoke(
+        "vault_list",
+        json!({ "home": base.join("vaults").to_string_lossy() }),
+    )
+    .expect("session vault_list");
+    assert_eq!(vaults.as_array().expect("vault list").len(), 0);
+
+    // Errors through the session carry the same codes.
+    let err = invoke("folder_create", json!({ "path": "../escape" }))
+        .expect_err("session path-escape must fail");
+    assert_eq!(err.code(), "path-escape");
+    let err = invoke("vaults_home", json!({})).expect_err("session missing base must fail");
+    assert_eq!(err.code(), "invalid-input");
+    let err = invoke("folder_create", json!({ "path": "" }))
+        .expect_err("session blank folder name must fail");
+    assert_eq!(err.code(), "invalid-input");
 }
