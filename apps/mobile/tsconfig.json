@@ -9,7 +9,7 @@
       "@/*": ["./*"]
     }
   },
-  "include": ["app", "__tests__", "app.config.ts", "expo-env.d.ts", ".expo/types/**/*.ts"],
+  "include": ["app", "src", "__tests__", "app.config.ts", "expo-env.d.ts", ".expo/types/**/*.ts"],
   "exclude": [
     "node_modules",
     "babel.config.js",
