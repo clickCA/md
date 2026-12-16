@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vault_client::VaultClientError;
-use vault_ffi::dispatch::{JsonVaultSession, vault_invoke};
+use vault_ffi::dispatch::{JsonVaultSession, MAX_READ_FILE_BYTES, vault_invoke};
 
 fn call(command: &str, args: Value) -> Result<String, VaultClientError> {
     vault_invoke(command.to_string(), args.to_string())
@@ -336,13 +336,14 @@ fn error_codes_path_escape_stale_invalid_input_unknown() {
         "invalid-input"
     );
 
-    // unknown command -> internal with a clear message. (A real Tauri
-    // command outside this issue's eleven is unknown here by design.)
-    let err = call("git_state_cmd", json!({ "dir": root_s }))
+    // unknown command -> internal with a clear message. (Commands not
+    // yet dispatched onto this surface — `git_state_cmd` used to be
+    // the example — are unknown here by design.)
+    let err = call("note_frobnicate", json!({ "dir": root_s }))
         .expect_err("undispatched command must fail");
     assert_eq!(err.code(), "internal");
     assert!(
-        matches!(&err, VaultClientError::Internal { detail } if detail.contains("git_state_cmd")),
+        matches!(&err, VaultClientError::Internal { detail } if detail.contains("note_frobnicate")),
         "unknown command must name itself: {err:?}"
     );
     assert_eq!(err_code("note_frobnicate", json!({})), "internal");
@@ -674,6 +675,809 @@ fn session_dispatch_covers_manager_folder_and_links_commands() {
     assert_eq!(err.code(), "invalid-input");
     let err = invoke("folder_create", json!({ "path": "" }))
         .expect_err("session blank folder name must fail");
+    assert_eq!(err.code(), "invalid-input");
+}
+
+fn remote_named<'v>(remotes: &'v Value, name: &str) -> Option<&'v Value> {
+    remotes["remotes"]
+        .as_array()
+        .expect("remotes array")
+        .iter()
+        .find(|r| r["name"] == name)
+}
+
+#[test]
+fn git_commands_round_trip_against_bare_remote() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let remote = make_bare_remote(dir.path());
+    let remote_url = remote.to_string_lossy().into_owned();
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+
+    call_json(
+        "vault_make",
+        json!({ "dir": root_s, "remoteUrl": remote_url }),
+    )
+    .expect("vault_make");
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "keep.md", "content": "keeper\n" }),
+    )
+    .expect("note_write");
+    call_json("vault_sync", json!({ "dir": root_s })).expect("vault_sync");
+
+    // git_state_cmd: on main, in sync with the bare remote.
+    let state = call_json("git_state_cmd", json!({ "dir": root_s })).expect("git_state_cmd");
+    assert_eq!(state["branch"], "main");
+    assert_eq!(state["remoteUrl"], json!(remote_url));
+    assert_eq!(state["relation"], "in-sync");
+    assert!(state["head"].is_string(), "head present: {state}");
+    assert_eq!(state["head"], state["remote"], "remote tip is the head");
+    let first_head = state["head"].clone();
+
+    // git_action (push): a pending note is committed and pushed to the
+    // bare remote — a fresh clone carries it.
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "pushed.md", "content": "pushed\n" }),
+    )
+    .expect("note_write pushed");
+    let pushed = call_json("git_action", json!({ "dir": root_s, "action": "push" }))
+        .expect("git_action push");
+    assert_eq!(pushed["branch"], "main");
+    assert_eq!(pushed["relation"], "in-sync");
+    assert_ne!(pushed["head"], first_head, "push moved the head");
+    assert_eq!(pushed["head"], pushed["remote"]);
+    let dest = dir.path().join("clone");
+    let dest_s = dest.to_string_lossy().into_owned();
+    call_json(
+        "vault_clone",
+        json!({ "dir": dest_s, "remoteUrl": remote_url }),
+    )
+    .expect("vault_clone");
+    assert_eq!(
+        call_json("note_read", json!({ "dir": dest_s, "path": "pushed.md" }))
+            .expect("read pushed note in clone"),
+        json!("pushed\n")
+    );
+
+    // git_branches + git_branch_create (creates at head, never switches).
+    let branches = call_json("git_branches", json!({ "dir": root_s })).expect("git_branches");
+    assert_eq!(branches["current"], "main");
+    assert_eq!(branches["branches"], json!(["main"]));
+    let created = call_json(
+        "git_branch_create",
+        json!({ "dir": root_s, "name": "feature" }),
+    )
+    .expect("git_branch_create");
+    assert_eq!(created["current"], "main", "create must not switch");
+    assert_eq!(created["branches"], json!(["feature", "main"]));
+
+    // git_branch_switch: feature is unpublished; switching back to main
+    // restores the in-sync state.
+    let switched = call_json(
+        "git_branch_switch",
+        json!({ "dir": root_s, "name": "feature" }),
+    )
+    .expect("git_branch_switch feature");
+    assert_eq!(switched["branch"], "feature");
+    assert_eq!(switched["relation"], "not-published");
+    assert_eq!(switched["remote"], Value::Null);
+    let back = call_json(
+        "git_branch_switch",
+        json!({ "dir": root_s, "name": "main" }),
+    )
+    .expect("git_branch_switch main");
+    assert_eq!(back["branch"], "main");
+    assert_eq!(back["relation"], "in-sync");
+
+    // git_remotes: just the bare origin, primary, in sync.
+    let remotes = call_json("git_remotes", json!({ "dir": root_s })).expect("git_remotes");
+    assert_eq!(remotes["primary"], "origin");
+    let origin = remote_named(&remotes, "origin").expect("origin remote");
+    assert_eq!(origin["url"], json!(remote_url));
+    assert_eq!(origin["primary"], true);
+    assert_eq!(origin["relation"], "in-sync");
+
+    // git_remote_add: user-facing adds are https-only (origin itself
+    // came in through vault_make); the new remote is not the push target.
+    let added = call_json(
+        "git_remote_add",
+        json!({ "dir": root_s, "name": "mirror", "url": "https://example.com/o/r.git" }),
+    )
+    .expect("git_remote_add");
+    assert_eq!(added["primary"], "origin");
+    let mirror = remote_named(&added, "mirror").expect("mirror remote");
+    assert_eq!(mirror["url"], "https://example.com/o/r.git");
+    assert_eq!(mirror["primary"], false);
+    assert_eq!(mirror["relation"], "not-published");
+
+    // git_remote_set_primary: designates the push target.
+    let primary = call_json(
+        "git_remote_set_primary",
+        json!({ "dir": root_s, "name": "mirror" }),
+    )
+    .expect("git_remote_set_primary");
+    assert_eq!(primary["primary"], "mirror");
+    assert_eq!(
+        remote_named(&primary, "mirror").expect("mirror")["primary"],
+        true
+    );
+    assert_eq!(
+        remote_named(&primary, "origin").expect("origin")["primary"],
+        false
+    );
+
+    // git_remote_rename: the primary designation follows the rename.
+    let renamed = call_json(
+        "git_remote_rename",
+        json!({ "dir": root_s, "from": "mirror", "to": "backup" }),
+    )
+    .expect("git_remote_rename");
+    assert_eq!(renamed["primary"], "backup");
+    assert!(remote_named(&renamed, "mirror").is_none(), "old name gone");
+    assert_eq!(
+        remote_named(&renamed, "backup").expect("backup")["primary"],
+        true
+    );
+
+    // git_remote_remove: removing the primary falls back to origin.
+    let removed = call_json(
+        "git_remote_remove",
+        json!({ "dir": root_s, "name": "backup" }),
+    )
+    .expect("git_remote_remove");
+    assert_eq!(removed["primary"], "origin");
+    assert_eq!(
+        removed["remotes"].as_array().expect("remotes").len(),
+        1,
+        "only origin remains: {removed}"
+    );
+    assert!(remote_named(&removed, "origin").is_some());
+}
+
+#[test]
+fn git_commands_error_codes() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let remote = make_bare_remote(dir.path());
+    let remote_url = remote.to_string_lossy().into_owned();
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": root_s, "remoteUrl": remote_url }),
+    )
+    .expect("vault_make");
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "keep.md", "content": "committed\n" }),
+    )
+    .expect("note_write");
+    call_json("vault_sync", json!({ "dir": root_s })).expect("vault_sync");
+    call_json(
+        "git_branch_create",
+        json!({ "dir": root_s, "name": "other" }),
+    )
+    .expect("git_branch_create other");
+
+    // vault: a switch is refused while the tree is dirty (modified or
+    // untracked) — HEAD and the edits are untouched.
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "keep.md", "content": "uncommitted edit\n" }),
+    )
+    .expect("dirty edit");
+    assert_eq!(
+        err_code(
+            "git_branch_switch",
+            json!({ "dir": root_s, "name": "other" })
+        ),
+        "vault"
+    );
+    let state = call_json("git_state_cmd", json!({ "dir": root_s })).expect("git_state_cmd");
+    assert_eq!(state["branch"], "main", "refused switch leaves HEAD alone");
+    assert_eq!(
+        call_json("note_read", json!({ "dir": root_s, "path": "keep.md" })).expect("read"),
+        json!("uncommitted edit\n")
+    );
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "keep.md", "content": "committed\n" }),
+    )
+    .expect("restore committed content");
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "draft.md", "content": "untracked\n" }),
+    )
+    .expect("untracked note");
+    assert_eq!(
+        err_code(
+            "git_branch_switch",
+            json!({ "dir": root_s, "name": "other" })
+        ),
+        "vault",
+        "untracked notes also block switching"
+    );
+    call_json("vault_sync", json!({ "dir": root_s })).expect("sync to a clean tree");
+
+    // vault: unknown branch, invalid branch-name syntax, unknown
+    // git_action, and remote lookup failures are engine refusals.
+    assert_eq!(
+        err_code(
+            "git_branch_switch",
+            json!({ "dir": root_s, "name": "nope" })
+        ),
+        "vault"
+    );
+    assert_eq!(
+        err_code(
+            "git_branch_create",
+            json!({ "dir": root_s, "name": "-bad" })
+        ),
+        "vault"
+    );
+    assert_eq!(
+        err_code("git_action", json!({ "dir": root_s, "action": "bogus" })),
+        "vault"
+    );
+    assert_eq!(
+        err_code(
+            "git_remote_remove",
+            json!({ "dir": root_s, "name": "nope" })
+        ),
+        "vault"
+    );
+    assert_eq!(
+        err_code(
+            "git_remote_rename",
+            json!({ "dir": root_s, "from": "nope", "to": "x" })
+        ),
+        "vault"
+    );
+    assert_eq!(
+        err_code(
+            "git_remote_set_primary",
+            json!({ "dir": root_s, "name": "nope" })
+        ),
+        "vault"
+    );
+
+    // invalid-input: missing/blank required arguments, and SSH adds
+    // (https-only at the user-facing ops layer).
+    assert_eq!(err_code("git_state_cmd", json!({})), "invalid-input");
+    assert_eq!(err_code("git_branches", json!({})), "invalid-input");
+    assert_eq!(
+        err_code("git_action", json!({ "dir": root_s, "action": "" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("git_branch_switch", json!({ "dir": root_s })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("git_branch_create", json!({ "dir": root_s, "name": "   " })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "git_remote_add",
+            json!({ "dir": root_s, "name": "ssh", "url": "git@github.com:o/r.git" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("git_remote_add", json!({ "dir": root_s, "name": "x" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "git_remote_rename",
+            json!({ "dir": root_s, "from": "origin", "to": "" })
+        ),
+        "invalid-input"
+    );
+
+    // vault: re-adding an existing remote name is refused.
+    call_json(
+        "git_remote_add",
+        json!({ "dir": root_s, "name": "mirror", "url": "https://example.com/o/r.git" }),
+    )
+    .expect("git_remote_add mirror");
+    assert_eq!(
+        err_code(
+            "git_remote_add",
+            json!({ "dir": root_s, "name": "mirror", "url": "https://example.com/o/r.git" })
+        ),
+        "vault"
+    );
+}
+
+#[test]
+fn session_dispatch_covers_git_commands() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let remote = make_bare_remote(dir.path());
+    let remote_url = remote.to_string_lossy().into_owned();
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+
+    let session =
+        JsonVaultSession::create(root_s.clone(), Some(remote_url.clone())).expect("session create");
+    let invoke = |command: &str, args: Value| -> Result<Value, VaultClientError> {
+        let raw = session.invoke(command.to_string(), args.to_string())?;
+        Ok(serde_json::from_str(&raw).expect("result must be JSON"))
+    };
+
+    invoke(
+        "note_write",
+        json!({ "path": "keep.md", "content": "committed\n" }),
+    )
+    .expect("session note_write");
+    invoke("vault_sync", json!({})).expect("session vault_sync");
+
+    // Vault-bound git commands use the session root (no `dir` needed).
+    let state = invoke("git_state_cmd", json!({})).expect("session git_state_cmd");
+    assert_eq!(state["branch"], "main");
+    assert_eq!(state["remoteUrl"], json!(remote_url));
+    assert_eq!(state["relation"], "in-sync");
+    let branches = invoke("git_branches", json!({})).expect("session git_branches");
+    assert_eq!(branches["current"], "main");
+    assert_eq!(branches["branches"], json!(["main"]));
+    let created = invoke("git_branch_create", json!({ "name": "feature" }))
+        .expect("session git_branch_create");
+    assert_eq!(created["current"], "main", "create must not switch");
+    assert_eq!(created["branches"], json!(["feature", "main"]));
+
+    // A dirty switch through the session is the engine's `vault`
+    // refusal; git_action push then commits + publishes the edit.
+    invoke(
+        "note_write",
+        json!({ "path": "keep.md", "content": "v2\n" }),
+    )
+    .expect("session dirty edit");
+    let err = invoke("git_branch_switch", json!({ "name": "feature" }))
+        .expect_err("dirty session switch must fail");
+    assert_eq!(err.code(), "vault");
+    let pushed = invoke("git_action", json!({ "action": "push" })).expect("session git_action");
+    assert_eq!(pushed["branch"], "main");
+    assert_eq!(pushed["relation"], "in-sync");
+
+    // Switch round trip through the session.
+    let switched = invoke("git_branch_switch", json!({ "name": "feature" }))
+        .expect("session git_branch_switch feature");
+    assert_eq!(switched["branch"], "feature");
+    assert_eq!(switched["relation"], "not-published");
+    let back = invoke("git_branch_switch", json!({ "name": "main" }))
+        .expect("session git_branch_switch main");
+    assert_eq!(back["branch"], "main");
+    assert_eq!(back["relation"], "in-sync");
+
+    // Remotes round trip through the session.
+    let remotes = invoke("git_remotes", json!({})).expect("session git_remotes");
+    assert_eq!(remotes["primary"], "origin");
+    let added = invoke(
+        "git_remote_add",
+        json!({ "name": "mirror", "url": "https://example.com/o/r.git" }),
+    )
+    .expect("session git_remote_add");
+    assert_eq!(added["primary"], "origin");
+    assert!(remote_named(&added, "mirror").is_some());
+    let primary = invoke("git_remote_set_primary", json!({ "name": "mirror" }))
+        .expect("session git_remote_set_primary");
+    assert_eq!(primary["primary"], "mirror");
+    let renamed = invoke(
+        "git_remote_rename",
+        json!({ "from": "mirror", "to": "backup" }),
+    )
+    .expect("session git_remote_rename");
+    assert_eq!(renamed["primary"], "backup");
+    let removed = invoke("git_remote_remove", json!({ "name": "backup" }))
+        .expect("session git_remote_remove");
+    assert_eq!(removed["primary"], "origin");
+
+    // Errors through the session carry the same codes.
+    let err = invoke("git_branch_switch", json!({})).expect_err("session missing name must fail");
+    assert_eq!(err.code(), "invalid-input");
+    let err = invoke("git_remote_set_primary", json!({ "name": "nope" }))
+        .expect_err("session unknown remote must fail");
+    assert_eq!(err.code(), "vault");
+}
+
+#[test]
+fn sync_options_and_image_commands_round_trip() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let primary = make_bare_remote(dir.path());
+    let primary_url = primary.to_string_lossy().into_owned();
+    let secondary = dir.path().join("secondary.git");
+    vault_core::Vault::create_remote(&secondary).expect("create secondary bare remote");
+    let secondary_url = secondary.to_string_lossy().into_owned();
+
+    // A feeder vault publishes the shared note to the secondary remote.
+    let feeder = dir.path().join("feeder");
+    let feeder_s = feeder.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": feeder_s, "remoteUrl": secondary_url }),
+    )
+    .expect("make feeder");
+    call_json(
+        "note_write",
+        json!({ "dir": feeder_s, "path": "shared.md", "content": "from secondary\n" }),
+    )
+    .expect("feeder writes shared note");
+    call_json("vault_sync", json!({ "dir": feeder_s })).expect("feeder syncs to secondary");
+
+    // The target's primary is `primary`; `upstream` (the secondary) is
+    // fetch-only for `vault_sync_from`.
+    let target = dir.path().join("target");
+    let target_s = target.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": target_s, "remoteUrl": primary_url }),
+    )
+    .expect("make target");
+    {
+        let mut vault = vault_core::Vault::open(&target).expect("open target");
+        vault
+            .add_remote("upstream", &secondary_url)
+            .expect("add upstream remote");
+    }
+
+    // vault_sync_from: fetch + merge FROM `upstream`, push to the primary.
+    let raw_sync_from = call(
+        "vault_sync_from",
+        json!({ "dir": target_s, "remote": "upstream" }),
+    )
+    .expect("vault_sync_from");
+    let sync_from: SyncShape =
+        serde_json::from_str(&raw_sync_from).expect("sync_from JSON is a SyncDto");
+    assert!(!sync_from.action.is_empty());
+    assert!(
+        sync_from.head.is_some(),
+        "sync_from lands a head: {sync_from:?}"
+    );
+    let read = call_json("note_read", json!({ "dir": target_s, "path": "shared.md" }))
+        .expect("read merged note");
+    assert_eq!(read, json!("from secondary\n"));
+
+    // sync_from fast-forwarded locally; a primary sync pushes the merged
+    // head: a fresh clone of the primary then carries the note (fetching
+    // from the still-empty primary alone could not have produced it).
+    call_json("vault_sync", json!({ "dir": target_s })).expect("push merged head to primary");
+    let verify = dir.path().join("verify");
+    let verify_s = verify.to_string_lossy().into_owned();
+    call_json(
+        "vault_clone",
+        json!({ "dir": verify_s, "remoteUrl": primary_url }),
+    )
+    .expect("clone primary");
+    let cloned = call_json("note_read", json!({ "dir": verify_s, "path": "shared.md" }))
+        .expect("read note cloned from primary");
+    assert_eq!(cloned, json!("from secondary\n"));
+
+    // vault_set_sync_excluded: returns Status, toggle persists across calls.
+    let on = call_json(
+        "vault_set_sync_excluded",
+        json!({ "dir": target_s, "on": true }),
+    )
+    .expect("set sync excluded on");
+    assert_eq!(on["root"], target_s);
+    assert_eq!(on["syncExcluded"], true);
+    let status = call_json("vault_status", json!({ "dir": target_s })).expect("vault_status");
+    assert_eq!(status["syncExcluded"], true, "toggle persisted: {status}");
+    let off = call_json(
+        "vault_set_sync_excluded",
+        json!({ "dir": target_s, "on": false }),
+    )
+    .expect("set sync excluded off");
+    assert_eq!(off["syncExcluded"], false);
+    let status = call_json("vault_status", json!({ "dir": target_s })).expect("vault_status");
+    assert_eq!(status["syncExcluded"], false);
+
+    // save_image: base64 in, vault-relative `assets/paste-<ms>.<ext>` out,
+    // written under the vault exactly as the Tauri command writes it.
+    let raw_rel = call(
+        "save_image",
+        json!({ "dir": target_s, "data": "aGVsbG8=", "ext": "PNG" }),
+    )
+    .expect("save_image");
+    let rel: String = serde_json::from_str(&raw_rel).expect("save_image JSON is a string");
+    assert!(
+        rel.starts_with("assets/paste-"),
+        "saved under assets/: {rel}"
+    );
+    assert!(rel.ends_with(".png"), "extension lower-cased: {rel}");
+    assert_eq!(
+        std::fs::read(target.join(&rel)).expect("saved image on disk"),
+        b"hello"
+    );
+    // A second save (same-millisecond prone) must not overwrite the first.
+    let raw_rel2 = call(
+        "save_image",
+        json!({ "dir": target_s, "data": "d29ybGQ=", "ext": "png" }),
+    )
+    .expect("save_image second");
+    let rel2: String = serde_json::from_str(&raw_rel2).expect("second save JSON is a string");
+    assert_ne!(rel, rel2);
+    assert_eq!(
+        std::fs::read(target.join(&rel)).expect("first image intact"),
+        b"hello"
+    );
+    assert_eq!(
+        std::fs::read(target.join(&rel2)).expect("second image"),
+        b"world"
+    );
+
+    // read_file_bytes: base64 JSON string of the saved image, and of
+    // arbitrary binary content written directly into the vault.
+    let bytes = call_json("read_file_bytes", json!({ "dir": target_s, "path": rel }))
+        .expect("read_file_bytes saved image");
+    assert_eq!(bytes, json!("aGVsbG8="));
+    std::fs::write(target.join("assets/blob.bin"), [0x00u8, 0x01, 0x02, 0xff])
+        .expect("write binary blob");
+    let blob = call_json(
+        "read_file_bytes",
+        json!({ "dir": target_s, "path": "assets/blob.bin" }),
+    )
+    .expect("read_file_bytes binary blob");
+    assert_eq!(blob, json!("AAEC/w=="));
+}
+
+#[test]
+fn sync_options_and_image_error_cases() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+    call_json("vault_make", json!({ "dir": root_s })).expect("vault_make");
+    std::fs::write(dir.path().join("outside.png"), b"secret").expect("write outside file");
+
+    // path-escape: `../` climbs are refused by the engine underneath,
+    // for a plain parent climb and one hidden behind a subfolder alike.
+    assert_eq!(
+        err_code(
+            "read_file_bytes",
+            json!({ "dir": root_s, "path": "../outside.png" })
+        ),
+        "path-escape"
+    );
+    assert_eq!(
+        err_code(
+            "read_file_bytes",
+            json!({ "dir": root_s, "path": "assets/../../outside.png" })
+        ),
+        "path-escape"
+    );
+    // A symlinked file inside the vault pointing outside is an escape too.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.path().join("outside.png"), root.join("link.png"))
+            .expect("symlink outside file into vault");
+        assert_eq!(
+            err_code(
+                "read_file_bytes",
+                json!({ "dir": root_s, "path": "link.png" })
+            ),
+            "path-escape"
+        );
+    }
+
+    // Size cap: a file past MAX_READ_FILE_BYTES (sparse, so this stays
+    // cheap) is refused with `invalid-input` naming the limit, before
+    // any base64 payload is produced.
+    let big = std::fs::File::create(root.join("big.bin")).expect("create big file");
+    big.set_len(MAX_READ_FILE_BYTES + 1)
+        .expect("extend big file past the cap");
+    drop(big);
+    let err = call(
+        "read_file_bytes",
+        json!({ "dir": root_s, "path": "big.bin" }),
+    )
+    .expect_err("oversized read must fail");
+    assert_eq!(err.code(), "invalid-input");
+    assert!(
+        matches!(&err, VaultClientError::InvalidInput { detail } if detail.contains(&MAX_READ_FILE_BYTES.to_string())),
+        "cap error must name the limit: {err:?}"
+    );
+
+    // invalid-input: vault_set_sync_excluded needs an explicit `on`
+    // (missing or wrongly typed must not default to `false`).
+    assert_eq!(
+        err_code("vault_set_sync_excluded", json!({ "dir": root_s })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "vault_set_sync_excluded",
+            json!({ "dir": root_s, "on": "yes" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("vault_set_sync_excluded", json!({ "on": true })),
+        "invalid-input"
+    );
+
+    // invalid-input: vault_sync_from needs a non-blank remote name.
+    assert_eq!(
+        err_code("vault_sync_from", json!({ "dir": root_s })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("vault_sync_from", json!({ "dir": root_s, "remote": "  " })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("vault_sync_from", json!({ "remote": "upstream" })),
+        "invalid-input"
+    );
+
+    // invalid-input: save_image needs both `data` and `ext`, a decodable
+    // base64 payload, and an extension with at least one alphanumeric.
+    assert_eq!(
+        err_code("save_image", json!({ "dir": root_s, "ext": "png" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("save_image", json!({ "dir": root_s, "data": "aGVsbG8=" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "save_image",
+            json!({ "dir": root_s, "data": "not base64!!", "ext": "png" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "save_image",
+            json!({ "dir": root_s, "data": "aGVsbG8=", "ext": "!!!" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("save_image", json!({ "data": "aGVsbG8=", "ext": "png" })),
+        "invalid-input"
+    );
+
+    // invalid-input: read_file_bytes needs a dir (and a string path).
+    assert_eq!(
+        err_code("read_file_bytes", json!({ "path": "a.png" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("read_file_bytes", json!({ "dir": root_s, "path": 42 })),
+        "invalid-input"
+    );
+}
+
+#[test]
+fn session_dispatch_covers_sync_options_and_image_commands() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let primary = make_bare_remote(dir.path());
+    let primary_url = primary.to_string_lossy().into_owned();
+    let secondary = dir.path().join("secondary.git");
+    vault_core::Vault::create_remote(&secondary).expect("create secondary bare remote");
+    let secondary_url = secondary.to_string_lossy().into_owned();
+
+    // Feeder publishes to the secondary; the session vault takes its
+    // primary from `primary` and fetches from `upstream` (secondary).
+    let feeder = dir.path().join("feeder");
+    let feeder_s = feeder.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": feeder_s, "remoteUrl": secondary_url }),
+    )
+    .expect("make feeder");
+    call_json(
+        "note_write",
+        json!({ "dir": feeder_s, "path": "shared.md", "content": "from secondary\n" }),
+    )
+    .expect("feeder writes shared note");
+    call_json("vault_sync", json!({ "dir": feeder_s })).expect("feeder syncs to secondary");
+
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": root_s, "remoteUrl": primary_url }),
+    )
+    .expect("make session vault");
+    {
+        let mut vault = vault_core::Vault::open(&root).expect("open session vault");
+        vault
+            .add_remote("upstream", &secondary_url)
+            .expect("add upstream remote");
+    }
+    std::fs::write(dir.path().join("outside.png"), b"secret").expect("write outside file");
+
+    let session = JsonVaultSession::open(root_s.clone()).expect("session open");
+    let invoke = |command: &str, args: Value| -> Result<Value, VaultClientError> {
+        let raw = session.invoke(command.to_string(), args.to_string())?;
+        Ok(serde_json::from_str(&raw).expect("result must be JSON"))
+    };
+
+    // Vault-bound commands use the session root (no `dir` needed).
+    let on = invoke("vault_set_sync_excluded", json!({ "on": true }))
+        .expect("session vault_set_sync_excluded on");
+    assert_eq!(on["root"], root_s);
+    assert_eq!(on["syncExcluded"], true);
+    let status = invoke("vault_status", json!({})).expect("session vault_status");
+    assert_eq!(
+        status["syncExcluded"], true,
+        "toggle visible to session: {status}"
+    );
+    let off = invoke("vault_set_sync_excluded", json!({ "on": false }))
+        .expect("session vault_set_sync_excluded off");
+    assert_eq!(off["syncExcluded"], false);
+
+    let sync_from = invoke("vault_sync_from", json!({ "remote": "upstream" }))
+        .expect("session vault_sync_from");
+    assert!(
+        !sync_from["action"].as_str().expect("action").is_empty(),
+        "{sync_from}"
+    );
+    assert!(
+        sync_from["head"].is_string(),
+        "sync_from lands a head: {sync_from}"
+    );
+    assert_eq!(
+        invoke("note_read", json!({ "path": "shared.md" })).expect("read merged note"),
+        json!("from secondary\n")
+    );
+
+    let rel = invoke("save_image", json!({ "data": "aGVsbG8=", "ext": "jpg" }))
+        .expect("session save_image");
+    let rel = rel
+        .as_str()
+        .expect("save_image returns a string")
+        .to_string();
+    assert!(
+        rel.starts_with("assets/paste-") && rel.ends_with(".jpg"),
+        "{rel}"
+    );
+    assert_eq!(
+        std::fs::read(root.join(&rel)).expect("saved image"),
+        b"hello"
+    );
+    assert_eq!(
+        invoke("read_file_bytes", json!({ "path": rel })).expect("session read_file_bytes"),
+        json!("aGVsbG8=")
+    );
+
+    // Push the merged head to the primary remote, then verify by clone.
+    invoke("vault_sync", json!({})).expect("session push to primary");
+    let verify = dir.path().join("verify");
+    let verify_s = verify.to_string_lossy().into_owned();
+    call_json(
+        "vault_clone",
+        json!({ "dir": verify_s, "remoteUrl": primary_url }),
+    )
+    .expect("clone primary");
+    assert_eq!(
+        call_json("note_read", json!({ "dir": verify_s, "path": "shared.md" }))
+            .expect("read note cloned from primary"),
+        json!("from secondary\n")
+    );
+
+    // Errors through the session carry the same codes.
+    let err = invoke("read_file_bytes", json!({ "path": "../outside.png" }))
+        .expect_err("session path-escape must fail");
+    assert_eq!(err.code(), "path-escape");
+    let big = std::fs::File::create(root.join("big.bin")).expect("create big file");
+    big.set_len(MAX_READ_FILE_BYTES + 1)
+        .expect("extend big file past the cap");
+    drop(big);
+    let err = invoke("read_file_bytes", json!({ "path": "big.bin" }))
+        .expect_err("session oversized read must fail");
+    assert_eq!(err.code(), "invalid-input");
+    let err =
+        invoke("vault_set_sync_excluded", json!({})).expect_err("session missing `on` must fail");
+    assert_eq!(err.code(), "invalid-input");
+    let err = invoke("vault_sync_from", json!({ "remote": "  " }))
+        .expect_err("session blank remote must fail");
+    assert_eq!(err.code(), "invalid-input");
+    let err =
+        invoke("save_image", json!({ "ext": "png" })).expect_err("session missing data must fail");
     assert_eq!(err.code(), "invalid-input");
 }
 
