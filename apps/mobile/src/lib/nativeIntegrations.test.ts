@@ -140,7 +140,12 @@ describe("runBackgroundSyncOnce", () => {
     return {
       reopenLastVault: async () => "/vaults/notes",
       hasCredentials: async () => true,
-      sync: async () => ({ elapsedMs: 42, action: "fetched", conflictCount: 0, hadCredentials: true }),
+      sync: async () => ({
+        elapsedMs: 42,
+        action: "fetched",
+        conflictCount: 0,
+        hadCredentials: true,
+      }),
       record: jest.fn(async () => undefined),
       now: () => 0,
       ...overrides,
