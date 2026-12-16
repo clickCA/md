@@ -27,5 +27,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-build-properties", { android: { minSdkVersion: 24 } }],
     // #126: stage libvault_ffi.so into jniLibs + JNA dep at prebuild.
     "./plugins/withVaultFfi",
+    // #128 native integrations: WorkManager background tasks,
+    // Keystore-backed credentials (the plugin also points Auto Backup
+    // at its exclusion rules: fullBackupContent/dataExtractionRules),
+    // and the share target for ACTION_SEND text/plain + text/markdown
+    // (plugin adds the intent filters + singleTask MainActivity).
+    "expo-background-task",
+    "expo-secure-store",
+    [
+      "expo-share-intent",
+      {
+        androidIntentFilters: ["text/plain", "text/markdown"],
+      },
+    ],
   ],
 });
