@@ -64,7 +64,7 @@ Flows:
   dev-client build can actually meet on an emulator (JS fetched from
   Metro, no Hermes bytecode) — **20 s** from connecting to the shell
   (the make target pre-warms the bundle transform via the manifest's
-  `bundleUrl`, so this measures launch, not first transform). To
+  `launchAsset` URL, so this measures launch, not first transform). To
   verify the gate bites, lower `timeout` in the flow below the real
   startup time and watch the flow fail.
 - `02-drawer-back.yaml` — swipe from the left edge opens the drawer,

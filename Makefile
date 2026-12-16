@@ -270,11 +270,11 @@ mobile-e2e: mobile-app ## Build the debug APK, install it on a booted emulator/d
 	done; \
 	echo "mobile-e2e: warming the JS bundle transform so the cold-start budget measures app launch, not first transform"; \
 	curl -fs -H "expo-platform: android" -H "accept: application/expo+json,application/json" "http://127.0.0.1:8081/?platform=android" -o /tmp/md-e2e-manifest.json || { echo "mobile-e2e: Metro manifest fetch failed — see /tmp/md-metro-e2e.log" >&2; exit 1; }; \
-	BUNDLE_URL=$$(grep -oE '"bundleUrl"[[:space:]]*:[[:space:]]*"[^"]+"' /tmp/md-e2e-manifest.json | head -n 1 | sed -E 's/.*:[[:space:]]*"//; s/"$$//'); \
+	BUNDLE_URL=$$(sed -n 's/.*"launchAsset"[^}]*"url":"\([^"]*\)".*/\1/p' /tmp/md-e2e-manifest.json | head -n 1); \
 	case "$$BUNDLE_URL" in \
 	  http://*|https://*) WARM_URL="$$BUNDLE_URL" ;; \
 	  /*) WARM_URL="http://127.0.0.1:8081$$BUNDLE_URL" ;; \
-	  *) echo "mobile-e2e: no bundleUrl in Metro manifest (/tmp/md-e2e-manifest.json)" >&2; exit 1 ;; \
+	  *) echo "mobile-e2e: no launchAsset url in Metro manifest (/tmp/md-e2e-manifest.json)" >&2; exit 1 ;; \
 	esac; \
 	curl -fs "$$WARM_URL" -o /dev/null || { echo "mobile-e2e: bundle warm-up request failed for $$WARM_URL" >&2; exit 1; }; \
 	echo "mobile-e2e: running Maestro flows on $$SERIAL (artifacts: ~/.maestro/tests)"; \
