@@ -34,6 +34,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // (plugin adds the intent filters + singleTask MainActivity).
     "expo-background-task",
     "expo-secure-store",
+    "expo-image",
+    [
+      "expo-image-picker",
+      {
+        photosPermission: "Allow md to access your photos to insert images into notes.",
+      },
+    ],
     [
       "expo-share-intent",
       {

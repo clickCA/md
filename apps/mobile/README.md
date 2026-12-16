@@ -35,6 +35,55 @@ Builds need JDK 17 and the Android SDK from `~/Android/env.sh` (the make
 targets source it when present). `make check` runs the jest-expo smoke test
 via `make test-mobile`.
 
+## Maestro e2e (`make mobile-e2e`)
+
+Black-box device tests live in `e2e/` and drive the installed debug APK
+with [Maestro](https://docs.maestro.dev) over the React Native
+accessibility tree (the 2026-12-07 WebView harness needed CDP because
+the old shell exposed one opaque WebView node; the native shell is
+visible to Maestro again):
+
+```sh
+make android-emulator   # boot the AVD (once)
+make mobile-e2e         # build + install + run every flow in e2e/
+```
+
+`make mobile-e2e` owns the whole loop. Because the debug APK is a dev
+client, it also starts Metro on `:8081`, `adb reverse`s that port from
+the device/emulator, warms the JS bundle transform, and tears both down
+on exit; Maestro itself (installed by its CLI when missing) is the only
+driver. The same target runs in CI (the `Mobile e2e` job in
+`.github/workflows/mobile-ci.yml`, API 35 `google_apis` x86_64 emulator;
+Maestro artifacts upload on failure).
+
+Flows:
+
+- `01-cold-start.yaml` — `launchApp` with `clearState`, connect the dev
+  client to Metro (the flows type the URL into the dev launcher — a
+  deep link does not auto-connect on SDK 58), then the shell
+  (`No vault open yet`) must appear within the asserted cold-start
+  budget, enforced by `extendedWaitUntil` timing out at that budget.
+  The #129 spike proposed ≤ 2 s cold start on a mid-range device, but
+  its ADR budget headings were never filled in, and that number is a
+  device/release-build target: this harness asserts the budget a debug
+  dev-client build can actually meet on an emulator (JS fetched from
+  Metro, no Hermes bytecode) — **20 s** from connecting to the shell
+  (the make target pre-warms the bundle transform via the manifest's
+  `launchAsset` URL, so this measures launch, not first transform). To
+  verify the gate bites, lower `timeout` in the flow below the real
+  startup time and watch the flow fail.
+- `02-drawer-back.yaml` — swipe from the left edge opens the drawer,
+  system back (`pressKey: back`, i.e. KEYCODE_BACK /
+  `adb shell input keyevent 4`) closes it, and the app is still in the
+  foreground on the shell. Disabling the overlay back handling makes
+  this flow fail.
+- `helpers/disk-assert.sh` — shell-side assertions for later flows: a
+  Maestro flow cannot run `adb`, so a flow that writes to the vault
+  pairs its Maestro run with this helper, e.g.
+  `e2e/helpers/disk-assert.sh contains files/vaults/md/notes/hello.md "# Hello"`
+  (`exists` / `contains` / `cat` against the sandbox via
+  `adb shell run-as com.clickca.md`; debug APKs are debuggable).
+
 ## Layout
 
 - `app.config.ts` — Expo config: name `md`, `android.package`
@@ -46,9 +95,10 @@ via `make test-mobile`.
   with `useSafeAreaInsets`.
 - `app/index.tsx` — product home: boots through the vault manager
   (probe last vault → workspace, else welcome), then the #141 shell
-  (safe-area header, drawer with the vault switcher, placeholder main
-  surface — file tree is #144). Registers the `@md/shared` transport +
-  host (`src/lib/sharedHost.ts`) before mounting `useVault`.
+  (safe-area header, drawer with the vault switcher, file tree and
+  search #144/#146, placeholder main surface).
+  Registers the `@md/shared` transport + host
+  (`src/lib/sharedHost.ts`) before mounting `useVault`.
 - `src/vault/` — vault-manager screens (#143), RN mirrors of `@md/ui`'s
   `Welcome.tsx` / `dialogs/{VaultsDialog,AddVaultDialog,CredentialsDialog}.tsx`:
   `Welcome`, `VaultsDialog`, `AddVaultDialog` (create/clone tabs),
@@ -60,8 +110,15 @@ via `make test-mobile`.
 - `src/lib/vaultManager.ts` — dispatcher ops over the stateless
   adapter with the mobile argument shapes (`vaults_home {baseDir}`,
   `vault_list {home}`, `vault_clone {home,url,name?,credentials?}`,
-  `vault_make`, `vault_probe`); last-vault persistence
+  `vault_make`, `vault_probe`, `note_list {dir}`,
+  `search_notes {dir,query}`); last-vault persistence
   (`md.lastVault` in SecureStore) and probe-gated reopen.
+- `src/notes/` — drawer file tree (#144: `NoteList` over
+  `flattenNoteTree`/`useNoteList`) and full-text search (#146:
+  `useNoteSearch` debounces (180 ms) `search_notes` → `SearchResults`
+  grouped by path with highlighted snippets; a tap opens `/note` with
+  `path` + `line`, which the reader (#145) consumes as `targetLine`
+  for its initial scroll chunk).
 - `app/history.tsx` + `src/history/` — history screen (#150): note and
   vault scopes over `note_history`/`vault_history`, a revision diffed
   against the current note with native diff rows (shared `@md/shared`
@@ -69,6 +126,8 @@ via `make test-mobile`.
   `stale` guard against unsaved edits surfaces inline — sync first).
 - `app/dev.tsx` — engine-bridge dev screen (#126) kept reachable for
   debugging the vault-ffi module and native integrations.
+- `e2e/` — Maestro flows (`make mobile-e2e`, see above) plus the
+  `helpers/disk-assert.sh` sandbox-assertion helper for later flows.
 - `src/shell/AppDrawer.tsx` + `drawerMath.ts` — native drawer
   (gesture-handler + Reanimated): left 28px edge pull, 1:1 drag with
   rubber-banding past both edges, snap by release velocity then
@@ -90,13 +149,23 @@ via `make test-mobile`.
   `[[wikilinks]]` and relative links resolved against `note_list` and pushed
   as new `/note` routes (system back returns), external links handed to the
   OS, vault images resolved via `read_file_bytes` and tapped through to the
-  `app/image.tsx` viewer stub (#151 adds pinch/zoom). Note text is selectable
+  image viewer (#151, below). Note text is selectable
   (`textcomponent`); header/panel chrome is not (2026-12-08 rules). The header
   shows the path plus clean/modified/untracked state from `note_base`. The
   links panel lists `broken_links` on demand; tapping a row reopens its
   source note at the chunk containing the line. Long notes are split into
   ≤250-line chunks at blank-line/fence boundaries and virtualized with
   FlashList, so a 10k-line note never renders as one Markdown tree at once.
+- `app/image.tsx` + `src/image/` — image viewer (#151): `expo-image` fed by
+  `read_file_bytes` data URLs (vault-relative paths normalized in
+  `imagePaths.ts`, shared with the reader; missing/path-escaping images show
+  a placeholder), gesture-handler pinch/pan, double-tap zoom, and
+  swipe-to-close at fit scale (`zoomMath.ts` holds the pure transform maths).
+  The viewer registers with the overlay stack, so system back closes it
+  first. Insert image (`insertImage.ts`): `expo-image-picker` →
+  `save_image` → a Markdown snippet returned to the caller route; with no
+  editor on this base yet (#155), the reader header button surfaces the
+  snippet as selectable text for copying.
 - `src/theme/tokens.generated.ts` — generated by `tools/md-codegen`
   (`make generate`); never edit by hand. `src/theme/theme.ts` maps the
   generated `light`/`dark` tokens onto the colour names `@md/ui`'s

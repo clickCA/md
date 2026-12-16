@@ -3,9 +3,12 @@ import { Pressable, Text, TextInput, View } from "react-native";
 
 import { FlashList } from "@shopify/flash-list";
 import { ChevronRight, Search } from "lucide-react-native";
+import type { SearchHit } from "@md/shared";
 
 import { useTheme } from "../theme/ThemeProvider";
 import { flattenNoteTree, type NoteListRow } from "./groupNotes";
+import { SearchResults } from "./SearchResults";
+import { useNoteSearch } from "./useNoteSearch";
 
 export function NoteList({
   notes,
@@ -14,6 +17,9 @@ export function NoteList({
   loadError,
   onRefresh,
   onOpenNote,
+  dir = "",
+  searchNotes,
+  onOpenSearchHit,
 }: {
   notes: string[];
   loading: boolean;
@@ -21,12 +27,21 @@ export function NoteList({
   loadError: string | null;
   onRefresh(): void;
   onOpenNote(path: string): void;
+  dir?: string;
+  searchNotes?: (dir: string, query: string) => Promise<SearchHit[]>;
+  onOpenSearchHit?: (path: string, line: number) => void;
 }) {
   const { theme } = useTheme();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const search = useNoteSearch(dir, searchNotes ? { searchNotes } : undefined);
+  const searching = search.query.trim() !== "";
   const rows = useMemo(() => flattenNoteTree(notes, collapsed), [notes, collapsed]);
+
+  const openHit = (path: string, line: number) => {
+    if (onOpenSearchHit) onOpenSearchHit(path, line);
+    else onOpenNote(path);
+  };
 
   const toggleFolder = (path: string) =>
     setCollapsed((prev) => {
@@ -91,13 +106,12 @@ export function NoteList({
 
   return (
     <View className="flex-1">
-      {/* Search is wired in #146. */}
       <View className="flex-row items-center gap-2 rounded-md border border-border bg-card px-2">
         <Search color={theme["muted-foreground"]} size={16} />
         <TextInput
           accessibilityLabel="Search notes"
-          value={query}
-          onChangeText={setQuery}
+          value={search.query}
+          onChangeText={search.setQuery}
           placeholder="Search notes"
           placeholderTextColor={theme["muted-foreground"]}
           returnKeyType="search"
@@ -109,21 +123,31 @@ export function NoteList({
           {loadError}
         </Text>
       ) : null}
-      <FlashList
-        data={rows}
-        keyExtractor={(row) => row.key}
-        getItemType={(row) => row.kind}
-        extraData={selected}
-        renderItem={renderRow}
-        onRefresh={onRefresh}
-        refreshing={refreshing}
-        style={{ flex: 1 }}
-        ListEmptyComponent={
-          <Text className="px-3 py-6 text-center text-xs leading-relaxed text-muted-foreground">
-            {loading ? "Loading notes…" : "No notes yet. Create one to get started."}
-          </Text>
-        }
-      />
+      {searching ? (
+        <SearchResults
+          query={search.query}
+          hits={search.hits}
+          loading={search.loading}
+          error={search.error}
+          onOpenHit={openHit}
+        />
+      ) : (
+        <FlashList
+          data={rows}
+          keyExtractor={(row) => row.key}
+          getItemType={(row) => row.kind}
+          extraData={selected}
+          renderItem={renderRow}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
+          style={{ flex: 1 }}
+          ListEmptyComponent={
+            <Text className="px-3 py-6 text-center text-xs leading-relaxed text-muted-foreground">
+              {loading ? "Loading notes…" : "No notes yet. Create one to get started."}
+            </Text>
+          }
+        />
+      )}
     </View>
   );
 }
