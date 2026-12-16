@@ -159,6 +159,14 @@ export default function Index() {
         >
           <Text className="text-center text-sm font-medium text-foreground">Vault history</Text>
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Source control"
+          onPress={() => router.push({ pathname: "/git", params: { dir: mgr.dir } })}
+          className="mt-3 rounded-md border border-border bg-card px-3 py-2"
+        >
+          <Text className="text-center text-sm font-medium text-foreground">Source control</Text>
+        </Pressable>
       </View>
 
       {/* Panel pan fails on vertical pulls; the FlashList scrolls natively. */}
@@ -197,6 +205,17 @@ export default function Index() {
               }}
             />
           </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Sync"
+            onPress={() => {
+              setDrawerOpen(false);
+              router.push({ pathname: "/sync", params: { dir: mgr.dir } });
+            }}
+            className="mt-3 rounded-md border border-border bg-card px-3 py-2"
+          >
+            <Text className="text-center text-sm font-medium text-foreground">Sync</Text>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Switch vault"

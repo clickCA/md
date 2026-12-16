@@ -145,6 +145,13 @@ adb shell cmd jobscheduler run -f com.clickca.md <jobId>
   against the current note with native diff rows (shared `@md/shared`
   diff), and confirmed `note_restore`/`vault_restore` (the engine's
   `stale` guard against unsaved edits surfaces inline — sync first).
+- `app/git.tsx` + `src/git/` — source-control panel (#149), the RN mirror
+  of `@md/ui`'s `GitPanel` branches/remotes sections: current branch,
+  head and relation from `git_state_cmd`, branch list/create/switch
+  (`git_branches`, `git_branch_create`, `git_branch_switch`; a dirty tree
+  warns natively before the engine refuses), and remote
+  list/add/remove/rename/set-primary (`git_remotes`, `git_remote_*`, with
+  native `Alert` confirmation for removal).
 - `app/dev.tsx` — engine-bridge dev screen (#126) kept reachable for
   debugging the vault-ffi module and native integrations.
 - `e2e/` — Maestro flows (`make mobile-e2e`, see above) plus the
