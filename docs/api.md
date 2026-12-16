@@ -73,6 +73,20 @@ vault-manager/folder/links set and the sync-options/file-image set): `vault_make
 missing/blank `remote` name is `invalid-input`), `read_file_bytes`
 (`{dir, path}` → base64 `string`, capped — see [Files & images](#files--images)),
 and `save_image` (`{dir, data, ext}` → vault-relative `string`).
+vault-manager/folder/links set): `vault_make`, `vault_probe`, `vault_status`,
+`note_list`, `note_read`, `note_write`, `note_delete`, `note_move`, `search_notes`
+(optional `limit`), `vault_sync`, `vault_clone` (`{dir, remoteUrl?, credentials?}` →
+`Sync`, or the manager shape `{home, url, name?, credentials?}` → `VaultInfo`),
+`vault_path` (`{dir, path}` → `string`), `folder_create` (`{dir, path}` → `null`;
+a blank `path` is `invalid-input`), `broken_links` (`{dir}` → `BrokenLink[]`),
+and the git set (`git_state_cmd`/`git_branches`/`git_remotes` `{dir}` →
+`GitState`/`Branches`/`Remotes`; `git_action` `{dir, action, credentials?}` →
+`GitState`; `git_branch_create`/`git_branch_switch` `{dir, name}` →
+`Branches`/`GitState`; `git_remote_add` `{dir, name, url}`,
+`git_remote_remove`/`git_remote_set_primary` `{dir, name}`, and
+`git_remote_rename` `{dir, from, to}` → `Remotes`; a blank
+`action`/`name`/`url`/`from`/`to` is `invalid-input`, deeper failures keep the
+engine's codes — e.g. a dirty-tree switch refusal is `vault`).
 The shell-specific commands take the base directory explicitly on this surface —
 the native module owns the sandbox path: `vaults_home` and `default_vault_dir`
 take `{baseDir}` (`base`/`dir`/`root` accepted as aliases) and return

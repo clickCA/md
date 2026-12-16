@@ -26,14 +26,17 @@
 //! `null` for the `void` commands.
 //!
 //! Covered commands (the ones the FFI exports today plus the
-//! vault-manager/folder/links set and the sync-options/file-image set;
-//! the remaining `docs/api.md` surface lands in follow-up issues):
-//! `vault_make`, `vault_probe`, `vault_status`, `note_list`,
+//! vault-manager/folder/links set, the sync-options/file-image set and
+//! the git set; the remaining `docs/api.md` surface lands in follow-up
+//! issues): `vault_make`, `vault_probe`, `vault_status`, `note_list`,
 //! `note_read`, `note_write`, `note_delete`, `note_move`,
 //! `search_notes`, `vault_sync`, `vault_clone`, `vaults_home`,
 //! `default_vault_dir`, `vault_list`, `vault_path`, `folder_create`,
 //! `broken_links`, `vault_set_sync_excluded`, `vault_sync_from`,
-//! `read_file_bytes`, `save_image`.
+//! `read_file_bytes`, `save_image`, `git_state_cmd`, `git_action`,
+//! `git_branches`, `git_branch_create`, `git_branch_switch`,
+//! `git_remotes`, `git_remote_add`, `git_remote_remove`,
+//! `git_remote_rename`, `git_remote_set_primary`.
 //!
 //! `read_file_bytes` is dispatcher-capped: a file larger than
 //! [`MAX_READ_FILE_BYTES`] (25 MiB) is refused with `invalid-input`
@@ -154,6 +157,20 @@ fn require_folder_path<'a>(command: &str, path: &'a str) -> ClientResult<&'a str
     }
 }
 
+/// A required string argument (branch/remote name, action, url, …)
+/// must be present and non-blank: a missing/blank one is
+/// `invalid-input` (the same judgment as a blank `folder_create`
+/// path). Deeper validation (branch-name rules, unknown remote,
+/// dirty-tree switch refusal, …) stays in the engine underneath, so
+/// its codes match Tauri's exactly.
+fn require_nonblank<'a>(command: &str, field: &str, value: &'a str) -> ClientResult<&'a str> {
+    if value.trim().is_empty() {
+        Err(invalid(format!("{command}: missing `{field}` argument")))
+    } else {
+        Ok(value)
+    }
+}
+
 /// `{dir, remoteUrl?}` — Tauri names, `root`/`url` accepted as aliases.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -224,6 +241,45 @@ struct BaseArgs {
 struct HomeArgs {
     #[serde(alias = "dir", alias = "root")]
     home: Option<String>,
+}
+
+/// `{dir, action, credentials?}` — the `git_action` set.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct GitActionArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    action: String,
+    credentials: Option<Credentials>,
+}
+
+/// `{dir, name}` — branch create/switch and remote remove/set-primary.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct NamedArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    name: String,
+}
+
+/// `{dir, name, url}` — `git_remote_add`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RemoteAddArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    name: String,
+    url: String,
+}
+
+/// `{dir, from, to}` — `git_remote_rename`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RemoteRenameArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    from: String,
+    to: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -441,6 +497,65 @@ fn invoke_stateless(command: &str, args: &Value) -> ClientResult<String> {
                 .ok_or_else(|| invalid("save_image: missing `ext` argument"))?;
             to_json(&ops::save_image(&dir, &data, &ext)?)
         }
+        "git_state_cmd" => {
+            let a: DirArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            to_json(&ops::git_state_cmd(&dir)?)
+        }
+        "git_action" => {
+            let a: GitActionArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let action = require_nonblank(command, "action", &a.action)?;
+            to_json(&ops::git_action(&dir, action, a.credentials.as_ref())?)
+        }
+        "git_branches" => {
+            let a: DirArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            to_json(&ops::git_branches(&dir)?)
+        }
+        "git_branch_create" => {
+            let a: NamedArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let name = require_nonblank(command, "name", &a.name)?;
+            to_json(&ops::git_branch_create(&dir, name)?)
+        }
+        "git_branch_switch" => {
+            let a: NamedArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let name = require_nonblank(command, "name", &a.name)?;
+            to_json(&ops::git_branch_switch(&dir, name)?)
+        }
+        "git_remotes" => {
+            let a: DirArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            to_json(&ops::git_remotes(&dir)?)
+        }
+        "git_remote_add" => {
+            let a: RemoteAddArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let name = require_nonblank(command, "name", &a.name)?;
+            let url = require_nonblank(command, "url", &a.url)?;
+            to_json(&ops::git_remote_add(&dir, name, url)?)
+        }
+        "git_remote_remove" => {
+            let a: NamedArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let name = require_nonblank(command, "name", &a.name)?;
+            to_json(&ops::git_remote_remove(&dir, name)?)
+        }
+        "git_remote_rename" => {
+            let a: RemoteRenameArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let from = require_nonblank(command, "from", &a.from)?;
+            let to = require_nonblank(command, "to", &a.to)?;
+            to_json(&ops::git_remote_rename(&dir, from, to)?)
+        }
+        "git_remote_set_primary" => {
+            let a: NamedArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let name = require_nonblank(command, "name", &a.name)?;
+            to_json(&ops::git_remote_set_primary(&dir, name)?)
+        }
         other => Err(internal(format!("unknown command: {other}"))),
     }
 }
@@ -580,6 +695,55 @@ fn invoke_session(session: &VaultSession, command: &str, args: &Value) -> Client
                 .ext
                 .ok_or_else(|| invalid("save_image: missing `ext` argument"))?;
             to_json(&ops::save_image(&root, &data, &ext)?)
+        }
+        "git_state_cmd" => {
+            let _a: DirArgs = parse_args(command, args)?;
+            to_json(&ops::git_state_cmd(&root)?)
+        }
+        "git_action" => {
+            let a: GitActionArgs = parse_args(command, args)?;
+            let action = require_nonblank(command, "action", &a.action)?;
+            to_json(&ops::git_action(&root, action, a.credentials.as_ref())?)
+        }
+        "git_branches" => {
+            let _a: DirArgs = parse_args(command, args)?;
+            to_json(&ops::git_branches(&root)?)
+        }
+        "git_branch_create" => {
+            let a: NamedArgs = parse_args(command, args)?;
+            let name = require_nonblank(command, "name", &a.name)?;
+            to_json(&ops::git_branch_create(&root, name)?)
+        }
+        "git_branch_switch" => {
+            let a: NamedArgs = parse_args(command, args)?;
+            let name = require_nonblank(command, "name", &a.name)?;
+            to_json(&ops::git_branch_switch(&root, name)?)
+        }
+        "git_remotes" => {
+            let _a: DirArgs = parse_args(command, args)?;
+            to_json(&ops::git_remotes(&root)?)
+        }
+        "git_remote_add" => {
+            let a: RemoteAddArgs = parse_args(command, args)?;
+            let name = require_nonblank(command, "name", &a.name)?;
+            let url = require_nonblank(command, "url", &a.url)?;
+            to_json(&ops::git_remote_add(&root, name, url)?)
+        }
+        "git_remote_remove" => {
+            let a: NamedArgs = parse_args(command, args)?;
+            let name = require_nonblank(command, "name", &a.name)?;
+            to_json(&ops::git_remote_remove(&root, name)?)
+        }
+        "git_remote_rename" => {
+            let a: RemoteRenameArgs = parse_args(command, args)?;
+            let from = require_nonblank(command, "from", &a.from)?;
+            let to = require_nonblank(command, "to", &a.to)?;
+            to_json(&ops::git_remote_rename(&root, from, to)?)
+        }
+        "git_remote_set_primary" => {
+            let a: NamedArgs = parse_args(command, args)?;
+            let name = require_nonblank(command, "name", &a.name)?;
+            to_json(&ops::git_remote_set_primary(&root, name)?)
         }
         other => Err(internal(format!("unknown command: {other}"))),
     }

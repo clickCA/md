@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, useColorScheme, View } from "react-native";
 
+import { Link, useRouter } from "expo-router";
 import { NotebookText } from "lucide-react-native";
 
+import {
+  registerBackgroundSync,
+  runBackgroundSyncOnce,
+  triggerBackgroundSyncForTesting,
+} from "../src/lib/backgroundSync";
 import { toVaultError, vaultIpc } from "../src/lib/ipc";
 import { themeForScheme } from "../src/theme/theme";
 
@@ -24,6 +30,7 @@ function errorLine(error: unknown): string {
 }
 
 export default function Index() {
+  const router = useRouter();
   const theme = themeForScheme(useColorScheme());
   const [lines, setLines] = useState<string[]>(["starting…"]);
   const [notes, setNotes] = useState<string[]>([]);
@@ -91,6 +98,48 @@ export default function Index() {
     }
   }, [log, refreshNotes]);
 
+  // #128 native-integrations spike controls: register the WorkManager
+  // task, fire it immediately (debug builds), and run the same
+  // headless entry point in-process so both paths are exercisable.
+  const registerBackground = useCallback(async () => {
+    setBusy(true);
+    try {
+      log(await registerBackgroundSync());
+    } catch (error) {
+      log(errorLine(error));
+    } finally {
+      setBusy(false);
+    }
+  }, [log]);
+
+  const runBackgroundOnce = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await runBackgroundSyncOnce();
+      log(
+        result.ok
+          ? `background sync once: ok action=${result.action ?? "?"} in ${result.elapsedMs}ms`
+          : `background sync once: FAILED [${result.code}] ${result.message}`,
+      );
+    } catch (error) {
+      log(errorLine(error));
+    } finally {
+      setBusy(false);
+    }
+  }, [log]);
+
+  const triggerBackground = useCallback(async () => {
+    setBusy(true);
+    try {
+      const fired = await triggerBackgroundSyncForTesting();
+      log(`triggerTaskWorkerForTestingAsync fired=${fired} (see logcat [md-background-sync])`);
+    } catch (error) {
+      log(errorLine(error));
+    } finally {
+      setBusy(false);
+    }
+  }, [log]);
+
   useEffect(() => {
     let cancelled = false;
     let subscription: { remove(): void } | undefined;
@@ -144,6 +193,13 @@ export default function Index() {
         invoke(&apos;note_list&apos;) over libvault_ffi.so · vault: {dirRef.current ?? "…"}
       </Text>
 
+      <View className="mt-3">
+        <SpikeButton
+          label="Open shell-feel spike (#129)"
+          onPress={() => router.push("/shell-spike")}
+        />
+      </View>
+
       <View className="mt-4 flex-row gap-2">
         <SpikeButton label="Refresh notes" disabled={busy} onPress={() => void refreshNotes()} />
         <SpikeButton
@@ -152,6 +208,32 @@ export default function Index() {
           onPress={() => void measure()}
         />
         <SpikeButton label="Seed notes" disabled={busy} onPress={() => void seedNotes()} />
+      </View>
+      <Text className="mt-4 font-semibold text-foreground">Native integrations spike (#128)</Text>
+      <View className="mt-2 flex-row flex-wrap gap-2">
+        <SpikeButton
+          label="Register background sync"
+          disabled={busy}
+          onPress={() => void registerBackground()}
+        />
+        <SpikeButton
+          label="Trigger worker now"
+          disabled={busy}
+          onPress={() => void triggerBackground()}
+        />
+        <SpikeButton
+          label="Run sync once"
+          disabled={busy}
+          onPress={() => void runBackgroundOnce()}
+        />
+      </View>
+      <View className="mt-2 flex-row gap-2">
+        <Link href="/credentials" className="text-primary">
+          Credentials screen →
+        </Link>
+        <Link href="/share" className="text-primary">
+          Share-in capture →
+        </Link>
       </View>
 
       <ScrollView className="mt-4 flex-1" contentContainerStyle={{ paddingBottom: 24 }}>
@@ -191,11 +273,11 @@ export default function Index() {
 
 function SpikeButton({
   label,
-  disabled,
+  disabled = false,
   onPress,
 }: {
   label: string;
-  disabled: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
