@@ -37,7 +37,12 @@ which also accepts plain-string errors for transport paths outside Tauri's seria
 Each host registers its transport (`invoke` + optional `Channel`) with
 `registerInvoke` from `@md/shared` before mounting — desktop passes the real
 Tauri functions, web passes its browser shim; there is no module-swap alias
-for the command boundary anymore.
+for the command boundary anymore. Hosts likewise register their
+non-transport capabilities with `registerHost` (app visibility
+subscriptions, file-manager reveal, device-local storage) — the shared
+vault hooks in `@md/shared` read them through `getHost()` and degrade to
+inert defaults when a host provides none; `@md/ui`'s `mount.tsx` registers
+the browser implementation for the web/desktop hosts.
 
 Every command runs inside a `tracing` span named after the command; failures are logged
 at `error` level with the span context. Verbosity is controlled by `RUST_LOG` (default `info`).
@@ -87,7 +92,7 @@ blocking — callers invoke off the main thread. Session events drain as a JSON 
 - `Journal = { id, startedAt, finishedAt?, outcome?, events: [state, at][] }`
 - `vault_sync` runs one idempotent cycle: commit pending → fetch → merge → push.
   The **engine** has no background scheduler: a cycle only runs when invoked.
-  The UI invokes it on the user's sync button *and* automatically (debounced
+  The UI invokes it on the user's sync button _and_ automatically (debounced
   after edits, on refocus) per `docs/adr/2026-10-30-auto-sync.md`; concurrent
   calls for one vault serialize in the engine, and editing is never blocked
   by a running cycle.
