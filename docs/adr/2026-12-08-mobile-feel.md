@@ -5,6 +5,11 @@ Status: accepted
 Scope: `legacy/tauri-app/src/index.css`, `legacy/tauri-app/src/lib/haptics.ts`,
 `legacy/tauri-app/src/components/quire/MobileDrawer.tsx`, `legacy/tauri-app/src-tauri` (haptics plugin)
 
+> **Status update (2026-12-16, #159):** the haptics half of this ADR is
+> superseded — the Tauri Android shell is gone and the RN app uses
+> `expo-haptics`, so the Tauri haptics stack was deleted. The CSS and
+> gesture halves stand.
+
 ## Context
 
 On Android the app runs inside the System WebView, so WebView defaults are
