@@ -55,6 +55,14 @@ class VaultFfiModule : Module() {
       File(context.filesDir, "vaults/default").absolutePath
     }
 
+    // Sandbox root for the vault-manager commands (#143): the
+    // dispatcher's `vaults_home` takes this as `{baseDir}` and
+    // returns `<baseDir>/vaults`, where managed vaults live.
+    Function("sandboxDir") {
+      val context = requireNotNull(appContext.reactContext) { "VaultFfi: no React context" }
+      context.filesDir.absolutePath
+    }
+
     AsyncFunction("invoke") { command: String, argsJson: String, promise: Promise ->
       runBlocking(promise, command) {
         VaultFfiGlue.statelessInvoke(command, argsJson)

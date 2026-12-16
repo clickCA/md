@@ -54,6 +54,8 @@ export interface VaultFfiNativeLike {
   sessionInvoke(command: string, argsJson: string): Promise<string>;
   sessionClose(): Promise<void>;
   defaultVaultDir(): string;
+  /** App sandbox root (`filesDir`); absent on older dev clients. */
+  sandboxDir?: () => string;
   addListener(
     event: "onVaultEvent",
     listener: (params: VaultEventPayload) => void,
@@ -70,6 +72,13 @@ export interface VaultIpc {
   sessionClose(): Promise<void>;
   /** App-sandbox vault home (`filesDir/vaults/default`). */
   defaultVaultDir(): string;
+  /**
+   * App sandbox root (`filesDir`): the `baseDir` the vault-manager
+   * commands (`vaults_home`, `default_vault_dir`) take. Resolved from
+   * the native module when it exposes one; derived from
+   * `defaultVaultDir()` (`<sandbox>/vaults/default`) otherwise.
+   */
+  sandboxDir(): string;
   /** Subscribe to session events (parsed, fanned out per event). */
   onVaultEvent(listener: (event: VaultEvent) => void): { remove(): void };
 }
@@ -138,6 +147,15 @@ export function createVaultIpc(native: VaultFfiNativeLike): VaultIpc {
     },
     defaultVaultDir(): string {
       return native.defaultVaultDir();
+    },
+    sandboxDir(): string {
+      if (typeof native.sandboxDir === "function") return native.sandboxDir();
+      // Older dev clients: the module only exposed
+      // `<sandbox>/vaults/default`, so the sandbox root is two
+      // segments up. Unrecognised shapes fall back to the default
+      // dir itself (the engine then nests vaults under it).
+      const fallback = native.defaultVaultDir().replace(/\/vaults\/default\/?$/, "");
+      return fallback || native.defaultVaultDir();
     },
     onVaultEvent(listener: (event: VaultEvent) => void): { remove(): void } {
       return native.addListener("onVaultEvent", ({ eventsJson }) => {
