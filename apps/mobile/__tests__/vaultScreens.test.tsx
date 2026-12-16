@@ -1,10 +1,3 @@
-/**
- * Vault-manager screen flows (#143) with a mocked vault-ffi IPC:
- * first launch → create → workspace, clone → auth prompt → stored
- * credentials → workspace with notes, wrong credentials re-prompt,
- * bad URL surfaces the typed error, kill/relaunch reopens the last
- * vault, and switching vaults from the list.
- */
 import TestRenderer from "react-test-renderer";
 import type { ReactTestRendererJSON } from "react-test-renderer";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -260,7 +253,6 @@ describe("vault manager screens (#143)", () => {
     await type(tree, "Git URL", "https://example.com/notes.git");
     await press(tree, "Clone vault");
 
-    // Auth failure opens the credentials prompt (not an error banner).
     expect(textOf(tree)).toContain("Sign in to clone");
     await type(tree, "Username", "octocat");
     await type(tree, "Password", "secret-token-123");
@@ -281,8 +273,7 @@ describe("vault manager screens (#143)", () => {
     const text = textOf(tree);
     expect(text).toContain("a.md");
     expect(text).toContain("b.md");
-    // The password never reaches rendered text (values live only in
-    // the form state / SecureStore / per-call args).
+    // Password must not reach rendered text.
     expect(text).not.toContain("secret-token-123");
     TestRenderer.act(() => tree.unmount());
   });

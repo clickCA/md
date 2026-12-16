@@ -10,20 +10,12 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSignIn: (creds: Creds) => void;
-  /** What the credentials gate — changes the heading/button copy. */
   purpose?: "sync" | "clone";
 }
 
 const inputClass =
   "mb-3 w-full rounded-md border border-input bg-muted px-2 py-1.5 text-sm text-foreground";
 
-/**
- * Credentials prompt (#143) — the RN mirror of `@md/ui`'s
- * `CredentialsDialog.tsx`. Submitting hands the pair to the parent,
- * which stores it in `expo-secure-store` and passes it per engine
- * call; the values are never rendered back, logged, or kept in
- * state here beyond this form.
- */
 export function CredentialsDialog({ open, onOpenChange, onSignIn, purpose = "sync" }: Props) {
   const [user, setUser] = useState("");
   const [pass, setPass] = useState("");

@@ -1,28 +1,4 @@
-/**
- * Vault manager operations (#143) — the RN mirror of the mobile
- * branch in `@md/ui`'s `App.tsx` (create / clone / list / reopen),
- * over the stateless JSON dispatcher (`apps/mobile/src/lib/ipc.ts`).
- *
- * Every engine call uses the dispatcher's mobile argument shapes
- * (`docs/api.md`, "JSON dispatcher"): `vaults_home {baseDir}`,
- * `vault_list {home}`, `vault_clone {home, url, name?, credentials?}`,
- * `vault_make {dir, remoteUrl?}`, `vault_probe {dir}`. The vaults
- * home is the app sandbox directory the vault-ffi module exposes
- * (`sandboxDir()` → `vaults_home` returns `<baseDir>/vaults`).
- *
- * Credentials: read per call from `expo-secure-store` (see
- * `credentials.ts`), passed only as the `credentials` argument of
- * the call that needs them, and never logged, returned in outcomes,
- * or persisted by the engine. Failures propagate as the adapter's
- * typed `{ code, message }` payloads (`auth`, `vault`,
- * `invalid-input`, …) so callers can prompt for credentials on
- * `auth` and surface every other code distinctly.
- *
- * The last-opened vault persists in the same SecureStore-backed
- * store under the web build's `md.lastVault` key, so kill + relaunch
- * reopens it (probe-gated, mirroring `readLastVault` boot in
- * `@md/ui`).
- */
+// Credentials pass per call only — never log them.
 import { sanitizeVaultName, type Creds, type Probe, type VaultInfo } from "@md/shared";
 
 import {
@@ -43,26 +19,16 @@ export interface VaultManagerDeps {
 }
 
 export interface VaultManager {
-  /** `<sandbox>/vaults`, created on demand by the engine. */
   vaultsHome(): Promise<string>;
-  /** Every vault under the sandboxed home (loads the home if not given). */
   listVaults(home?: string): Promise<VaultInfo[]>;
-  /** Create (or open-or-set-remote) a vault under the sandboxed home. */
   createVault(name: string, remoteUrl?: string | null): Promise<{ dir: string; name: string }>;
-  /** Clone a git remote into the sandboxed home (one attempt). */
   cloneVault(url: string, name?: string | null, credentials?: Creds | null): Promise<VaultInfo>;
   probeVault(dir: string): Promise<Probe>;
-  /** Vault-relative note paths (the workspace placeholder's list). */
   listNotes(dir: string): Promise<string[]>;
   readLastVault(): Promise<string | null>;
   rememberVault(dir: string): Promise<void>;
-  /**
-   * The last-opened vault when it still probes as a vault; a stale
-   * entry (probes fine but is not a vault) is forgotten, a probe
-   * failure keeps it for the next launch.
-   */
+  // Probe failure keeps the entry; a non-vault probe forgets it.
   reopenLastVault(): Promise<string | null>;
-  /** Stored credentials for this call, or `null` when none are saved. */
   loadCredentials(): Promise<Creds | null>;
   storeCredentials(credentials: Creds): Promise<void>;
 }
@@ -100,9 +66,6 @@ export function createVaultManager(deps: Partial<VaultManagerDeps> = {}): VaultM
       return { dir, name: safe };
     },
     cloneVault(url: string, name?: string | null, credentials?: Creds | null): Promise<VaultInfo> {
-      // Credentials travel only inside this call's arguments; they
-      // are omitted entirely when absent (public remotes, first
-      // attempt before the prompt).
       return manager.vaultsHome().then((home) =>
         ipc.invoke<VaultInfo>("vault_clone", {
           home,
@@ -132,7 +95,7 @@ export function createVaultManager(deps: Partial<VaultManagerDeps> = {}): VaultM
       try {
         probe = await manager.probeVault(last);
       } catch {
-        return null; // transient failure — keep the entry for next launch
+        return null;
       }
       if (probe.isVault) return last;
       await store.deleteItemAsync(LAST_VAULT_KEY).catch(() => undefined);
@@ -148,5 +111,4 @@ export function createVaultManager(deps: Partial<VaultManagerDeps> = {}): VaultM
   return manager;
 }
 
-/** App-wide manager over the real engine adapter + SecureStore. */
 export const vaultManager: VaultManager = createVaultManager();

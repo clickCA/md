@@ -14,11 +14,6 @@ interface Props {
   onAdd: () => void;
 }
 
-/**
- * Vault picker (#143) — the RN mirror of `@md/ui`'s
- * `VaultsDialog.tsx`: the sandboxed vaults that exist on this
- * device, tap to open/switch, plus the add entry point.
- */
 export function VaultsDialog({ open, onOpenChange, vaults, busy, onOpen, onAdd }: Props) {
   const empty = vaults.length === 0;
   return (

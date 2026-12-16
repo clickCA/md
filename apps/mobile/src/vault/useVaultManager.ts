@@ -5,27 +5,6 @@ import { isAuthError, type Creds, type VaultInfo } from "@md/shared";
 import { toVaultError, type VaultErrorPayload } from "../lib/ipc";
 import { vaultManager, type VaultManager } from "../lib/vaultManager";
 
-/**
- * Vault-manager state machine (#143) — the RN mirror of the mobile
- * branch in `@md/ui`'s `App.tsx`:
- *
- * - Boot ("probing"): load `vaults_home` + `vault_list`, then reopen
- *   the last vault when it still probes as one; otherwise land on
- *   the welcome screen.
- * - Create: `vault_make` under the sandboxed home (name sanitised
- *   by the manager), then adopt.
- * - Clone: one attempt with the credentials stored in SecureStore
- *   (read per call); a typed `auth` failure opens the credentials
- *   prompt instead of surfacing — submitting saves the pair to
- *   SecureStore and retries with it. Every other failure surfaces
- *   as its distinct `{code, message}` payload.
- * - Adopt (open / switch / create / clone): persist as the last
- *   vault, point the shared `useVault(dir)` at it, and refresh the
- *   vault list + note list for the workspace placeholder.
- *
- * The manager is injectable so screen tests can drive the whole
- * flow against a mocked IPC.
- */
 export type VaultManagerPhase = "probing" | "landing" | "vault";
 
 export interface PendingClone {
@@ -35,19 +14,15 @@ export interface PendingClone {
 
 export interface UseVaultManager {
   phase: VaultManagerPhase;
-  /** Active vault dir (`""` until one is adopted). */
   dir: string;
   vaultsHome: string;
   vaults: VaultInfo[];
-  /** Note paths of the active vault (workspace placeholder list). */
   notes: string[];
   busy: boolean;
-  /** Typed engine failure, distinct per code — never credentials. */
   error: VaultErrorPayload | null;
   setError(error: VaultErrorPayload | null): void;
   addOpen: boolean;
   addMode: "create" | "clone";
-  /** Remount key for the add-vault dialog: fresh form per open. */
   addSeq: number;
   openAdd(mode: "create" | "clone"): void;
   setAddOpen(open: boolean): void;
@@ -57,9 +32,7 @@ export interface UseVaultManager {
   setCloneAuthOpen(open: boolean): void;
   createVault(name: string, remote: string): void;
   cloneVault(url: string, name: string): void;
-  /** Credentials-dialog submit for the clone prompt. */
   submitCloneCredentials(credentials: Creds): void;
-  /** Persist a credential pair (sync prompt included) without retrying. */
   saveCredentials(credentials: Creds): void;
   openVault(dir: string): void;
   reloadVaults(): void;
@@ -84,11 +57,10 @@ export function useVaultManager(manager: VaultManager = vaultManager): UseVaultM
     try {
       setVaults(await manager.listVaults(vaultsHome || undefined));
     } catch {
-      /* non-fatal: the previous list (or empty) stands until next boot */
+      /* stale list stands on failure */
     }
   }, [manager, vaultsHome]);
 
-  /** Enter the vault phase at `d`, remembering it for the next launch. */
   const adopt = useCallback(
     async (d: string) => {
       await manager.rememberVault(d).catch(() => undefined);
@@ -104,7 +76,6 @@ export function useVaultManager(manager: VaultManager = vaultManager): UseVaultM
     [manager],
   );
 
-  // Boot once: home + list, then reopen the last vault if it probes.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -128,7 +99,6 @@ export function useVaultManager(manager: VaultManager = vaultManager): UseVaultM
     return () => {
       cancelled = true;
     };
-    // Mount-once boot (adopt is stable per manager identity).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manager]);
 
@@ -138,11 +108,6 @@ export function useVaultManager(manager: VaultManager = vaultManager): UseVaultM
     setAddOpen(true);
   }, []);
 
-  /**
-   * One clone attempt. An `auth` failure parks the request and
-   * opens the credentials prompt; anything else surfaces typed.
-   * Credentials are passed per call and never stored in state.
-   */
   const attemptClone = useCallback(
     async (url: string, name: string, credentials: Creds | null) => {
       setBusy(true);
@@ -203,9 +168,7 @@ export function useVaultManager(manager: VaultManager = vaultManager): UseVaultM
       setCloneAuthOpen(false);
       const pending = pendingCloneRef.current;
       void (async () => {
-        // Persist for future per-call reads (SecureStore only; the
-        // engine never sees the store), then retry this clone with
-        // the pair passed straight into the call arguments.
+        // SecureStore only; the attempt gets the pair per call.
         await manager.storeCredentials(credentials).catch(() => undefined);
         if (!pending) return;
         await attemptClone(pending.url, pending.name, credentials);

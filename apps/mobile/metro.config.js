@@ -3,10 +3,7 @@ const path = require("path");
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
 
-// Monorepo (#143): `@md/shared` lives at the workspace root and Metro
-// must watch/resolve outside this package — the standard Expo
-// monorepo setup. Workspace symlinks resolve to their real paths, so
-// both roots are listed and lookup is confined to them.
+// Workspace symlinks resolve to real paths outside this package.
 const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, "../..");
 

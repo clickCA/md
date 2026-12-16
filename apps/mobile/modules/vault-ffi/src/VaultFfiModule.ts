@@ -20,7 +20,6 @@ declare class VaultFfiModule extends NativeModule<VaultFfiModuleEvents> {
   sessionClose(): Promise<void>;
   /** App-sandbox vault home (`filesDir/vaults/default`). */
   defaultVaultDir(): string;
-  /** App sandbox root (`filesDir`) — the vault-manager `baseDir`. */
   sandboxDir(): string;
 }
 

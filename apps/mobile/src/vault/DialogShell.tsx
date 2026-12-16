@@ -3,14 +3,7 @@ import { Modal, Pressable, Text, View } from "react-native";
 
 import { useRegisterOverlay } from "../shell/OverlayStackProvider";
 
-/**
- * Shared modal sheet for the vault-manager dialogs (#143): a
- * centred card over a dim backdrop, registered with the overlay
- * stack while open so system back closes it (topmost first) just
- * like the drawer. Backdrop tap and `onRequestClose` both route to
- * `onOpenChange(false)`; closing is idempotent, so the two paths
- * racing is harmless.
- */
+// Overlay registration makes system back close topmost-first.
 export function DialogShell({
   open,
   onOpenChange,
@@ -48,7 +41,6 @@ export function DialogShell({
   );
 }
 
-/** Cancel/Close + primary submit row shared by the vault dialogs. */
 export function DialogActions({
   primaryLabel,
   primaryIcon,

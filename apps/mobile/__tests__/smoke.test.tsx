@@ -45,9 +45,6 @@ jest.mock("expo-haptics", () => ({
   impactAsync: jest.fn(async () => undefined),
 }));
 
-// #143: the home route now boots through the vault manager over the
-// vault-ffi module and SecureStore — stub both with no vaults and no
-// last vault, so first launch lands on the welcome screen.
 jest.mock("../modules/vault-ffi/src/VaultFfiModule", () => ({
   __esModule: true,
   default: {
@@ -150,7 +147,6 @@ test("first launch boots the vault manager to the welcome screen (#143)", async 
       </ThemeProvider>,
     );
   });
-  // Let the boot chain (vaults_home → vault_list → reopen probe) settle.
   await TestRenderer.act(async () => {});
   const text = collectStrings(tree.toJSON(), []).join(" ");
   expect(text).toContain("md");

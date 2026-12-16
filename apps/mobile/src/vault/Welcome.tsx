@@ -4,21 +4,13 @@ import { FolderPlus, GitFork, List, NotebookText } from "lucide-react-native";
 
 interface Props {
   busy: boolean;
-  /** App-sandboxed vaults home container, shown in the footer. */
   vaultsHome: string;
-  /** Existing sandboxed vaults (opts the picker button in). */
   vaultCount: number;
   onCreateRequested: () => void;
   onCloneRequested: () => void;
   onListVaults: () => void;
 }
 
-/**
- * First-launch screen (#143) — the RN mirror of `@md/ui`'s
- * `Welcome.tsx` mobile branch: the app is sandboxed, so instead of
- * a folder picker it is a vault manager — create, clone, or pick
- * from the vaults already on this device.
- */
 export function Welcome({
   busy,
   vaultsHome,

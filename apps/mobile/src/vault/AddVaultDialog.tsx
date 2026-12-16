@@ -18,13 +18,6 @@ interface Props {
 const inputClass =
   "mb-3 w-full rounded-md border border-input bg-muted px-2 py-1.5 text-sm text-foreground";
 
-/**
- * Vault-manager entry (#143) — the RN mirror of `@md/ui`'s
- * `AddVaultDialog.tsx`: create a fresh vault under the sandboxed
- * home, or clone one from a git URL (name optional — the engine
- * derives it from the URL). The parent remounts this dialog (via
- * `key`) every time it opens so the form always starts fresh.
- */
 export function AddVaultDialog({ open, onOpenChange, mode, busy, onCreate, onClone }: Props) {
   const [tab, setTab] = useState(mode);
   const [name, setName] = useState("");

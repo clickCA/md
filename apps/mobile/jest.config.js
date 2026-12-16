@@ -6,8 +6,6 @@ module.exports = {
   moduleNameMapper: {
     "^lucide-react-native$":
       "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js",
-    // `@md/shared` is a workspace package (source TS, ESM); map it to
-    // its real path so babel-jest transforms it like app sources.
     "^@md/shared$": "<rootDir>/../../packages/shared/src/index.ts",
   },
 };

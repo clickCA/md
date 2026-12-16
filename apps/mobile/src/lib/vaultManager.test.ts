@@ -1,9 +1,3 @@
-/**
- * Vault-manager logic (#143) over a mocked IPC + fake SecureStore:
- * the dispatcher argument shapes (`{baseDir}` / `{home, …}`), name
- * sanitising, per-call credentials (passed in call args only, never
- * in outcomes), typed-error propagation, and last-vault reopen.
- */
 jest.mock("../../modules/vault-ffi/src/VaultFfiModule", () => ({
   __esModule: true,
   default: {

@@ -15,20 +15,11 @@ import { useVaultManager } from "../src/vault/useVaultManager";
 import { VaultsDialog } from "../src/vault/VaultsDialog";
 import { Welcome } from "../src/vault/Welcome";
 
-// Shared-hooks transport + host capabilities (#143): installed once,
-// before any screen mounts `useVault` from `@md/shared`.
+// Must run before `useVault` mounts.
 registerMobileSharedHosts();
 
 const MAX_NOTES_SHOWN = 50;
 
-/**
- * Product home (#141 shell + #143 vault manager): boot probes for
- * the last vault and either reopens it or lands on the welcome
- * screen (create / clone / pick from the sandboxed vaults home).
- * An adopted vault enters the workspace placeholder — vault name,
- * its notes, and the drawer — with the shared `useVault` hook
- * driving engine state; the FlashList file tree is #144.
- */
 export default function Index() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -71,8 +62,6 @@ export default function Index() {
         open={vault.authOpen}
         onOpenChange={vault.setAuthOpen}
         onSignIn={(credentials) => {
-          // Persist for per-call reads (SecureStore), then let the
-          // shared hook retry its sync with the pair in memory.
           mgr.saveCredentials(credentials);
           vault.onSignIn(credentials);
         }}
@@ -116,8 +105,7 @@ export default function Index() {
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
-      {/* Header — its row height (~56px incl. padding) is what the
-          drawer's edge-pull strip starts below (AppDrawer). */}
+      {/* Header height anchors the drawer's edge-pull strip. */}
       <View className="flex-row items-center border-b border-border bg-panel px-3 pb-2 pt-1">
         <Pressable
           accessibilityRole="button"
@@ -142,9 +130,7 @@ export default function Index() {
         <Text className="bg-destructive/10 px-4 py-1.5 text-xs text-destructive">{errorLine}</Text>
       ) : null}
 
-      {/* Workspace placeholder (#144 replaces this with the file
-          tree): the adopted vault's name and notes, proving the
-          create/clone/switch/reopen flows landed in a real vault. */}
+      {/* Placeholder until the #144 file tree. */}
       <ScrollView
         className="flex-1 px-6"
         contentContainerStyle={{ paddingTop: 24, paddingBottom: insets.bottom + 24 }}
@@ -171,9 +157,7 @@ export default function Index() {
         </Pressable>
       </ScrollView>
 
-      {/* Drawer: vault switcher on top of the #141 shell (file tree
-          content is #144). The ScrollView scrolls natively — the
-          panel pan fails on vertical pulls. */}
+      {/* Panel pan fails on vertical pulls; ScrollView scrolls natively. */}
       <AppDrawer open={drawerOpen} onOpenChange={setDrawerOpen}>
         <ScrollView
           className="flex-1 bg-sidebar"
