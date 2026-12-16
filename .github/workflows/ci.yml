@@ -46,6 +46,9 @@ jobs:
       - name: Tests
         run: make test-js
 
+      - name: Mobile smoke test (jest-expo)
+        run: make test-mobile
+
       - name: Build
         run: make build-js
 

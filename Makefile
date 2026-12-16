@@ -24,9 +24,9 @@ BENCH_WORDS ?= 120
 ANDROID_AVD    ?= mdtest35
 ANDROID_SERIAL ?= emulator-5554
 
-.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust build-ffi android-ffi-lib android-app android-run android-emulator android-emulator-stop generate generate-check release-local \
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust build-ffi android-ffi-lib android-app android-run android-emulator android-emulator-stop mobile-app mobile-run mobile-dev generate generate-check release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
-        typecheck test test-js test-rust test-ffi test-web test-property soak build build-js build-landing build-web build-rust \
+        typecheck test test-js test-rust test-ffi test-web test-mobile test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
 
 help: ## Show available targets
@@ -79,13 +79,16 @@ format-check-rust:
 typecheck: ## TypeScript check, no emit
 	$(PNPM) typecheck
 
-test: test-js test-rust ## Run all tests (Vitest + cargo)
+test: test-js test-rust test-mobile ## Run all tests (Vitest + cargo + jest-expo smoke)
 
 test-js: ## Vitest, single run (UI browser suite + web backend suite)
 	$(PNPM) test
 
 test-web: ## Browser-vault backend tests for the web build (Vitest, node)
 	$(PNPM) --filter md-web test:web
+
+test-mobile: ## jest-expo smoke test for the Expo scaffold (runs in make check)
+	$(PNPM) --filter md-mobile test
 
 test-rust: ## cargo test over the workspace
 	$(CARGO) test --workspace
@@ -219,6 +222,23 @@ android-emulator-stop: ## Stop the Android emulator gracefully (ANDROID_SERIAL=e
 	done; \
 	echo "android-emulator-stop: still shutting down — check '$$ADB devices'" >&2; exit 1
 
+mobile-app: ## Build the Expo-flavoured debug APK (prebuild + Gradle; JDK 17 + Android SDK)
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
+	$(PNPM) --filter md-mobile exec expo prebuild --platform android --no-install && \
+	cd apps/mobile/android && ./gradlew :app:assembleDebug --console=plain
+
+mobile-run: mobile-app ## Build + install + launch the Expo app on a connected device/emulator
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export ANDROID_HOME ANDROID_SDK_ROOT; fi; \
+	ADB="$${ANDROID_HOME:-$(HOME)/Android/Sdk}/platform-tools/adb"; \
+	SERIAL=$$("$$ADB" devices | awk '$$2=="device" {print $$1; exit}'); \
+	[ -n "$$SERIAL" ] || { echo "mobile-run: no device/emulator connected — run 'make android-emulator' (or attach a device), then retry" >&2; exit 1; }; \
+	"$$ADB" -s "$$SERIAL" install -r -d -g apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk && \
+	"$$ADB" -s "$$SERIAL" shell am start -n com.clickca.md/.MainActivity && \
+	echo "mobile-run: launched on $$SERIAL — serve JS with: make mobile-dev"
+
+mobile-dev: ## Start the Expo dev server for the dev client (Metro, --dev-client)
+	$(PNPM) --filter md-mobile exec expo start --dev-client
+
 generate: ## Regenerate design tokens and UniFFI Kotlin bindings
 	$(CARGO) run -q -p md-codegen tokens
 	$(CARGO) build -q -p vault-ffi
@@ -239,4 +259,4 @@ check: lint format-check typecheck test build build-landing bundle-check ## Full
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
-	rm -rf apps/web/dist-web apps/desktop/dist apps/landing/dist dist-release
+	rm -rf apps/web/dist-web apps/desktop/dist apps/landing/dist dist-release apps/mobile/android apps/mobile/ios apps/mobile/.expo apps/mobile/dist
