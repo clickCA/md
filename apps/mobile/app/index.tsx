@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, useColorScheme, View } from "react-native";
 
 import { NotebookText } from "lucide-react-native";
 
 import { toVaultError, vaultIpc } from "../src/lib/ipc";
+import { themeForScheme } from "../src/theme/theme";
 
 /**
  * Engine-bridge spike dev screen (#126): proves React Native JS can
@@ -23,6 +24,7 @@ function errorLine(error: unknown): string {
 }
 
 export default function Index() {
+  const theme = themeForScheme(useColorScheme());
   const [lines, setLines] = useState<string[]>(["starting…"]);
   const [notes, setNotes] = useState<string[]>([]);
   const [events, setEvents] = useState<string[]>([]);
@@ -133,7 +135,7 @@ export default function Index() {
   return (
     <View className="flex-1 bg-background px-4 pt-12">
       <View className="flex-row items-center">
-        <NotebookText color="#63b3ff" size={28} />
+        <NotebookText color={theme.primary} size={28} />
         <Text className="ml-2 text-2xl font-semibold text-foreground">
           md — engine bridge spike
         </Text>

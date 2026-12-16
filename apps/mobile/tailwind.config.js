@@ -1,23 +1,49 @@
 /** @type {import('tailwindcss').Config} */
-// Hex values converted from the dark theme in contracts/tokens.json
-// (oklch -> sRGB); React Native styles take hex, not oklch.
+// Colour names are exactly the `--color-*` names `@md/ui`'s theme.css
+// exposes. Values are CSS variables: the hand-written theme in
+// src/theme/theme.ts (sourced from the generated tokens) provides them at
+// runtime via NativeWind's vars() in app/_layout.tsx, so classes like
+// bg-background resolve in both light and dark following the system scheme.
+const colorNames = [
+  "background",
+  "panel",
+  "card",
+  "card-foreground",
+  "popover",
+  "popover-foreground",
+  "foreground",
+  "muted",
+  "muted-foreground",
+  "primary",
+  "primary-foreground",
+  "secondary",
+  "secondary-foreground",
+  "accent",
+  "accent-foreground",
+  "heading",
+  "added",
+  "modified",
+  "destructive",
+  "destructive-foreground",
+  "border",
+  "input",
+  "ring",
+  "sidebar",
+  "sidebar-foreground",
+  "sidebar-primary",
+  "sidebar-primary-foreground",
+  "sidebar-accent",
+  "sidebar-accent-foreground",
+  "sidebar-border",
+  "sidebar-ring",
+];
+
 module.exports = {
-  content: ["./app/**/*.{js,jsx,ts,tsx}"],
+  content: ["./app/**/*.{js,jsx,ts,tsx}", "./src/**/*.{js,jsx,ts,tsx}"],
   presets: [require("nativewind/preset")],
   theme: {
     extend: {
-      colors: {
-        background: "#101010",
-        panel: "#191919",
-        card: "#161616",
-        foreground: "#dbdbdb",
-        heading: "#ebebeb",
-        muted: "#262626",
-        "muted-foreground": "#838383",
-        primary: "#63b3ff",
-        "primary-foreground": "#121212",
-        border: "#292929",
-      },
+      colors: Object.fromEntries(colorNames.map((name) => [name, `var(--color-${name})`])),
     },
   },
   plugins: [],
