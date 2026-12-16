@@ -1,0 +1,26 @@
+{
+  "command": "note_base",
+  "description": "Not dispatched by vault_invoke. No shared error case: untracked notes resolve to null on both adapters.",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "path": "hello.md"
+      },
+      "expect": {
+        "result": null
+      },
+      "adapters": [
+        "tauri",
+        "web"
+      ]
+    }
+  ]
+}

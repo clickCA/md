@@ -1,0 +1,36 @@
+{
+  "command": "note_snapshot",
+  "description": "Not dispatched by vault_invoke; Tauri + web only.",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "result": [
+          {
+            "path": "hello.md",
+            "content": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+            "committed": null
+          },
+          {
+            "path": "second.md",
+            "content": "second note\nsearchable again\n",
+            "committed": null
+          }
+        ]
+      },
+      "adapters": [
+        "tauri",
+        "web"
+      ]
+    }
+  ]
+}

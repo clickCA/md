@@ -1,0 +1,35 @@
+{
+  "command": "vault_sync",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "resultSubset": {
+          "action": "$anyString",
+          "head": "$any",
+          "remote": "$any",
+          "conflicts": []
+        }
+      }
+    },
+    {
+      "name": "missing-dir",
+      "args": {},
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": [
+        "ffi"
+      ]
+    }
+  ]
+}

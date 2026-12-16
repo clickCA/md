@@ -408,6 +408,23 @@ config; Quire never holds API keys.
   lines). `stderr` lines are diagnostics and never enter `AiText.text`.
 - `io` = failed to spawn the CLI.
 
+## Shared command fixtures (`tools/contracts/commands/`)
+
+One JSON fixture per command above (args + expected result or error code,
+built on a tiny temp vault) is the executable form of this contract. The same
+corpus runs through all three adapters: `vault_invoke` in
+`core/vault-ffi/tests/command_fixtures.rs`, the Tauri command functions
+directly in `apps/desktop/src-tauri/src/commands/fixtures.rs`, and the
+registered web handlers in `apps/web/src/backend/command-fixtures.test.ts`.
+A renamed DTO field or changed error code in any adapter fails that
+adapter's suite. The format (setup seeding, `$DIR`/`$BASE`/`$HOME`/`$OID`
+templates, `$any*`/`$glob:` matchers, per-case `adapters` lists) and the
+exclusions — desktop-only `agent_*`/`ai_*`, AppHandle-bound manager commands
+on Tauri, the three editor commands the JSON dispatcher does not dispatch,
+and git history on the web backend — are documented in
+`tools/contracts/README.md`. New or changed commands add/update their
+fixture in the same commit.
+
 ## Boundary rules
 
 1. All cross-boundary DTOs are camelCase and defined once per side

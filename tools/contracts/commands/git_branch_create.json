@@ -1,0 +1,59 @@
+{
+  "command": "git_branch_create",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    },
+    "sync": true
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "name": "feature"
+      },
+      "expect": {
+        "result": {
+          "current": "main",
+          "branches": [
+            "feature",
+            "main"
+          ]
+        }
+      },
+      "adapters": [
+        "ffi",
+        "tauri"
+      ]
+    },
+    {
+      "name": "bad-name",
+      "args": {
+        "dir": "$DIR",
+        "name": "-bad"
+      },
+      "expect": {
+        "error": "vault"
+      },
+      "adapters": [
+        "ffi",
+        "tauri"
+      ]
+    },
+    {
+      "name": "web-unavailable",
+      "args": {
+        "dir": "$DIR",
+        "name": "feature"
+      },
+      "expect": {
+        "error": "internal"
+      },
+      "adapters": [
+        "web"
+      ]
+    }
+  ]
+}

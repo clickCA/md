@@ -1,0 +1,43 @@
+{
+  "command": "vault_history",
+  "description": "Web has no git history (handlers return []); excluded.",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    },
+    "sync": true
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "resultSubset": [
+          {
+            "oid": "$anyString",
+            "message": "$anyString",
+            "author": "$anyString",
+            "time": "$anyNumber"
+          }
+        ]
+      },
+      "adapters": [
+        "ffi",
+        "tauri"
+      ]
+    },
+    {
+      "name": "missing-dir",
+      "args": {},
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": [
+        "ffi"
+      ]
+    }
+  ]
+}

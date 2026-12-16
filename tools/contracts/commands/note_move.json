@@ -1,0 +1,33 @@
+{
+  "command": "note_move",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "from": "hello.md",
+        "to": "moved.md"
+      },
+      "expect": {
+        "result": null
+      }
+    },
+    {
+      "name": "escape",
+      "args": {
+        "dir": "$DIR",
+        "from": "hello.md",
+        "to": "../outside.md"
+      },
+      "expect": {
+        "error": "path-escape"
+      }
+    }
+  ]
+}
