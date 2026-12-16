@@ -1,0 +1,41 @@
+{
+  "command": "note_statuses",
+  "description": "Not dispatched by vault_invoke; Tauri + web only.",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "result": [
+          {
+            "path": "hello.md",
+            "status": "untracked"
+          },
+          {
+            "path": "second.md",
+            "status": "untracked"
+          }
+        ]
+      },
+      "adapters": ["tauri", "web"]
+    },
+    {
+      "name": "not-a-vault",
+      "args": {
+        "dir": "$BASE/nope"
+      },
+      "expect": {
+        "error": "vault"
+      },
+      "adapters": ["tauri", "web"]
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "command": "vault_sync_from",
+  "description": "Happy path needs a seeded secondary bare remote; web has no git fetch, so its case is the typed vault error.",
+  "setup": {
+    "notes": {},
+    "secondaryRemoteNotes": {
+      "shared.md": "from secondary\n"
+    },
+    "remotes": {
+      "upstream": "$REMOTE2"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "remote": "upstream"
+      },
+      "expect": {
+        "resultSubset": {
+          "action": "$anyString",
+          "head": "$anyString",
+          "remote": "$any",
+          "conflicts": []
+        }
+      },
+      "adapters": ["ffi", "tauri"]
+    },
+    {
+      "name": "blank-remote",
+      "args": {
+        "dir": "$DIR",
+        "remote": "  "
+      },
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": ["ffi"]
+    },
+    {
+      "name": "unknown-remote",
+      "args": {
+        "dir": "$DIR",
+        "remote": "nope"
+      },
+      "expect": {
+        "error": "vault"
+      },
+      "adapters": ["ffi", "tauri"]
+    },
+    {
+      "name": "web-configured-remote",
+      "args": {
+        "dir": "$DIR",
+        "remote": "upstream"
+      },
+      "expect": {
+        "error": "vault"
+      },
+      "adapters": ["web"]
+    }
+  ]
+}

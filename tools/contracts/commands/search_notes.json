@@ -1,0 +1,39 @@
+{
+  "command": "search_notes",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "query": "hello searchable"
+      },
+      "expect": {
+        "resultSubset": [
+          {
+            "path": "hello.md",
+            "matches": [
+              {
+                "line": 2,
+                "snippet": "$anyString"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing-dir",
+      "args": {},
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": ["ffi"]
+    }
+  ]
+}

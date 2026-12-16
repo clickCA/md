@@ -1,0 +1,30 @@
+{
+  "command": "read_file_bytes",
+  "setup": {
+    "notes": {
+      "hello.md": "hello corpus\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "path": "hello.md"
+      },
+      "expect": {
+        "result": "aGVsbG8gY29ycHVzCg=="
+      }
+    },
+    {
+      "name": "escape",
+      "args": {
+        "dir": "$DIR",
+        "path": "../outside.png"
+      },
+      "expect": {
+        "error": "path-escape"
+      }
+    }
+  ]
+}

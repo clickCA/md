@@ -1,0 +1,34 @@
+{
+  "command": "vault_set_sync_excluded",
+  "setup": {},
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "on": true
+      },
+      "expect": {
+        "result": {
+          "root": "$DIR",
+          "head": null,
+          "remoteMain": null,
+          "pending": false,
+          "syncExcluded": true,
+          "conflicts": [],
+          "lastRun": null
+        }
+      }
+    },
+    {
+      "name": "missing-on",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": ["ffi"]
+    }
+  ]
+}
