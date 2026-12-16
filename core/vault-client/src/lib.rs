@@ -72,10 +72,6 @@ impl From<std::io::Error> for ClientError {
 
 pub type ClientResult<T> = Result<T, ClientError>;
 
-// The typed foreign-boundary error enum lives in `core/vault-ffi`
-// (`vault_ffi::VaultClientError`, its sole foreign consumer); this
-// crate's error surface is `ClientError` above.
-
 /// Credentials for one sync/clone/git call. Used only for the duration of
 /// the call, never persisted or logged (same rule as `docs/api.md`).
 #[derive(Debug, Clone, Serialize, Deserialize)]

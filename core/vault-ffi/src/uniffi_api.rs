@@ -1,11 +1,4 @@
-//! UniFFI-typed foreign surface: stateless operations exported with real
-//! types for the generated Kotlin bindings (Android). `VaultSession`
-//! itself is plain Rust in `vault-client` (binding-free); the session
-//! foreign surface is `JsonVaultSession` in `dispatch`. This module
-//! exports the stateless free functions.
-//!
-//! Errors map onto `crate::VaultClientError` (one UniFFI error enum
-//! for every foreign surface, owned by this crate).
+//! UniFFI-typed stateless exports; errors map onto `crate::VaultClientError`.
 
 use crate::VaultClientError;
 

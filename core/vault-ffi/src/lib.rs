@@ -60,11 +60,7 @@ impl std::error::Error for FfiError {}
 
 pub type FfiResult<T> = Result<T, FfiError>;
 
-/// Foreign-boundary error: one variant per `docs/api.md` code so
-/// Kotlin/Swift callers match exhaustively instead of string-matching.
-/// This type lives here (not in `vault-client`, which is binding-free)
-/// because this crate is the sole owner of the foreign surface; the
-/// plain Rust error inside `vault-client` stays `ClientError`.
+/// One variant per `docs/api.md` code, for exhaustive foreign matches.
 #[derive(Debug, Clone, thiserror::Error, uniffi::Error)]
 pub enum VaultClientError {
     #[error("authentication required")]

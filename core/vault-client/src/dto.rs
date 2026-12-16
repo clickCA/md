@@ -27,8 +27,7 @@ pub struct JournalDto {
     pub events: Vec<JournalEvent>,
 }
 
-/// One journal state transition. Serializes as a JSON `[state, at]` tuple
-/// (the `docs/api.md` wire shape) via the manual `Serialize` impl below.
+/// Serializes as a JSON `[state, at]` tuple (the `docs/api.md` wire shape).
 #[derive(Debug, Clone)]
 pub struct JournalEvent {
     pub state: String,

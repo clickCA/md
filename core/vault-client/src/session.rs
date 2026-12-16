@@ -73,8 +73,6 @@ impl SyncPhase {
     }
 }
 
-/// Push listener for session events (in-process Rust shells use it
-/// directly; foreign shells pull events via `poll_events` instead).
 pub trait VaultEventListener: Send + Sync {
     fn on_event(&self, event: &VaultEvent);
 }
@@ -274,9 +272,6 @@ impl SessionCore {
     }
 }
 
-/// Session handle: owns the shared core plus the sync-job worker
-/// thread. Pull-based job API (start/poll/cancel) — no callbacks cross
-/// into foreign runtimes (shells drain events via `poll_events`).
 pub struct VaultSession {
     core: Arc<SessionCore>,
     job_tx: Mutex<Option<std::sync::mpsc::Sender<JobRequest>>>,
@@ -330,16 +325,11 @@ impl VaultSession {
         Self::open_path_with_listener(root, listener)
     }
 
-    /// Drain queued events, then scan for external changes (REL-5).
-    /// See `SessionCore::poll_events_inner`.
     pub fn poll_events(&self) -> Vec<VaultEvent> {
         self.poll_events_inner()
     }
 
-    /// Start an asynchronous sync cycle on the session worker thread.
-    /// Returns the job id; observe progress with `poll_job` (on
-    /// `SessionCore`, via `Deref`) and events via `poll_events`.
-    /// Concurrent starts queue behind the worker.
+    /// Queued behind any running job; follow via `poll_job`/`poll_events`.
     pub fn sync_start(&self, credentials: Option<Credentials>) -> u64 {
         let id = {
             let mut inner = self.core.inner.lock().unwrap();
