@@ -8,9 +8,9 @@ import {
   ShieldAlert,
   Upload,
 } from "lucide-react";
-import type { Branches, CommitInfo, HistoryEntry, Journal, Remotes } from "@/types";
-import { type VaultFile, eventLabel, relTime } from "@/lib/vault";
-import { cn } from "@/lib/utils";
+import type { Branches, CommitInfo, HistoryEntry, Journal, Remotes } from "@md/shared";
+import { type VaultFile, eventLabel, relTime } from "@md/shared";
+import { cn } from "@md/shared";
 import { PanelHeader } from "./PanelHeader";
 import { BranchesSection } from "./gitpanel/BranchesSection";
 import { ChangeGroup } from "./gitpanel/ChangeGroup";

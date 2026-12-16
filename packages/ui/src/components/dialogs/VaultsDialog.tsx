@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { FolderPlus, GitFork } from "lucide-react";
 import Modal from "../ui/Modal";
-import type { VaultInfo } from "../../types";
+import type { VaultInfo } from "@md/shared";
 
 interface Props {
   open: boolean;

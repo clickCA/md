@@ -8,7 +8,7 @@
  * caller's normal note-write path: this module never touches the vault.
  */
 
-import type { VaultFile } from "@/lib/vault";
+import type { VaultFile } from "@md/shared";
 
 /** Characters of note content sent as context; keeps prompts bounded. */
 export const SUMMARY_CONTEXT_LIMIT = 12_000;

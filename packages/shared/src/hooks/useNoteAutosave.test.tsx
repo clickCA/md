@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
-import { sleep } from "@/test/dom";
 import { useNoteAutosave } from "./useNoteAutosave";
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 type Api = ReturnType<typeof useNoteAutosave>;
 type Options = Parameters<typeof useNoteAutosave>[0];

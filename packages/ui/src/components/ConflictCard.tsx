@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { invoke } from "@md/shared";
 import { AlertTriangle, ArrowRight, FileDiff, Trash2, Undo2 } from "lucide-react";
-import { type DiffRow, diffLines, diffStat, hunkHeader } from "@/lib/diff";
+import { type DiffRow, diffLines, diffStat, hunkHeader } from "@md/shared";
 import { errorMessage } from "@md/shared";
-import { cn } from "@/lib/utils";
+import { cn } from "@md/shared";
 
 interface Conflict {
   path: string;

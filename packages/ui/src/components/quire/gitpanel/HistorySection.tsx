@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { GitCommitHorizontal, History, RotateCcw } from "lucide-react";
-import type { CommitInfo, HistoryEntry } from "@/types";
-import { relTime } from "@/lib/vault";
-import { cn } from "@/lib/utils";
+import type { CommitInfo, HistoryEntry } from "@md/shared";
+import { relTime } from "@md/shared";
+import { cn } from "@md/shared";
 import { IconButton } from "./IconButton";
 
 export function HistorySection({

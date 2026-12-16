@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link2, Sparkles, Square, X } from "lucide-react";
 import { type Citation, parseCitations, resolveCitations } from "@/lib/ai-ask";
-import { fileName } from "@/lib/vault";
+import { fileName } from "@md/shared";
 import type { AiAskPhase } from "@/hooks/useAiAsk";
 
 type Props = {

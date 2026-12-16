@@ -1,4 +1,4 @@
-import type { VaultFile } from "@/lib/vault";
+import type { VaultFile } from "@md/shared";
 
 /**
  * Domain-data factories for browser tests. Factories (not shared literals)

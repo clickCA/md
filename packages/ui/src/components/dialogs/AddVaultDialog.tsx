@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Download, FolderPlus } from "lucide-react";
 import Modal from "../ui/Modal";
-import { remoteName } from "../../lib/vault";
+import { remoteName } from "@md/shared";
 
 interface Props {
   open: boolean;

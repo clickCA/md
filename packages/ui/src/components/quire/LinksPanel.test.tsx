@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
-import type { BrokenLink } from "@/types";
+import type { BrokenLink } from "@md/shared";
 import { LinksPanel } from "./LinksPanel";
 
 const rows: BrokenLink[] = [

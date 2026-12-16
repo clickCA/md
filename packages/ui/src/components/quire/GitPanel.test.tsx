@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
-import type { CommitInfo, HistoryEntry } from "@/types";
-import type { VaultFile } from "@/lib/vault";
+import type { CommitInfo, HistoryEntry } from "@md/shared";
+import type { VaultFile } from "@md/shared";
 import { GitPanel } from "./GitPanel";
 
 const noop = () => {};

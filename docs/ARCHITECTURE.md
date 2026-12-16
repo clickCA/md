@@ -77,10 +77,17 @@ hosts.
    `docs/api.md`; rename in lockstep or not at all.
 4. Markdown files on disk are the source of truth; SQLite (`db.rs`) is a rebuildable
    index/journal, never a second copy of note contents.
-5. Frontend shared helpers (`src/lib/*`) stay pure TypeScript — no direct Tauri
+5. Frontend shared helpers stay pure TypeScript — no direct Tauri
    `invoke` calls; the typed contract lives in `@md/shared` (`packages/shared`)
    behind an injected transport each host registers, and components that own
-   their data loading call that shared `invoke`.
+   their data loading call that shared `invoke`. The DOM-free vault state
+   (`useVault`, `useNoteAutosave`, diff/spring/`cn`, DTOs and the vault model)
+   lives there too; host-specific capabilities the hooks need (app
+   visibility, file-manager reveal, device-local storage) sit behind the
+   `Host` registration (`registerHost`) each shell provides — the browser
+   implementation lives in `@md/ui` (`lib/browserHost.ts`, registered from
+   `mount.tsx`). What remains in `@md/ui/src/lib` is DOM-coupled by
+   construction (e.g. typography CSS custom properties).
 
 ### Android shell behavior — historical (deleted Tauri app, `packages/ui` lineage)
 
@@ -96,7 +103,7 @@ hosts.
   `hooks/useBackClose.ts`, so back closes the topmost overlay instead of leaving the
   app. Any new full-screen overlay should call it.
 - **Mobile drawer gestures + motion:** `MobileDrawer.tsx` owns both. Opening and
-  closing are damped-spring slides (`lib/spring.ts`, closed-form oscillator;
+  closing are damped-spring slides (`@md/shared`'s `spring.ts`, closed-form oscillator;
   ~2% overshoot on open, near-critical close) with the drawer mounted only while
   it is visible — a closing drawer animates out, then its content unmounts. A
   pull on the panel body drags it 1:1 with the finger (rubber-banded past both
@@ -117,17 +124,17 @@ hosts.
 
 ## Build, quality gates, and CI
 
-| Concern          | Command (repo root)         | Notes                                         |
-| ---------------- | --------------------------- | --------------------------------------------- |
-| Frontend dev     | `make dev`                  | Vite (apps/desktop)                           |
-| Typecheck        | `make typecheck`            | `tsc --noEmit`                                |
-| Lint / format    | `make lint` / `make format` | oxlint + Prettier (JS); clippy + rustfmt (Rust) |
-| Frontend tests   | `make test-js`              | Vitest in Chromium (Playwright)                |
-| Rust tests       | `make test-rust`            | workspace tests incl. crash-recovery suite     |
-| Build            | `make build`                | `vite build` + `cargo build`                   |
-| Bundle budget    | `make bundle-check`         | size-limit: entry + total JS after a build    |
-| Supply chain     | `make supply-chain`         | `cargo deny check` (needs cargo-deny)          |
-| Everything       | `make check`                | all except supply-chain, plus landing + budget |
+| Concern        | Command (repo root)         | Notes                                           |
+| -------------- | --------------------------- | ----------------------------------------------- |
+| Frontend dev   | `make dev`                  | Vite (apps/desktop)                             |
+| Typecheck      | `make typecheck`            | `tsc --noEmit`                                  |
+| Lint / format  | `make lint` / `make format` | oxlint + Prettier (JS); clippy + rustfmt (Rust) |
+| Frontend tests | `make test-js`              | Vitest in Chromium (Playwright)                 |
+| Rust tests     | `make test-rust`            | workspace tests incl. crash-recovery suite      |
+| Build          | `make build`                | `vite build` + `cargo build`                    |
+| Bundle budget  | `make bundle-check`         | size-limit: entry + total JS after a build      |
+| Supply chain   | `make supply-chain`         | `cargo deny check` (needs cargo-deny)           |
+| Everything     | `make check`                | all except supply-chain, plus landing + budget  |
 
 CI runs the same gates on `ubuntu-latest` (`.github/workflows/ci.yml`; its
 Rust job apt-installs the Tauri/WebKitGTK dev libraries `md-desktop`

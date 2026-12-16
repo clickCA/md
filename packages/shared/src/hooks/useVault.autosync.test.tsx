@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useEffect } from "react";
 import { render } from "vitest-browser-react";
-import { invoke } from "@tauri-apps/api/core";
-import type { GitState, Status } from "@/types";
+import type { GitState, Status } from "../types";
+import { fakeHost, resetFakeHost } from "../test/fakeHost";
+import { mockInvoke } from "../test/mockIpc";
 import { type Vault, useVault } from "./useVault";
 
 /** Capture the hook's API so tests can drive it without a full workspace. */
@@ -37,11 +38,11 @@ const status = {
 } as Status;
 
 function syncCalls() {
-  return vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "vault_sync").length;
+  return mockInvoke.mock.calls.filter(([cmd]) => cmd === "vault_sync").length;
 }
 
 function mockCore() {
-  vi.mocked(invoke).mockImplementation((cmd: string) => {
+  mockInvoke.mockImplementation((cmd: string) => {
     switch (cmd) {
       case "note_snapshot":
         return Promise.resolve([]);
@@ -66,18 +67,10 @@ async function setup() {
   await vi.waitFor(() => expect(api().gitState).not.toBeNull());
 }
 
-function setVisibility(state: "visible" | "hidden") {
-  Object.defineProperty(document, "visibilityState", {
-    configurable: true,
-    value: state,
-  });
-}
-
 describe("useVault auto-sync", () => {
   beforeEach(() => {
-    vi.mocked(invoke).mockReset();
-    localStorage.removeItem("quire.autosync");
-    setVisibility("visible");
+    mockInvoke.mockReset();
+    resetFakeHost();
   });
 
   it("syncs a few seconds after a note write", async () => {
@@ -98,15 +91,14 @@ describe("useVault auto-sync", () => {
 
   it("stays quiet while hidden and syncs when the app becomes visible", async () => {
     await setup();
-    setVisibility("hidden");
+    fakeHost.setVisibility("hidden");
     vi.useFakeTimers();
     try {
       await api().writeNote("a.md", "hello");
       await vi.advanceTimersByTimeAsync(5_000);
       expect(syncCalls()).toBe(0);
 
-      setVisibility("visible");
-      document.dispatchEvent(new Event("visibilitychange"));
+      fakeHost.setVisibility("visible");
       expect(syncCalls()).toBe(1);
     } finally {
       vi.useRealTimers();

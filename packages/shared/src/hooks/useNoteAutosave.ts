@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-type AutosaveOptions = {
+export type AutosaveOptions = {
   /** Path of the note being edited; null disables saving. */
   path: string | null;
   /** Landing the latest buffer in React state (short debounce). */

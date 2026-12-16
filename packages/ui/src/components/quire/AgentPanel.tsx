@@ -3,7 +3,7 @@ import { ArrowUp, RotateCcw, ShieldCheck, Sparkles, Square, Wrench } from "lucid
 import type { AgentProviderId, AgentTurn } from "@/lib/agent";
 import { chipName, openableChangedFiles, toolLabel } from "@/lib/agent";
 import type { AgentProviderInfo } from "@/lib/agent";
-import { cn } from "@/lib/utils";
+import { cn } from "@md/shared";
 import { IconButton } from "./Sidebar";
 import { PanelHeader } from "./PanelHeader";
 

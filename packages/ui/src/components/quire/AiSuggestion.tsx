@@ -1,7 +1,7 @@
 import { Check, RefreshCw, Sparkles, Square, TriangleAlert, X } from "lucide-react";
 import { AI_ACTIONS, suggestionDiff } from "@/lib/ai-selection";
 import type { AiRequest } from "@/lib/ai-selection";
-import { diffStat, hunkHeader } from "@/lib/diff";
+import { diffStat, hunkHeader } from "@md/shared";
 
 /**
  * What the editor's floating AI layer can be doing. `idle` renders nothing.

@@ -8,8 +8,8 @@ import {
   buildTree,
   parentOf,
   statusOf,
-} from "@/lib/vault";
-import { cn } from "@/lib/utils";
+} from "@md/shared";
+import { cn } from "@md/shared";
 import { PanelHeader } from "./PanelHeader";
 
 const DRAG_TYPE = "application/x-quire-path";

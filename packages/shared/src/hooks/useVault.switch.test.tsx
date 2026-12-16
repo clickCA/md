@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
-import { invoke } from "@tauri-apps/api/core";
-import type { Status } from "@/types";
+import { mockInvoke } from "../test/mockIpc";
+import type { Status } from "../types";
 import { useVault } from "./useVault";
 
 /* BUG-12: switching vaults while the previous vault's snapshot is still
@@ -21,7 +21,7 @@ function Probe({ dir }: { dir: string }) {
 const files = () => page.getByTestId("files");
 
 beforeEach(() => {
-  vi.mocked(invoke).mockReset();
+  mockInvoke.mockReset();
 });
 
 describe("useVault vault-switch race", () => {
@@ -31,7 +31,7 @@ describe("useVault vault-switch race", () => {
       resolveA = res;
     });
 
-    vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
       const a = (args ?? {}) as { dir?: string };
       switch (cmd) {
         case "note_snapshot":

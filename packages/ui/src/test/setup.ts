@@ -26,6 +26,10 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { registerInvoke } from "@md/shared";
+import { registerHost, registerInvoke } from "@md/shared";
+import { browserHost } from "../lib/browserHost";
 
 registerInvoke(invoke, Channel);
+// The shared hooks read visibility/storage/reveal through the registered
+// host — in the browser suites that is the real DOM implementation.
+registerHost(browserHost);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { VaultFile } from "@/lib/vault";
+import type { VaultFile } from "@md/shared";
 import {
   buildSummaryContext,
   buildSummaryInstruction,

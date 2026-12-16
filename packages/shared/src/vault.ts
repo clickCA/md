@@ -1,6 +1,4 @@
-import { DEFAULT_DIR, getIpc } from "@md/shared";
-
-export { DEFAULT_DIR };
+import { DEFAULT_DIR, getIpc } from "./ipc";
 
 /** Platform-appropriate vault location (app-sandboxed on mobile). */
 export async function resolveDefaultDir(): Promise<string> {

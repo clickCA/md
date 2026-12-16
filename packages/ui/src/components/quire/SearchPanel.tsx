@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
-import type { SearchHit } from "@/hooks/useVault";
-import { fileName } from "@/lib/vault";
+import type { SearchHit } from "@md/shared";
+import { fileName } from "@md/shared";
 import { PanelHeader } from "./PanelHeader";
 
 type Props = {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { KeyRound } from "lucide-react";
 import Modal from "../ui/Modal";
-import type { Creds } from "../../types";
+import type { Creds } from "@md/shared";
 
 interface Props {
   open: boolean;

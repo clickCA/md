@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
-import type { VaultFile } from "@/lib/vault";
+import type { VaultFile } from "@md/shared";
 import { FileTree } from "./FileTree";
 
 const files: VaultFile[] = [

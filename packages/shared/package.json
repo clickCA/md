@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "DOM-free IPC contract (injected invoke, DTOs, error pipeline) shared by every host UI.",
+  "description": "DOM-free IPC contract, vault hooks and pure helpers (injected invoke, DTOs, error pipeline) shared by every host UI.",
   "exports": {
     ".": "./src/index.ts",
     "./ipc": "./src/ipc.ts"
@@ -16,10 +16,26 @@
     "format:check": "prettier --check . --ignore-path ../../.prettierignore",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.7.0"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
   "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "@vitest/browser-playwright": "^5.0.5",
     "oxlint": "^1.90.0",
+    "playwright": "^1.64.1",
     "prettier": "^3.9.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.5"
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5",
+    "vitest-browser-react": "^2.3.0"
   }
 }

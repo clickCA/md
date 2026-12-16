@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { FileDiff, PenLine, X } from "lucide-react";
-import type { VaultFile } from "@/lib/vault";
-import { type DiffRow, diffLines, diffStat, hunkHeader } from "@/lib/diff";
-import { cn } from "@/lib/utils";
+import type { VaultFile } from "@md/shared";
+import { type DiffRow, diffLines, diffStat, hunkHeader } from "@md/shared";
+import { cn } from "@md/shared";
 
 type Props = {
   /** Note being inspected; `committed` is diffed against `content`. */
