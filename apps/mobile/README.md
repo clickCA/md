@@ -91,11 +91,11 @@ Flows:
 Opt-in periodic sync via WorkManager (`expo-background-task`, Android) with a
 15-minute minimum interval. The task reopens the last vault, reads credentials
 from SecureStore per run, calls `vault_sync`, and records the outcome
-(`md.backgroundSync.lastRun`) for the status panel at **Background sync** in
-the drawer. Android schedules it inexactly: Doze, battery saver and
-background-data limits can delay it for hours or skip it, and the panel only
-reports runs that actually happened (see
-`docs/adr/2026-12-16-mobile-background-sync.md`).
+(`md.backgroundSync.lastRun`) for the background-sync section of the Sync
+panel (opt-in toggle, registration and OS-restriction state). Android
+schedules it inexactly: Doze, battery saver and background-data limits can
+delay it for hours or skip it, and the panel only reports runs that actually
+happened (see `docs/adr/2026-12-16-mobile-background-sync.md`).
 
 On a debug device, observe or force the job:
 
