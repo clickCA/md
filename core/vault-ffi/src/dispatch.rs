@@ -97,7 +97,7 @@ fn read_file_bytes_capped(dir: &Path, path: &str) -> ClientResult<String> {
     let b64 = ops::read_file_bytes(dir, path)?;
     // Base64 length for exactly MAX_READ_FILE_BYTES bytes — anything
     // longer means the file grew past the cap after the metadata check.
-    let max_b64_len = (MAX_READ_FILE_BYTES + 2) / 3 * 4;
+    let max_b64_len = MAX_READ_FILE_BYTES.div_ceil(3) * 4;
     if b64.len() as u64 > max_b64_len {
         return Err(invalid(format!(
             "read_file_bytes: `{path}` exceeds the {MAX_READ_FILE_BYTES}-byte \
