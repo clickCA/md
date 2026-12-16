@@ -245,7 +245,7 @@ describe("vault manager screens (#143)", () => {
           noteCount: 2,
         };
       },
-      note_list: () => ["a.md", "b.md"],
+      note_list: () => ["trips/kyoto.md", "trips/rome.md"],
     });
     const tree = await renderApp();
 
@@ -271,8 +271,9 @@ describe("vault manager screens (#143)", () => {
       credentials: { username: "octocat", password: "secret-token-123" },
     });
     const text = textOf(tree);
-    expect(text).toContain("a.md");
-    expect(text).toContain("b.md");
+    expect(text).toContain("trips");
+    expect(text).toContain("kyoto");
+    expect(text).toContain("rome");
     // Password must not reach rendered text.
     expect(text).not.toContain("secret-token-123");
     TestRenderer.act(() => tree.unmount());
@@ -318,14 +319,14 @@ describe("vault manager screens (#143)", () => {
   test("kill and relaunch reopens the last vault", async () => {
     secureData.set("md.lastVault", `${HOME}/keep`);
     installRoute({
-      note_list: () => ["keep.md"],
+      note_list: () => ["journal/keep-me.md"],
     });
     const tree = await renderApp();
 
     const text = textOf(tree);
     expect(text).not.toContain("Create new vault");
     expect(text).toContain("keep");
-    expect(text).toContain("keep.md");
+    expect(text).toContain("keep-me");
     expect(callsTo("vault_probe")).toEqual([{ dir: `${HOME}/keep` }]);
     TestRenderer.act(() => tree.unmount());
   });
@@ -337,17 +338,18 @@ describe("vault manager screens (#143)", () => {
         { name: "alpha", dir: `${HOME}/alpha`, remoteUrl: null, noteCount: 1 },
         { name: "beta", dir: `${HOME}/beta`, remoteUrl: "https://example.com/b.git", noteCount: 4 },
       ],
-      note_list: (args) => (args.dir === `${HOME}/beta` ? ["beta.md"] : ["alpha.md"]),
+      note_list: (args) =>
+        args.dir === `${HOME}/beta` ? ["projects/beta-plan.md"] : ["projects/alpha-plan.md"],
     });
     const tree = await renderApp();
-    expect(textOf(tree)).toContain("alpha.md");
+    expect(textOf(tree)).toContain("alpha-plan");
 
     await press(tree, "Switch vault");
     expect(textOf(tree)).toContain("beta");
     await press(tree, "Open vault beta");
 
     const text = textOf(tree);
-    expect(text).toContain("beta.md");
+    expect(text).toContain("beta-plan");
     expect(secureData.get("md.lastVault")).toBe(`${HOME}/beta`);
     TestRenderer.act(() => tree.unmount());
   });
