@@ -1,11 +1,10 @@
-//! UniFFI-typed foreign surface (Phase C): the same operations as the
-//! JSON C ABI (`cabi.rs`), exported with real types for generated
-//! Kotlin/Swift bindings. `VaultSession` itself is exported from
-//! `vault-client`; this module exports the stateless free functions.
+//! UniFFI-typed foreign surface: stateless operations exported with real
+//! types for the generated Kotlin bindings (Android). `VaultSession`
+//! itself is exported from `vault-client`; this module exports the
+//! stateless free functions.
 //!
 //! Errors map onto `vault_client::VaultClientError` (one UniFFI error
-//! enum for every foreign surface). The JSON shim stays for Windows
-//! P/Invoke until `uniffi-bindgen-cs` runs in CI.
+//! enum for every foreign surface).
 
 use vault_client::VaultClientError;
 

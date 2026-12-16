@@ -1,21 +1,21 @@
 # AGENTS.md — working rules for coding agents (and humans) in this repo
 
-`md` is a personal Markdown vault: React UI (`platforms/web/src`) + native shells on a shared Rust
-core (`core/vault-core/`), plus an Astro landing page (`platforms/landing/`). Notes are
-plain files; syncing is any standard git remote; conflicts become conflict-copies.
+`md` is a personal Markdown vault: Tauri desktop and web hosts mount the shared
+React UI (`packages/ui/`), Android is a native shell, and all domain logic lives
+in the shared Rust core (`core/`), plus an Astro landing page (`apps/landing/`).
+Notes are plain files; syncing is any standard git remote; conflicts become
+conflict-copies.
 
 ## Command map — `make` owns orchestration
 
 - Every canonical invocation is a Makefile target. Do not invent parallel scripts;
   add/extend a target instead, and keep it in sync with CI (`.github/workflows/`).
-- **Linux CI deps**: the Rust workspace needs no GUI/system deps beyond a C
-  toolchain (the hosted runner ships one), so the Rust jobs run directly on
-  `ubuntu-latest` — no container, no apt step. The one exception is the GTK 4
-  Linux app (`platforms/linux`, detached from the workspace): its jobs
-  apt-install `libgtk-4-dev pkg-config` on the runner (`native-ci.yml`,
-  `release.yml`). See `docs/adr/2026-12-13-remove-ci-builder-image.md`
-  (supersedes the 2026-11-06 builder-image ADR, obsolete since the Tauri
-  shell was deleted).
+- **Linux CI deps**: core-only Rust jobs need no GUI/system deps beyond a C
+  toolchain. The exception is the Tauri desktop (`md-desktop` is a workspace
+  member): its jobs apt-install `libwebkit2gtk-4.1-dev libgtk-3-dev
+  libayatana-appindicator3-dev librsvg2-dev patchelf` on the runner
+  (`ci.yml`, `release.yml`). See `docs/adr/2026-12-13-remove-ci-builder-image.md`
+  and `docs/adr/2026-12-14-tauri-desktop-native-android.md`.
 - Canonical gates (what CI runs, what "done" means):
 
   | Gate | Target | Backend |
@@ -30,19 +30,33 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 - Agent issue loop: `.agents/skills/pick-up-issue/` — "pick up #N" / "pick up next ready issue"
   implements one `ready-for-agent` issue, opens the PR, waits for CI, and stops; **the human
   merges** (see `docs/adr/2026-12-15-agent-pick-up-issue-skill.md`).
-- JS: pnpm only, workspace filters (`pnpm --filter md-web …`). Rust: cargo directly
-  (`make test-rust` etc. wrap it). Never add npm/yarn scripts.
+- JS: pnpm only, workspace filters (`pnpm --filter @md/ui …`, `md-web`,
+  `md-desktop`). Rust: cargo directly (`make test-rust` etc. wrap it). Never add
+  npm/yarn scripts.
+
+## Repository layout
+
+- `apps/` holds only shipping hosts: `desktop` (Tauri), `web` (PWA), `android`,
+  and `landing`. `packages/` holds JS workspace libraries with a real consumer
+  (`@md/ui`); shared lint/format/tsconfig lives at the repo root.
+- `core/` is the Rust engine. `contracts/` holds hand-maintained non-code
+  sources (currently design tokens). `tools/` holds non-shipping generators and
+  release tooling (`md-codegen`); `make` stays the only task entry point.
+- Generated outputs sit beside their sole consumer and carry an `@@generated`
+  header; never hand-edit them. A new top-level folder needs an ADR
+  (`docs/adr/2026-12-14-repository-layout.md`).
 
 ## Language & code rules
 
-### Rust (`core/`, `server/`)
-- Edition 2024 (`core/*`, `server/`) / workspace conventions in `Cargo.toml`; warnings are
+### Rust (`core/`, `apps/desktop/src-tauri/`)
+- Edition 2024 (`core/*`, `apps/desktop/src-tauri/`) / workspace conventions in `Cargo.toml`; warnings are
   errors (`-D warnings`) — fix lints, don't `#[allow]` past them without a comment
   explaining why.
 - Keep the engine UI-free: `vault-core` never imports Tauri/React concerns; UI ⇄
   core talks only through `vault-client` (stateless ops / `VaultSession`),
-  documented in `docs/api.md`. Legacy Tauri commands are thin delegates —
-  new application assembly belongs in `core/vault-client`, never in shells.
+  documented in `docs/api.md`. Tauri commands (`apps/desktop/src-tauri`) and
+  the web-mode shim delegate to `vault-client` — new application assembly
+  belongs in `core/vault-client`, never in shells.
   REL-11 path containment lives in `vault-core` (`resolve_inside`) — do not
   re-implement it in adapters.
 - New engine behavior ships with tests in `core/vault-core/tests/` (sync state
@@ -50,7 +64,7 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 - Rustfmt is law (`cargo fmt`); keep `Cargo.lock` committed and consistent —
   `cargo tree -q >/dev/null` after any manifest edit.
 
-### TypeScript / React (`platforms/web/src`)
+### TypeScript / React (`packages/ui/`, `apps/web/`, `apps/desktop/src/`)
 - TypeScript 7 (native) for `tsc`; **oxlint** for linting (`.oxlintrc.json`) — do
   not reintroduce ESLint/typescript-eslint (TS 7 has no API for it; see commit
   `99048ff`).
@@ -61,10 +75,11 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 - Browser tests live next to components (`*.test.tsx`, Vitest browser mode on
   Playwright Chromium). Add tests for viewer/editor behavior changes.
 
-### Landing (`platforms/landing/`)
-- Astro + Tailwind; reuse tokens from `platforms/web/src/theme.css` — don't fork
-  the design system. Rebuild `platforms/landing/dist` (`pnpm build:landing`) whenever
-  `platforms/landing/src` changes; `dist` is committed on purpose.
+### Landing (`apps/landing/`)
+- Astro + Tailwind; reuse `packages/ui/src/theme.css` (generated token values
+  come from `contracts/tokens.json`) — don't fork the design system. Rebuild
+  `apps/landing/dist` (`pnpm build:landing`) whenever `apps/landing/src`
+  changes; `dist` is committed on purpose.
 
 ## Git, branches, commits
 
@@ -74,8 +89,8 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
   `vault-core:`, `landing:`, `build:`, `packaging:`, `docs:`). One concern per
   commit; explain *why* in the body when it isn't obvious.
 - Never commit: keystores/signing material (`*.jks`, `keystore.properties`),
-  generated Android build outputs (`platforms/android/app/build`), or personal note content
-  (`platforms/web/src/components/quire/vaultCorpus.generated.ts` — it's gitignored;
+  generated Android build outputs (`apps/android/app/build`), or personal note content
+  (`packages/ui/src/components/quire/vaultCorpus.generated.ts` — it's gitignored;
   keep it that way).
 
 ## Versioning & releases (read `docs/RELEASING.md` before shipping)
@@ -88,8 +103,8 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
 - Release order: PRs → `main` → **Actions → "Promote to release"** (merges
   `main` → `release`) → cut tag from `release` **locally** (tag pushes made with
   `GITHUB_TOKEN` do not trigger workflows) → Release workflow builds Windows,
-  macOS, Linux → then `make android-app` APK, `make pacman-publish`, landing button
-  pointer.
+  macOS, Linux (Tauri bundles + Android APK in the same workflow) → landing
+  button pointer.
 - Never re-point a tag while its Release run is in flight — two runs race on
   asset uploads. Cancel the old run first.
 - `release.yml` builds from `github.ref_name`, never from the app version; keep
@@ -103,9 +118,9 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
   `~/Android/env.sh` (source it before any Gradle/Android build).
 - **Windows/macOS bundles are unsigned** — installer UX notes belong in release
   notes; don't add fake signing config.
-- **Landing + pacman repo** deploy from local `wrangler` (`wrangler login` once);
-  `md-landing` and `md-repo` are separate Pages projects — don't mix their
-  deploy directories.
+- **Landing** deploys from local `wrangler` (`wrangler login` once) to the
+  `md-landing` Pages project; don't mix its deploy directory with the web
+  Worker (`md-web`, `apps/desktop/wrangler.toml`).
 
 ## Dependencies & supply chain
 

@@ -1,4 +1,0 @@
-{
-  "request": { "op": "version" },
-  "expect": { "ok": true }
-}

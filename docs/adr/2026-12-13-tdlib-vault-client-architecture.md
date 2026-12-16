@@ -1,6 +1,6 @@
 # TDLib-style architecture: vault-client, VaultSession, UniFFI, md-syntax
 
-**Date:** 2026-12-13 · **Status:** Accepted · **Plan:** `docs/TDLIB_ARCHITECTURE_PLAN.md`
+**Date:** 2026-12-13 · **Status:** Accepted
 
 Supersedes the shell-only readings of the 2026-12-12 ADRs; the
 shared-core + native-UI decision itself stands.

@@ -21,10 +21,13 @@ BENCH_DIR   ?= /tmp/quire-bench
 BENCH_NOTES ?= 2000
 BENCH_WORDS ?= 120
 
-.PHONY: help setup dev dev-landing dev-web lint lint-js lint-rust build-ffi build-server linux linux-run android-ffi-lib android-app windows-app apple-app gen-bindings gen-tokens release-local \
+ANDROID_AVD    ?= mdtest35
+ANDROID_SERIAL ?= emulator-5554
+
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust build-ffi android-ffi-lib android-app android-run android-emulator android-emulator-stop generate generate-check release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-property soak build build-js build-landing build-web build-rust \
-        bundle-check supply-chain deploy-web web-smoke android-log pacman-publish bench bench-check check clean
+        bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -34,14 +37,20 @@ setup: ## Install dependencies (pnpm + cargo fetch)
 	$(PNPM) install
 	$(CARGO) fetch --locked
 
-dev: ## Run the web app dev server (shared React UI + browser backend)
+dev: ## Run the web app dev server (shared React UI + browser backend; alias of dev-web, http://localhost:1421)
 	$(PNPM) --filter md-web dev
 
 dev-landing: ## Run the landing page dev server
 	$(PNPM) --filter md-landing dev
 
-dev-web: ## Run the browser (web/PWA) build of the app
-	$(PNPM) --filter md-web dev:web
+dev-web: ## Run the browser (web/PWA) build of the app (http://localhost:1421)
+	$(PNPM) --filter md-web dev
+
+desktop: ## Run the Tauri desktop app in dev (same React UI, native Rust shell; http://localhost:1420)
+	$(PNPM) --filter md-desktop exec tauri dev
+
+desktop-build: ## Build the Tauri desktop bundle for this OS (target/release/bundle/)
+	$(PNPM) --filter md-desktop exec tauri build
 
 lint: lint-js lint-rust ## Lint JS and Rust
 
@@ -70,9 +79,9 @@ format-check-rust:
 typecheck: ## TypeScript check, no emit
 	$(PNPM) typecheck
 
-test: test-js test-rust test-web ## Run all tests (Vitest + cargo)
+test: test-js test-rust ## Run all tests (Vitest + cargo)
 
-test-js: ## Vitest, single run
+test-js: ## Vitest, single run (UI browser suite + web backend suite)
 	$(PNPM) test
 
 test-web: ## Browser-vault backend tests for the web build (Vitest, node)
@@ -81,7 +90,7 @@ test-web: ## Browser-vault backend tests for the web build (Vitest, node)
 test-rust: ## cargo test over the workspace
 	$(CARGO) test --workspace
 
-test-ffi: ## cargo test for the native-app FFI facade (core/vault-ffi, docs/NATIVE_PLAN.md)
+test-ffi: ## cargo test for the Android FFI facade (core/vault-ffi)
 	$(CARGO) test -p vault-ffi
 
 build: build-js build-rust build-web ## Build everything
@@ -89,11 +98,11 @@ build: build-js build-rust build-web ## Build everything
 build-js: ## Frontend production build
 	$(PNPM) build
 
-build-landing: ## Build the landing page (static site in platforms/landing/dist)
+build-landing: ## Build the landing page (static site in apps/landing/dist)
 	$(PNPM) build:landing
 
-build-web: ## Web/PWA bundle (platforms/web/dist-web) for the Worker deployment
-	$(PNPM) --filter md-web build:web
+build-web: ## Web/PWA bundle (apps/web/dist-web) for the Worker deployment
+	$(PNPM) --filter md-web build
 
 deploy-web: ## Deploy the web build to Cloudflare Workers (needs wrangler login)
 	$(PNPM) --filter md-web deploy:web
@@ -128,27 +137,15 @@ bench-check: ## Nightly perf gate: every bench phase must stay within bench/budg
 	$(MAKE) bench | tee $(BENCH_DIR)/bench.txt
 	@awk 'BEGIN { while ((getline l < "bench/budget.txt") > 0) { sub(/#.*/, "", l); if (l !~ /[^ ]/) continue; split(l, p, "="); budget[p[1]] = p[2] + 0 } } /^BENCH / { split($$2, kv, "="); k = kv[1]; ms = kv[2] + 0; if (!(k in budget)) { printf "missing budget for %s (%d ms)\n", k, ms; bad = 1 } else if (ms > budget[k]) { printf "REGRESSION %s: %d ms > %d ms budget\n", k, ms, budget[k]; bad = 1 } else printf "ok  %-14s %5d ms  (budget %d ms)\n", k, ms, budget[k] } END { if (bad) { print "bench gate failed"; exit 1 } }' $(BENCH_DIR)/bench.txt
 
-pacman-publish: ## Refresh pacman repo (md-repo) from the latest release
-	packaging/arch/publish.sh $(TAG)
-
 android-log: ## Follow the app's logcat output for a connected device
 	$(HOME)/Android/Sdk/platform-tools/adb logcat --pid=$$($(HOME)/Android/Sdk/platform-tools/adb shell pidof -s com.clickca.md)
 
-build-ffi: ## Build the vault-ffi C ABI/JNI library (release) for native apps
+build-ffi: ## Build the vault-ffi library (release) for Android
 	$(CARGO) build --release -p vault-ffi
 
-build-server: ## Build the Axum static web server (server/)
-	$(CARGO) build --release -p md-server
-
-# Shared Rust core + fully native UI per platform (docs/NATIVE_PLAN.md):
-# core/ owns all domain logic; platforms/<os>/ are thin native shells.
-linux: ## Build the native Linux app (Rust + GTK4, direct vault-core import)
-	$(CARGO) build --release --manifest-path platforms/linux/Cargo.toml
-
-linux-run: linux ## Run the native Linux app (needs a display)
-	platforms/linux/target/release/md
-
-android-ffi-lib: ## Cross-build libvault_ffi.so (arm64) into platforms/android jniLibs — needs Android SDK/NDK
+# Apps (docs/adr/2026-12-14-tauri-desktop-native-android.md):
+# apps/desktop = Tauri shell + React UI (+ web PWA mode); apps/android = Compose over vault-ffi.
+android-ffi-lib: ## Cross-build libvault_ffi.so (arm64) into apps/android jniLibs — needs Android SDK/NDK
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; fi; \
 	[ -n "$${NDK_HOME:-}" ] || { echo "android-ffi-lib: set NDK_HOME (or create ~/Android/env.sh)" >&2; exit 1; }; \
 	TC="$$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" && \
@@ -163,34 +160,83 @@ android-ffi-lib: ## Cross-build libvault_ffi.so (arm64) into platforms/android j
 	AR_aarch64_linux_android="$$SHIMS/aarch64-linux-android-ar" \
 	RUSTFLAGS="-C linker=$$SHIMS/aarch64-linux-android-clang" \
 	$(CARGO) build --release -p vault-ffi --target aarch64-linux-android && \
-	mkdir -p platforms/android/app/src/main/jniLibs/arm64-v8a && \
-	cp target/aarch64-linux-android/release/libvault_ffi.so platforms/android/app/src/main/jniLibs/arm64-v8a/
+	mkdir -p apps/android/app/src/main/jniLibs/arm64-v8a && \
+	cp target/aarch64-linux-android/release/libvault_ffi.so apps/android/app/src/main/jniLibs/arm64-v8a/
 
 android-app: android-ffi-lib ## Build the native Android debug APK (Compose + JNI; JDK 17 + Android SDK)
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
-	cd platforms/android && ./gradlew :app:assembleDebug --console=plain
+	cd apps/android && ./gradlew :app:assembleDebug --console=plain
 
-windows-app: build-ffi ## Build the native Windows app (WinUI 3) — Windows hosts only
-	Copy-Item target\release\vault_ffi.dll platforms\windows\vault_ffi.dll -Force
-	dotnet build platforms\windows\Md.Windows.csproj -c Release -r win-x64
+android-run: android-app ## Build + install + launch the Android app on a connected device/emulator (make android-log for logs)
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export ANDROID_HOME ANDROID_SDK_ROOT; fi; \
+	ADB="$${ANDROID_HOME:-$(HOME)/Android/Sdk}/platform-tools/adb"; \
+	SERIAL=$$("$$ADB" devices | awk '$$2=="device" {print $$1; exit}'); \
+	[ -n "$$SERIAL" ] || { echo "android-run: no device/emulator connected — run 'make android-emulator' (or attach a device), then retry" >&2; exit 1; }; \
+	"$$ADB" -s "$$SERIAL" install -r -d -g apps/android/app/build/outputs/apk/debug/app-debug.apk && \
+	"$$ADB" -s "$$SERIAL" shell am start -n com.clickca.md/.MainActivity && \
+	echo "android-run: launched on $$SERIAL — follow logs with: make android-log"
 
-apple-app: ## Build iOS + macOS apps via XcodeGen — macOS hosts with Xcode only
-	@if [ "$$(uname)" != "Darwin" ]; then echo "apple-app: needs a macOS host with Xcode (see platforms/ios/README.md)" >&2; exit 1; fi; \
-	./scripts/build-apple-libs.sh; \
-	cd platforms/ios && xcodegen generate && xcodebuild -project Md.xcodeproj -scheme Md -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO; \
-	cd ../macos && xcodegen generate && xcodebuild -project MdMac.xcodeproj -scheme MdMac build CODE_SIGNING_ALLOWED=NO
+android-emulator: ## Boot the Android emulator AVD (ANDROID_AVD=mdtest35, ANDROID_SERIAL=emulator-5554; see docs/RUNNING.md §5)
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export ANDROID_HOME ANDROID_SDK_ROOT; fi; \
+	EMU="$${ANDROID_HOME:-$(HOME)/Android/Sdk}/emulator/emulator"; \
+	ADB="$${ANDROID_HOME:-$(HOME)/Android/Sdk}/platform-tools/adb"; \
+	[ -x "$$EMU" ] || { echo "android-emulator: emulator not found at $$EMU — install it with sdkmanager (see docs/RUNNING.md §5)" >&2; exit 1; }; \
+	SERIAL="$(ANDROID_SERIAL)"; \
+	PORT="$${SERIAL##*-}"; \
+	case "$$PORT" in ''|*[!0-9]*) echo "android-emulator: ANDROID_SERIAL must look like emulator-<port> (got '$(ANDROID_SERIAL)')" >&2; exit 1;; esac; \
+	if "$$ADB" devices | grep -q "^$$SERIAL[[:space:]][[:space:]]*device"; then \
+	  echo "android-emulator: $$SERIAL already booted — skipping (stop it with 'make android-emulator-stop')"; exit 0; \
+	fi; \
+	"$$EMU" -list-avds | grep -qx "$(ANDROID_AVD)" || { echo "android-emulator: AVD '$(ANDROID_AVD)' not found — available: $$("$$EMU" -list-avds | tr '\n' ' ') (create one per docs/RUNNING.md §5)" >&2; exit 1; }; \
+	echo "android-emulator: booting $(ANDROID_AVD) as $$SERIAL (log: /tmp/md-emulator.log)"; \
+	nohup "$$EMU" -avd "$(ANDROID_AVD)" -port "$$PORT" >/tmp/md-emulator.log 2>&1 & \
+	for i in $$(seq 1 90); do \
+	  BOOTED=$$("$$ADB" -s "$$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true); \
+	  if [ "$$BOOTED" = "1" ]; then echo "android-emulator: $$SERIAL booted — run 'make android-run'"; exit 0; fi; \
+	  sleep 2; \
+	done; \
+	echo "android-emulator: $$SERIAL did not finish booting in 180s — see /tmp/md-emulator.log" >&2; exit 1
 
-gen-tokens: ## Regenerate native design tokens from packages/design-tokens/tokens.json
-	node scripts/gen-tokens.mjs
+android-emulator-stop: ## Stop the Android emulator gracefully (ANDROID_SERIAL=emulator-5554, or =all for every emulator)
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export ANDROID_HOME ANDROID_SDK_ROOT; fi; \
+	ADB="$${ANDROID_HOME:-$(HOME)/Android/Sdk}/platform-tools/adb"; \
+	if [ "$(ANDROID_SERIAL)" = "all" ]; then \
+	  SERIALS=$$("$$ADB" devices | awk '$$1 ~ /^emulator-/ && $$2=="device" {print $$1}'); \
+	else \
+	  SERIALS="$(ANDROID_SERIAL)"; \
+	fi; \
+	[ -n "$$SERIALS" ] || { echo "android-emulator-stop: no emulator running"; exit 0; }; \
+	for S in $$SERIALS; do \
+	  "$$ADB" devices | grep -q "^$$S[[:space:]]" || { echo "android-emulator-stop: $$S is not running — nothing to stop"; exit 0; }; \
+	  echo "android-emulator-stop: stopping $$S (adb emu kill)"; \
+	  "$$ADB" -s "$$S" emu kill || true; \
+	done; \
+	for i in $$(seq 1 30); do \
+	  RUNNING=0; \
+	  for S in $$SERIALS; do "$$ADB" devices | grep -q "^$$S[[:space:]]" && RUNNING=1; done; \
+	  if [ "$$RUNNING" = "0" ]; then echo "android-emulator-stop: stopped"; exit 0; fi; \
+	  sleep 1; \
+	done; \
+	echo "android-emulator-stop: still shutting down — check '$$ADB devices'" >&2; exit 1
 
-gen-bindings: ## Regenerate UniFFI Kotlin/Swift bindings into packages/ffi-bindings/
-	./scripts/gen-bindings.sh
+generate: ## Regenerate design tokens and UniFFI Kotlin bindings
+	$(CARGO) run -q -p md-codegen tokens
+	$(CARGO) build -q -p vault-ffi
+	$(CARGO) run -q -p vault-ffi --bin uniffi-bindgen -- generate \
+	  --library target/debug/libvault_ffi.so --language kotlin \
+	  --out-dir apps/android/generated/kotlin-bindings
 
-release-local: ## Assemble local release artifacts (web + linux + ffi + android) into dist-release/
-	./scripts/release-local.sh
+generate-check: ## Fail when generated outputs drift from their sources
+	$(MAKE) generate
+	@drift="$$(git status --porcelain -- apps/android/generated packages/ui/src/tokens.generated.css)"; \
+	if [ -n "$$drift" ]; then echo "generated outputs drift:"; echo "$$drift"; exit 1; fi; \
+	echo "generated outputs in sync"
+
+release-local: ## Assemble local release artifacts (desktop + web + android) into dist-release/
+	./tools/release-local.sh
 
 check: lint format-check typecheck test build build-landing bundle-check ## Full verification suite (mirrors CI)
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
-	rm -rf platforms/web/dist-web platforms/landing/dist dist-release; $(CARGO) clean --manifest-path platforms/linux/Cargo.toml 2>/dev/null || true
+	rm -rf apps/web/dist-web apps/desktop/dist apps/landing/dist dist-release
