@@ -12,5 +12,5 @@ shells (`src-tauri` commands and `vault-ffi` are thin delegates here).
 | `src/lib.rs` | Exports + `ClientError` classification |
 
 Desktop consumes ops/session in-process; Android via UniFFI
-(`apps/android/generated/kotlin-bindings/`). Rename DTO fields/codes only in
+(`apps/mobile/generated/kotlin-bindings/`). Rename DTO fields/codes only in
 lockstep with `docs/api.md`.

@@ -16,8 +16,7 @@ android {
     abortOnError false
   }
   // UniFFI-generated Kotlin bindings (make generate writes them to
-  // apps/mobile/generated/kotlin-bindings, beside their sole consumer
-  // family; the Compose app points its srcDir there too until #136).
+  // apps/mobile/generated/kotlin-bindings, beside their sole consumer).
   sourceSets {
     main {
       java.srcDirs += ["../../../generated/kotlin-bindings"]
@@ -26,9 +25,9 @@ android {
 }
 
 dependencies {
-  // JNA loads libvault_ffi.so for the generated bindings (same pin the
-  // Compose app uses). The .so itself is staged into the app's jniLibs
-  // by the withVaultFfi config plugin (make mobile-ffi builds it).
+  // JNA loads libvault_ffi.so for the generated bindings. The .so
+  // itself is staged into the app's jniLibs by the withVaultFfi
+  // config plugin (make mobile-ffi builds it).
   implementation("net.java.dev.jna:jna:5.14.0@aar")
   testImplementation("junit:junit:4.13.2")
 }

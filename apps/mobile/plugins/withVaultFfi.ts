@@ -7,9 +7,9 @@ import { withAppBuildGradle, withDangerousMod, type ConfigPlugin } from "expo/co
  * Stages the Rust engine into the Expo Android app (#126):
  *
  * - adds the JNA dependency the UniFFI Kotlin bindings load
- *   `libvault_ffi.so` through (same 5.14.0 pin the Compose app uses;
- *   the vault-ffi library module also declares it, this makes the
- *   app-level requirement explicit at the point of packaging);
+ *   `libvault_ffi.so` through (the vault-ffi library module also
+ *   declares it; this makes the app-level requirement explicit at
+ *   the point of packaging);
  * - copies `libvault_ffi.so` for each ABI from the staging folder
  *   `modules/vault-ffi/nativeLibs/<abi>/` (filled by
  *   `make mobile-ffi`) into the app's `jniLibs/<abi>/`.

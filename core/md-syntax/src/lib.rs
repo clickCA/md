@@ -1,8 +1,8 @@
 //! Shared Markdown syntax primitives for native editors (the `formattedText`
 //! pattern): pure functions over `&str` returning typed spans with BOTH
 //! UTF-8 byte offsets and UTF-16 code-unit offsets, so every platform text
-//! system (Pango, NSString/NSAttributedString, Compose AnnotatedString,
-//! WinUI TextRange) can consume them without re-parsing Markdown.
+//! system (Pango, NSString/NSAttributedString, WinUI TextRange) can
+//! consume them without re-parsing Markdown.
 //!
 //! Deliberately NOT included: link *resolution* against a vault (that
 //! stays in vault-core `links.rs`, which needs the file tree), and any
