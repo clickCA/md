@@ -86,3 +86,12 @@ via `make test-mobile`.
   `ThemeProvider`, so classes like `bg-background` follow light/dark.
 - NativeWind 4 (Tailwind 3) for styling; versions are pinned to the Expo
   SDK 58 set verified for #123.
+
+## Generated Kotlin bindings
+
+`generated/kotlin-bindings/` holds UniFFI-generated Kotlin
+(`uniffi.vault_ffi`, `uniffi.md_syntax`), consumed by the Expo module in
+`modules/vault-ffi` as a Gradle source dir. **Never hand-edit** (the
+generated headers say so too) — regenerate with `make generate`; CI
+drift-checks the result. This directory has no README of its own by
+design: everything in it is generated output.

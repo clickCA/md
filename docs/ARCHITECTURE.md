@@ -42,7 +42,7 @@ md/
 │   ├── bench/
 │   │   └── budget.txt           ← nightly perf budget (`make bench-check`)
 │   └── md-codegen/              ← Rust generators (make generate)
-└── docs/                        ← adr/ (index + archive/), api.md, NATIVE_PLAN.md, WEB.md
+└── docs/                        ← adr/ (index + archive/), api.md, guides (see docs/README.md)
 ```
 
 ## Layers and dependency direction
