@@ -325,11 +325,11 @@ export function NoteReader({
         >
           <ChevronLeft color={theme.foreground} size={20} />
         </Pressable>
-        <Text
-          className="min-w-0 flex-1 font-ui-medium text-[13px] text-foreground"
-          numberOfLines={1}
-        >
-          {path}
+        <Text className="min-w-0 flex-1 font-ui-medium text-[13px]" numberOfLines={1}>
+          {path.includes("/") ? (
+            <Text className="text-muted-foreground">{path.slice(0, path.lastIndexOf("/"))} / </Text>
+          ) : null}
+          <Text className="text-foreground">{path.slice(path.lastIndexOf("/") + 1)}</Text>
         </Text>
         {reader.modified ? (
           <Text className="rounded-sm bg-muted px-1.5 py-0.5 font-code text-[10px] tracking-wide text-muted-foreground uppercase">
