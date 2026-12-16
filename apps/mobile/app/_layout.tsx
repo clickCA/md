@@ -6,23 +6,39 @@ import "../src/lib/backgroundSync";
 
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { vars } from "nativewind";
-import { useColorScheme, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { themeVars } from "../src/theme/theme";
+import { OverlayStackProvider } from "../src/shell/OverlayStackProvider";
+import { ThemeProvider, useTheme } from "../src/theme/ThemeProvider";
 
+/**
+ * Product app shell root (#141): gesture-handler root (the drawer and
+ * every future gesture surface hang off it), the theme provider
+ * (system light/dark applied synchronously — CSS variables plus root
+ * background, so there is no flash on start), the safe-area provider,
+ * and the overlay stack that owns the single hardware-back listener.
+ * Edge-to-edge is the SDK 58 Android default (see `app.config.ts`);
+ * surfaces compensate for the insets themselves via
+ * `useSafeAreaInsets`, and the status-bar icon style follows the
+ * resolved theme scheme.
+ */
 export default function RootLayout() {
-  const scheme = useColorScheme();
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <View style={[{ flex: 1 }, vars(themeVars(scheme))]}>
+      <ThemeProvider>
         <SafeAreaProvider>
-          <Stack screenOptions={{ headerShown: false }} />
-          <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+          <OverlayStackProvider>
+            <Stack screenOptions={{ headerShown: false }} />
+            <ThemedStatusBar />
+          </OverlayStackProvider>
         </SafeAreaProvider>
-      </View>
+      </ThemeProvider>
     </GestureHandlerRootView>
   );
+}
+
+function ThemedStatusBar() {
+  const { isDark } = useTheme();
+  return <StatusBar style={isDark ? "light" : "dark"} />;
 }

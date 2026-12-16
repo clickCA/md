@@ -89,6 +89,30 @@ hosts.
    `mount.tsx`). What remains in `@md/ui/src/lib` is DOM-coupled by
    construction (e.g. typography CSS custom properties).
 
+### Android shell behavior — Expo (`apps/mobile`, current)
+
+- **Edge-to-edge + safe areas:** SDK 58 Android is edge-to-edge by
+  default (see `apps/mobile/app.config.ts`); the root layout mounts
+  `SafeAreaProvider` and every surface compensates with
+  `useSafeAreaInsets` — never a global padding assumption.
+- **System back:** a single `BackHandler` in `OverlayStackProvider`
+  drains an overlay stack (`src/shell/overlayStack.ts`). Every
+  modal/sheet/drawer registers while open via `useRegisterOverlay`;
+  back pops the topmost overlay and leaves the app only when nothing
+  is open — the RN replacement for the historical `useBackClose`
+  history-entry trick below.
+- **Drawer:** `src/shell/AppDrawer.tsx` (gesture-handler + Reanimated,
+  parameters in `drawerMath.ts` ported from `@md/shared`'s
+  `spring.ts`): ~2% overshoot open, near-critical close, 1:1 drag with
+  rubber-banding past both edges, snap by release velocity then
+  position, left 28px edge pull, vertical scrolling inside the panel
+  stays native, haptic tick on settle. Drawer content is the file
+  tree's future home (#144).
+- **Theme:** `ThemeProvider` resolves `useColorScheme` synchronously
+  on first render — NativeWind CSS variables from the generated tokens
+  plus the root background land in the same frame (no flash), and the
+  status-bar icon style follows the resolved scheme.
+
 ### Android shell behavior — historical (deleted Tauri app, `packages/ui` lineage)
 
 - **Edge-to-edge:** `MainActivity` calls `enableEdgeToEdge()` and the web page uses
