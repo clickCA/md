@@ -59,18 +59,21 @@ export function NoteList({
           accessibilityLabel={`Toggle folder ${row.path}`}
           accessibilityState={{ expanded: !row.collapsed }}
           onPress={() => toggleFolder(row.path)}
-          className="h-8 flex-row items-center gap-1 pr-2"
+          className="h-9 flex-row items-center gap-1 rounded-md pr-2"
           style={({ pressed }) => [
-            { paddingLeft: 8 + row.depth * 14 },
+            { paddingLeft: 6 + row.depth * 12 },
             pressed && { backgroundColor: theme["sidebar-accent"] },
           ]}
         >
           <ChevronRight
             color={theme["muted-foreground"]}
-            size={16}
+            size={14}
             style={{ transform: [{ rotate: row.collapsed ? "0deg" : "90deg" }] }}
           />
-          <Text className="flex-1 text-sm text-sidebar-foreground" numberOfLines={1}>
+          <Text
+            className="min-w-0 flex-1 font-ui text-[13px] text-sidebar-foreground"
+            numberOfLines={1}
+          >
             {row.name}
           </Text>
         </Pressable>
@@ -86,15 +89,15 @@ export function NoteList({
           setSelected(row.path);
           onOpenNote(row.path);
         }}
-        className={`h-8 flex-row items-center pr-2 ${isSelected ? "bg-primary/15" : ""}`}
+        className={`h-9 flex-row items-center rounded-md pr-2 ${isSelected ? "bg-primary/15" : ""}`}
         style={({ pressed }) => [
-          { paddingLeft: 8 + row.depth * 14 + 22 },
+          { paddingLeft: 6 + row.depth * 12 + 20 },
           pressed && !isSelected && { backgroundColor: theme["sidebar-accent"] },
         ]}
       >
         <Text
-          className={`flex-1 text-sm ${
-            isSelected ? "font-medium text-primary" : "text-sidebar-foreground"
+          className={`min-w-0 flex-1 text-[13px] ${
+            isSelected ? "font-ui-medium text-primary" : "font-ui text-sidebar-foreground"
           }`}
           numberOfLines={1}
         >
@@ -106,8 +109,8 @@ export function NoteList({
 
   return (
     <View className="flex-1">
-      <View className="flex-row items-center gap-2 rounded-md border border-border bg-card px-2">
-        <Search color={theme["muted-foreground"]} size={16} />
+      <View className="mx-1 mb-2 h-8 flex-row items-center gap-2 rounded-md border border-input bg-background px-2">
+        <Search color={theme["muted-foreground"]} size={14} />
         <TextInput
           accessibilityLabel="Search notes"
           value={search.query}
@@ -115,11 +118,11 @@ export function NoteList({
           placeholder="Search notes"
           placeholderTextColor={theme["muted-foreground"]}
           returnKeyType="search"
-          className="h-9 flex-1 text-sm text-foreground"
+          className="h-8 flex-1 font-ui text-[13px] text-foreground"
         />
       </View>
       {loadError ? (
-        <Text className="mt-2 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">
+        <Text className="mx-1 mb-2 rounded-md bg-destructive/10 px-2 py-1.5 font-ui text-xs text-destructive">
           {loadError}
         </Text>
       ) : null}
@@ -141,8 +144,9 @@ export function NoteList({
           onRefresh={onRefresh}
           refreshing={refreshing}
           style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: 16 }}
           ListEmptyComponent={
-            <Text className="px-3 py-6 text-center text-xs leading-relaxed text-muted-foreground">
+            <Text className="px-2 py-6 text-center font-ui text-xs leading-relaxed text-muted-foreground">
               {loading ? "Loading notes…" : "No notes yet. Create one to get started."}
             </Text>
           }

@@ -18,6 +18,7 @@ import Animated, {
 
 import { EDGE_ZONE_PX, ENGAGE_SLOP_PX, resist, snapTargetX, springConfigFor } from "./drawerMath";
 import { useRegisterOverlay } from "./OverlayStackProvider";
+import { useTheme } from "../theme/ThemeProvider";
 
 /**
  * Product drawer (#141, promoted from the #129 spike): the WebView
@@ -57,6 +58,7 @@ export function AppDrawer({
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const { theme } = useTheme();
   const drawerWidth = Math.min(windowWidth * 0.85, 320);
 
   // System back closes the drawer while it is the topmost overlay.
@@ -153,14 +155,15 @@ export function AppDrawer({
   }));
 
   const scrimStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(translateX.value, [-widthSV.value, 0], [0, 1]),
+    opacity: interpolate(translateX.value, [-widthSV.value, 0], [0, 0.8]),
   }));
 
   return (
     <View style={{ position: "absolute", inset: 0 }} pointerEvents="box-none">
-      {/* Scrim: dims content in step with the panel; tap closes. */}
+      {/* Scrim: dims content in step with the panel; tap closes.
+          `bg-background/80` on web, so the theme background at 80%. */}
       <Animated.View
-        style={[{ position: "absolute", inset: 0, backgroundColor: "#000000" }, scrimStyle]}
+        style={[{ position: "absolute", inset: 0, backgroundColor: theme.background }, scrimStyle]}
         pointerEvents={open ? "auto" : "none"}
       >
         <Pressable
@@ -198,9 +201,9 @@ export function AppDrawer({
               bottom: 0,
               left: 0,
               width: EDGE_ZONE_PX,
-              // Below the header row (safe-area top + its ~56px height)
+              // Below the header row (safe-area top + its h-11 height)
               // so the menu button in the top-left stays tappable.
-              top: insets.top + 56,
+              top: insets.top + 44,
             }}
           />
         </GestureDetector>
