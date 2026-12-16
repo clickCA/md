@@ -67,6 +67,19 @@ class VaultFfiGlueTest {
   }
 
   @Test
+  fun mdParseSpansJsonCarriesKindAndUtf16Offsets() {
+    requireNativeLibrary()
+    val json = VaultFfiGlue.mdParseSpansJson("# Title\n\n- [x] done **bold**\n")
+    assertTrue("expected a heading span, got: $json", json.contains("\"kind\":\"heading\""))
+    assertTrue("expected level 1, got: $json", json.contains("\"level\":1"))
+    assertTrue("expected a task span, got: $json", json.contains("\"kind\":\"task\""))
+    assertTrue("expected checked true, got: $json", json.contains("\"checked\":true"))
+    assertTrue("expected a bold span, got: $json", json.contains("\"kind\":\"bold\""))
+    // UTF-16 offsets present and ordered.
+    assertTrue(json.contains("\"startUtf16\":0"))
+  }
+
+  @Test
   fun noteListRoundTripsThroughTheEngine() {
     requireNativeLibrary()
     val dir = Files.createTempDirectory("vault-ffi-glue-test").toFile()

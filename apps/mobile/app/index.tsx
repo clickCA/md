@@ -198,6 +198,10 @@ export default function Index() {
           label="Open shell-feel spike (#129)"
           onPress={() => router.push("/shell-spike")}
         />
+        <SpikeButton
+          label="Open editor-feel spike (#130)"
+          onPress={() => router.push("/editor-spike")}
+        />
       </View>
 
       <View className="mt-4 flex-row gap-2">

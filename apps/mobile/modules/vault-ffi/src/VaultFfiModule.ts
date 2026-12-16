@@ -20,6 +20,12 @@ declare class VaultFfiModule extends NativeModule<VaultFfiModuleEvents> {
   sessionClose(): Promise<void>;
   /** App-sandbox vault home (`filesDir/vaults/default`). */
   defaultVaultDir(): string;
+  /**
+   * `md_parse_spans(text)` in Rust, as a JSON array string of
+   * `{kind, startUtf16, endUtf16, …}` (editor spike #130; parse
+   * with `parseSpansJson` in `src/editor/spans.ts`).
+   */
+  mdParseSpans(text: string): Promise<string>;
 }
 
 // This call loads the native module object from the JSI.

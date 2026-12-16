@@ -87,6 +87,16 @@ class VaultFfiModule : Module() {
       }
     }
 
+    // md_parse_spans for the editor-feel spike (#130): spans cross
+    // the bridge as a JSON array string (UTF-16 offsets + kind
+    // payloads), parsed by apps/mobile/src/editor/spans.ts. Runs
+    // on the engine executor like every other engine call.
+    AsyncFunction("mdParseSpans") { text: String, promise: Promise ->
+      runBlocking(promise, "mdParseSpans") {
+        VaultFfiGlue.mdParseSpansJson(text)
+      }
+    }
+
     AsyncFunction("sessionClose") { promise: Promise ->
       executor.execute {
         try {

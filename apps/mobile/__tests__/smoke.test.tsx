@@ -11,6 +11,7 @@ jest.mock("../modules/vault-ffi/src/VaultFfiModule", () => ({
     sessionInvoke: jest.fn(async () => "null"),
     sessionClose: jest.fn(async () => undefined),
     defaultVaultDir: jest.fn(() => "/data/files/vaults/default"),
+    mdParseSpans: jest.fn(async () => "[]"),
     addListener: jest.fn(() => ({ remove: jest.fn() })),
   },
 }));
