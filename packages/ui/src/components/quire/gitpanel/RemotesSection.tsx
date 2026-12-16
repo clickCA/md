@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowDown, PenLine } from "lucide-react";
-import type { Remotes } from "@/types";
+import type { Remotes } from "@md/shared";
 import { cn } from "@/lib/utils";
 import { IconButton } from "./IconButton";
 

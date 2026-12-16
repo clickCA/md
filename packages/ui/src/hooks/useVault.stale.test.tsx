@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
 import { invoke } from "@tauri-apps/api/core";
-import type { Status } from "@/types";
+import type { Status } from "@md/shared";
 import { useVault } from "./useVault";
 
 /* Guarded saves (REL-7): a save whose base no longer matches the disk is

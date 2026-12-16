@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
-import type { VaultInfo } from "@/types";
+import type { VaultInfo } from "@md/shared";
 import VaultsDialog from "./VaultsDialog";
 
 const vaults: VaultInfo[] = [

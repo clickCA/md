@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useEffect } from "react";
 import { render } from "vitest-browser-react";
 import { invoke } from "@tauri-apps/api/core";
-import type { GitState, Status } from "@/types";
+import type { GitState, Status } from "@md/shared";
 import { type Vault, useVault } from "./useVault";
 
 /** Capture the hook's API so tests can drive it without a full workspace. */

@@ -1,7 +1,7 @@
 import { EditorView } from "@codemirror/view";
 import { render } from "vitest-browser-react";
 import { MarkdownEditor } from "@/components/quire/NoteEditor";
-import type { VaultFile } from "@/lib/vault";
+import type { VaultFile } from "@md/shared";
 
 /**
  * Shared render helpers for browser tests. They exist so component

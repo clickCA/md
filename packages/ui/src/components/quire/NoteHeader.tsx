@@ -9,7 +9,7 @@ import {
   SquarePen,
   Type,
 } from "lucide-react";
-import type { ViewMode } from "@/lib/vault";
+import type { ViewMode } from "@md/shared";
 import { IconButton } from "./Sidebar";
 
 type Props = {

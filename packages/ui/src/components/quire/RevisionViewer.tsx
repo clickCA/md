@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { History, RotateCcw, X } from "lucide-react";
-import type { HistoryEntry } from "@/types";
-import { fileName, relTime } from "@/lib/vault";
+import type { HistoryEntry } from "@md/shared";
+import { fileName, relTime } from "@md/shared";
 import { cn } from "@/lib/utils";
 
 type Props = {

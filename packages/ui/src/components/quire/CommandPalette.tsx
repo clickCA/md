@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Command as CommandIcon, FileText, Search } from "lucide-react";
-import { type VaultFile, fileName } from "@/lib/vault";
+import { type VaultFile, fileName } from "@md/shared";
 import { cn } from "@/lib/utils";
 
 export type PaletteCommand = { id: string; label: string; hint?: string; run: () => void };

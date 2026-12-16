@@ -18,7 +18,7 @@ import {
   Unlink,
   Sun,
 } from "lucide-react";
-import type { SidePanel } from "@/lib/vault";
+import type { SidePanel } from "@md/shared";
 import { cn } from "@/lib/utils";
 
 const WIDTH_KEY = "md.sidebar-width";

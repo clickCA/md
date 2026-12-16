@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Hash, Link2, Network } from "lucide-react";
-import { type VaultFile, backlinks, fileName, headings, relatedNotes } from "@/lib/vault";
+import { type VaultFile, backlinks, fileName, headings, relatedNotes } from "@md/shared";
 import { cn } from "@/lib/utils";
 import { PanelHeader } from "./PanelHeader";
 

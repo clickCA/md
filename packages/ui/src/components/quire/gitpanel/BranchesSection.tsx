@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { GitBranch } from "lucide-react";
-import type { Branches } from "@/types";
+import type { Branches } from "@md/shared";
 import { cn } from "@/lib/utils";
 import { IconButton } from "./IconButton";
 

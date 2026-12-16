@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { PenLine } from "lucide-react";
-import { type VaultFile, fileName, statusOf } from "@/lib/vault";
+import { type VaultFile, fileName, statusOf } from "@md/shared";
 import { cn } from "@/lib/utils";
 
 export function ChangeGroup({

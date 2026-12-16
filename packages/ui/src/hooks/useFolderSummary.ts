@@ -7,7 +7,7 @@ import {
   summaryNotePath,
 } from "@/lib/folder-summary";
 import { errorMessage } from "@md/shared";
-import type { VaultFile } from "@/lib/vault";
+import type { VaultFile } from "@md/shared";
 import { useAiProvider } from "./useAiProvider";
 
 /**

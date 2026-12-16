@@ -19,7 +19,7 @@ import {
   isExternalImage,
   resolveImage,
 } from "@/lib/images";
-import { fileName, type VaultFile } from "@/lib/vault";
+import { fileName, type VaultFile } from "@md/shared";
 import { ImageViewer } from "./ImageViewer";
 import { useBackClose } from "@/hooks/useBackClose";
 import { INLINE_TITLE_CLASS } from "./proseClasses";

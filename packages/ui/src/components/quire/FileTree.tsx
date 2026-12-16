@@ -8,7 +8,7 @@ import {
   buildTree,
   parentOf,
   statusOf,
-} from "@/lib/vault";
+} from "@md/shared";
 import { cn } from "@/lib/utils";
 import { PanelHeader } from "./PanelHeader";
 

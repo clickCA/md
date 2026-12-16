@@ -11,9 +11,9 @@ import type {
   Remotes,
   Status,
   SyncResult,
-} from "../types";
+} from "@md/shared";
 import { errorMessage, isAuthError, isStale } from "@md/shared";
-import { type VaultFile, fileName } from "../lib/vault";
+import { type VaultFile, fileName } from "@md/shared";
 
 export type SyncPhase = "idle" | "pulling" | "pushing" | "syncing";
 

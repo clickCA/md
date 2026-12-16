@@ -8,7 +8,7 @@ import { languages } from "@codemirror/language-data";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@md/shared";
 import { Sparkles } from "lucide-react";
-import { fileName, type VaultFile } from "@/lib/vault";
+import { fileName, type VaultFile } from "@md/shared";
 import { TYPOGRAPHY_EVENT } from "@/lib/typography";
 import { useBackClose } from "@/hooks/useBackClose";
 import { errorMessage } from "@md/shared";

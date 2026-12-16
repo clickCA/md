@@ -1,6 +1,6 @@
 import { RefreshCw } from "lucide-react";
-import type { BrokenLink } from "@/types";
-import { fileName } from "@/lib/vault";
+import type { BrokenLink } from "@md/shared";
+import { fileName } from "@md/shared";
 import { cn } from "@/lib/utils";
 import { PanelHeader } from "./PanelHeader";
 

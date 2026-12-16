@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { FileDiff, PenLine, X } from "lucide-react";
-import type { VaultFile } from "@/lib/vault";
+import type { VaultFile } from "@md/shared";
 import { type DiffRow, diffLines, diffStat, hunkHeader } from "@/lib/diff";
 import { cn } from "@/lib/utils";
 
