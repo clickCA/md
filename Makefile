@@ -243,12 +243,12 @@ generate: ## Regenerate design tokens and UniFFI Kotlin bindings
 	$(CARGO) run -q -p md-codegen tokens
 	$(CARGO) build -q -p vault-ffi
 	$(CARGO) run -q -p vault-ffi --bin uniffi-bindgen -- generate \
-	  --library target/debug/libvault_ffi.so --language kotlin \
-	  --out-dir apps/android/generated/kotlin-bindings
+	  --library $${CARGO_TARGET_DIR:-target}/debug/libvault_ffi.so --language kotlin \
+	  --out-dir apps/mobile/generated/kotlin-bindings
 
 generate-check: ## Fail when generated outputs drift from their sources
 	$(MAKE) generate
-	@drift="$$(git status --porcelain -- apps/android/generated packages/ui/src/tokens.generated.css)"; \
+	@drift="$$(git status --porcelain -- apps/mobile/generated apps/android/generated packages/ui/src/tokens.generated.css)"; \
 	if [ -n "$$drift" ]; then echo "generated outputs drift:"; echo "$$drift"; exit 1; fi; \
 	echo "generated outputs in sync"
 
