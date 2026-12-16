@@ -1,7 +1,7 @@
 # AGENTS.md — working rules for coding agents (and humans) in this repo
 
 `md` is a personal Markdown vault: Tauri desktop and web hosts mount the shared
-React UI (`packages/ui/`), Android is a native shell, and all domain logic lives
+React UI (`packages/ui/`), Android is the Expo mobile app (`apps/mobile/`), and all domain logic lives
 in the shared Rust core (`core/`), plus an Astro landing page (`apps/landing/`).
 Notes are plain files; syncing is any standard git remote; conflicts become
 conflict-copies.
@@ -36,8 +36,8 @@ conflict-copies.
 
 ## Repository layout
 
-- `apps/` holds only shipping hosts: `desktop` (Tauri), `web` (PWA), `android`,
-  and `landing`. `packages/` holds JS workspace libraries with a real consumer
+- `apps/` holds only shipping hosts: `desktop` (Tauri), `web` (PWA), `mobile`
+  (Expo), and `landing`. `packages/` holds JS workspace libraries with a real consumer
   (`@md/ui`, plus `@md/shared` — the DOM-free IPC contract each host registers
   its transport into); shared lint/format/tsconfig lives at the repo root.
 - `core/` is the Rust engine. `contracts/` holds hand-maintained non-code
@@ -90,7 +90,7 @@ conflict-copies.
   `vault-core:`, `landing:`, `build:`, `packaging:`, `docs:`). One concern per
   commit; explain *why* in the body when it isn't obvious.
 - Never commit: keystores/signing material (`*.jks`, `keystore.properties`),
-  generated Android build outputs (`apps/android/app/build`), or personal note content
+  generated Android build outputs (`apps/mobile/android`), or personal note content
   (`packages/ui/src/components/quire/vaultCorpus.generated.ts` — it's gitignored;
   keep it that way).
 
@@ -115,7 +115,7 @@ conflict-copies.
 
 - **Android**: `.cargo/config.toml` forces `-Wl,-z,max-page-size=16384` on every
   Android target — 4 KB-aligned `.so` files fail to load on 16 KB-page devices.
-  Do not remove it. APKs are arm64 (`make android-app`); the local toolchain lives in
+  Do not remove it. APKs are arm64 (`make mobile-app`); the local toolchain lives in
   `~/Android/env.sh` (source it before any Gradle/Android build).
 - **Windows/macOS bundles are unsigned** — installer UX notes belong in release
   notes; don't add fake signing config.

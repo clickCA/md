@@ -1,39 +1,44 @@
-# Android + shared Rust core — CI (docs/adr/2026-12-14-tauri-desktop-native-android.md).
+# Mobile (Expo) + shared Rust core — CI
+# (docs/adr/2026-12-15-expo-mobile-tauri-desktop.md).
 #
 # Desktop (Tauri) and web jobs live in ci.yml; this workflow only gates
 # what ci.yml doesn't: the FFI facade tests, Kotlin binding drift, and
-# the Android APK build. Languages: Rust + Kotlin only.
-name: Android CI
+# the Expo Android APK build.
+name: Mobile CI
 
 on:
   push:
     branches: [main]
     paths:
       - "core/**"
-      - "apps/android/**"
-      - "apps/mobile/generated/**"
-      - "apps/mobile/modules/**"
+      - "apps/mobile/**"
       - "contracts/**"
       - "tools/**"
-      - ".github/workflows/android-ci.yml"
+      - ".github/workflows/mobile-ci.yml"
+      - ".cargo/config.toml"
       - "Makefile"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
   pull_request:
     paths:
       - "core/**"
-      - "apps/android/**"
-      - "apps/mobile/generated/**"
-      - "apps/mobile/modules/**"
+      - "apps/mobile/**"
       - "contracts/**"
       - "tools/**"
-      - ".github/workflows/android-ci.yml"
+      - ".github/workflows/mobile-ci.yml"
+      - ".cargo/config.toml"
       - "Makefile"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
 
 concurrency:
-  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  group: mobile-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -66,32 +71,47 @@ jobs:
       - name: Regenerate generated outputs
         run: make generate
       - name: Generated outputs are in sync
-        run: git diff --exit-code -- apps/mobile/generated apps/android/generated
+        run: git diff --exit-code -- apps/mobile/generated
 
-  android:
-    name: Android (Compose + engine .so)
+  mobile:
+    name: Mobile Android (Expo + engine .so)
     runs-on: ubuntu-latest
     env:
       NDK_VERSION: 27.2.12479018
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;${{ env.NDK_VERSION }}
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;${{ env.NDK_VERSION }}
       - name: Select the NDK
         run: echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@1.99.1
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
-      - name: Build engine .so + Compose APK
-        run: make android-app
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mobile/package.json', 'pnpm-lock.yaml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build engine .so + Expo APK
+        run: make mobile-app
       - uses: actions/upload-artifact@v4
         with:
           name: md-android-native-debug
-          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
