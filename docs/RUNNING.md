@@ -67,6 +67,11 @@ make desktop-build  # release bundle for this OS → target/release/bundle/
 - The binary is the workspace `md-desktop` crate
   (`apps/desktop/src-tauri`); bundles are unsigned on every OS —
   expect SmartScreen (Windows) / right-click→Open (macOS) on first launch.
+- `make desktop-build` passes `--no-sign` when no updater signing key is
+  set, so local bundles build without `.sig` updater artifacts instead of
+  failing after bundling. Set `TAURI_SIGNING_PRIVATE_KEY` (key contents or
+  path; `TAURI_PRIVATE_KEY` is an alias) for a signed local build, e.g.
+  `TAURI_SIGNING_PRIVATE_KEY=~/.tauri/md-app.key`.
 
 ## 3. Landing page (Astro)
 
