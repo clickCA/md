@@ -49,8 +49,13 @@ dev-web: ## Run the browser (web/PWA) build of the app (http://localhost:1421)
 desktop: ## Run the Tauri desktop app in dev (same React UI, native Rust shell; http://localhost:1420)
 	$(PNPM) --filter md-desktop exec tauri dev
 
-desktop-build: ## Build the Tauri desktop bundle for this OS (target/release/bundle/)
-	$(PNPM) --filter md-desktop exec tauri build
+desktop-build: ## Build the Tauri desktop bundle for this OS (signed only when TAURI_SIGNING_PRIVATE_KEY is set)
+	@if [ -n "$${TAURI_SIGNING_PRIVATE_KEY:-}$${TAURI_PRIVATE_KEY:-}" ]; then \
+	  $(PNPM) --filter md-desktop exec tauri build; \
+	else \
+	  echo "desktop-build: no updater signing key set — unsigned bundles (--no-sign)"; \
+	  $(PNPM) --filter md-desktop exec tauri build --no-sign; \
+	fi
 
 lint: lint-js lint-rust ## Lint JS and Rust
 
@@ -147,9 +152,9 @@ test-property: ## Property-based sync convergence sweep (PROP_CASES scales it)
 soak: ## Long-duration reliability targets (release; SOAK-gated, not part of make test)
 	SOAK=1 $(CARGO) test --release -p vault-core --test soak_tests -- --nocapture --test-threads=1
 
-bench-check: ## Nightly perf gate: every bench phase must stay within bench/budget.txt
+bench-check: ## Nightly perf gate: every bench phase must stay within tools/bench/budget.txt
 	$(MAKE) bench | tee $(BENCH_DIR)/bench.txt
-	@awk 'BEGIN { while ((getline l < "bench/budget.txt") > 0) { sub(/#.*/, "", l); if (l !~ /[^ ]/) continue; split(l, p, "="); budget[p[1]] = p[2] + 0 } } /^BENCH / { split($$2, kv, "="); k = kv[1]; ms = kv[2] + 0; if (!(k in budget)) { printf "missing budget for %s (%d ms)\n", k, ms; bad = 1 } else if (ms > budget[k]) { printf "REGRESSION %s: %d ms > %d ms budget\n", k, ms, budget[k]; bad = 1 } else printf "ok  %-14s %5d ms  (budget %d ms)\n", k, ms, budget[k] } END { if (bad) { print "bench gate failed"; exit 1 } }' $(BENCH_DIR)/bench.txt
+	@awk 'BEGIN { while ((getline l < "tools/bench/budget.txt") > 0) { sub(/#.*/, "", l); if (l !~ /[^ ]/) continue; split(l, p, "="); budget[p[1]] = p[2] + 0 } } /^BENCH / { split($$2, kv, "="); k = kv[1]; ms = kv[2] + 0; if (!(k in budget)) { printf "missing budget for %s (%d ms)\n", k, ms; bad = 1 } else if (ms > budget[k]) { printf "REGRESSION %s: %d ms > %d ms budget\n", k, ms, budget[k]; bad = 1 } else printf "ok  %-14s %5d ms  (budget %d ms)\n", k, ms, budget[k] } END { if (bad) { print "bench gate failed"; exit 1 } }' $(BENCH_DIR)/bench.txt
 
 android-log: ## Follow the app's logcat output for a connected device
 	$(HOME)/Android/Sdk/platform-tools/adb logcat --pid=$$($(HOME)/Android/Sdk/platform-tools/adb shell pidof -s com.clickca.md)

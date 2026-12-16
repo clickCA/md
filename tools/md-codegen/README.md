@@ -7,7 +7,7 @@ make generate        # tokens + UniFFI Kotlin bindings
 cargo run -p md-codegen corpus [vault-dir]
 ```
 
-`tokens` reads `contracts/tokens.json` and writes the UI token CSS
+`tokens` reads `tools/contracts/tokens.json` and writes the UI token CSS
 and the React Native tokens for the Expo app
 (`apps/mobile/src/theme/tokens.generated.ts`). The mobile file carries
 `light` and `dark` objects keyed by the same kebab-case names as the CSS

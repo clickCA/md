@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use vault_client::VaultClientError;
+use vault_ffi::VaultClientError;
 use vault_ffi::dispatch::{JsonVaultSession, MAX_READ_FILE_BYTES, vault_invoke};
 
 fn call(command: &str, args: Value) -> Result<String, VaultClientError> {

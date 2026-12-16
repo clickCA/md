@@ -2,7 +2,7 @@
 
 The same React UI as desktop, running in a browser with the Tauri boundary
 swapped for TypeScript. Built by `vite.config.ts` (`--mode web`, port 1421)
-into `dist-web/`. See `docs/WEB.md`.
+into `dist-web/`. See `docs/RUNNING.md` §1 (boundary swap, storage, degrades).
 
 | Path           | What                                                                                                                                                                                   |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,3 +15,12 @@ into `dist-web/`. See `docs/WEB.md`.
 | `e2e/`         | Chromium smoke test (`make web-smoke`)                                                                                                                                                 |
 
 Run: `make dev` → http://localhost:1421 · `make build-web` · `make deploy-web`.
+
+`e2e/web-smoke.mjs` boots the built PWA in Chromium and creates a vault
+end-to-end against the OPFS backend (`make web-smoke`, builds `dist-web/`
+first). It is the post-build sanity gate for the web bundle, not part of
+`make check`'s unit suites.
+
+`worker/` is a static host only: it serves the built `dist-web/` assets
+plus `/api/health`, with SPA fallback (config: `wrangler.toml`); sync
+never happens there. Deploy: `make deploy-web` (needs `wrangler login` once).

@@ -8,15 +8,15 @@
 //!
 //! Blocking contract (same as the rest of this crate): every function
 //! here is synchronous and blocking (disk/Git/SQLite work). Native
-//! callers must invoke off the main thread. No async and no anyhow
-//! crosses this boundary — failures are `VaultClientError` values whose
+//! callers must invoke off the main thread. Failures cross this
+//! boundary as `VaultClientError` values whose
 //! `code()` is the `docs/api.md` vocabulary (`auth | vault |
 //! path-escape | invalid-input | io | internal | stale`); an unknown
 //! command is `internal`, malformed `args_json` is `invalid-input`.
 //!
 //! Arguments are a JSON object with the Tauri command's argument names
 //! (`dir`, `path`, `remoteUrl`, `credentials`, …; `root` is accepted as
-//! an alias for `dir`, matching the typed FFI surface). Results are the
+//! an alias for `dir`). Results are the
 //! JSON serialization of the Tauri return value: DTO objects for
 //! `vault_make`/`vault_status`/`vault_set_sync_excluded`/`vault_probe`/
 //! `vault_sync`/`vault_sync_from`/`vault_clone`, arrays for
@@ -25,10 +25,7 @@
 //! `read_file_bytes` (base64)/`save_image` (vault-relative path), and
 //! `null` for the `void` commands.
 //!
-//! Covered commands (the ones the FFI exports today plus the
-//! vault-manager/folder/links, sync-options/file-image, git, and
-//! history sets; the remaining `docs/api.md` surface lands in
-//! follow-up issues): `vault_make`, `vault_probe`, `vault_status`,
+//! Covered commands: `vault_make`, `vault_probe`, `vault_status`,
 //! `note_list`, `note_read`, `note_write`, `note_delete`, `note_move`,
 //! `search_notes`, `vault_sync`, `vault_clone`, `vaults_home`,
 //! `default_vault_dir`, `vault_list`, `vault_path`, `folder_create`,
@@ -55,7 +52,7 @@
 //! `assets/paste-<ms>.<ext>` path, written atomically by the engine.
 //!
 //! `vault_clone` takes the FFI shape `{ dir, remoteUrl?, credentials? }`
-//! (explicit destination, like the typed `vault_clone_url` export) and
+//! (explicit destination) and
 //! returns the `SyncDto`. The manager shape `{ home, url, name?,
 //! credentials? }` is also accepted (no `dir`) and returns the
 //! `VaultInfoDto` of `ops::vault_clone`, mirroring the Tauri command.
@@ -75,7 +72,9 @@ use serde_json::Value;
 use vault_client::dto::{StatusDto, SyncDto};
 use vault_client::ops;
 use vault_client::session::{JobState, VaultEvent, VaultSession};
-use vault_client::{ClientError, ClientResult, Credentials, VaultClientError};
+use vault_client::{ClientError, ClientResult, Credentials};
+
+use crate::VaultClientError;
 
 fn invalid(message: impl Into<String>) -> ClientError {
     ClientError::invalid_input(message)
@@ -375,8 +374,7 @@ struct VaultRestoreArgs {
     oid: String,
 }
 
-/// Validate like the typed `vault_clone_url` export does, then clone
-/// into an explicit destination directory.
+/// Validate the remote URL, then clone into an explicit destination.
 fn clone_into_validated(
     dir: &Path,
     url: &str,
@@ -905,11 +903,6 @@ fn event_value(event: &VaultEvent) -> Value {
     }
 }
 
-/// JSON-dispatch session handle: a UniFFI object wrapping
-/// `vault_client::VaultSession`. The typed session surface stays
-/// available from `vault-client`; this wrapper is the JSON-shaped
-/// counterpart native shells drive through `invoke`, with pull-based
-/// events as a JSON array string.
 #[derive(uniffi::Object)]
 pub struct JsonVaultSession {
     inner: Arc<VaultSession>,
@@ -959,8 +952,9 @@ impl JsonVaultSession {
 
     /// Start an asynchronous sync cycle on the session worker thread;
     /// returns the job id for [`Self::poll_job`]/[`Self::cancel_job`].
-    pub fn sync_start(&self, credentials: Option<Credentials>) -> u64 {
-        self.inner.sync_start(credentials)
+    pub fn sync_start(&self, credentials: Option<crate::VaultCredentials>) -> u64 {
+        self.inner
+            .sync_start(crate::to_client_creds(credentials.as_ref()))
     }
 
     /// Poll a sync job as a JSON object string

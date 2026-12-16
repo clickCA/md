@@ -1,7 +1,7 @@
 # apps/
 
 Only things that ship. Shared code lives outside this folder: the React UI in
-`packages/ui/`, the Rust engine in `core/`, token contracts in `contracts/`,
+`packages/ui/`, the Rust engine in `core/`, token contracts in `tools/contracts/`,
 and generators in `tools/`. See `docs/adr/2026-12-14-repository-layout.md`.
 
 | Folder     | Package      | Stack                                                      | Run                |

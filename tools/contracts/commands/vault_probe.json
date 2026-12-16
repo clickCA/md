@@ -1,0 +1,39 @@
+{
+  "command": "vault_probe",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "result": {
+          "exists": true,
+          "isVault": true,
+          "remoteUrl": null,
+          "noteCount": 2
+        }
+      }
+    },
+    {
+      "name": "missing-dir",
+      "args": {
+        "dir": "$BASE/nope"
+      },
+      "expect": {
+        "result": {
+          "exists": false,
+          "isVault": false,
+          "remoteUrl": null,
+          "noteCount": null
+        }
+      }
+    }
+  ]
+}

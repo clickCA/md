@@ -1,0 +1,35 @@
+{
+  "command": "git_remote_remove",
+  "description": "Web remove of an unknown remote is a silent no-op; its error case is not shared.",
+  "setup": {
+    "remotes": {
+      "origin": "https://example.com/vault.git"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "name": "origin"
+      },
+      "expect": {
+        "result": {
+          "primary": "origin",
+          "remotes": []
+        }
+      }
+    },
+    {
+      "name": "unknown-remote",
+      "args": {
+        "dir": "$DIR",
+        "name": "nope"
+      },
+      "expect": {
+        "error": "vault"
+      },
+      "adapters": ["ffi", "tauri"]
+    }
+  ]
+}

@@ -1,8 +1,9 @@
 # Tauri desktop + native Android (supersedes fully-native-UI)
 
 **Date:** 2026-12-14 · **Status:** Accepted (supersedes
-`2026-12-12-shared-rust-core-native-ui.md` — the shared Rust core half
-stands; the fully-native-UI-per-platform half is reversed; superseded
+`docs/adr/archive/2026-12-12-shared-rust-core-native-ui.md` — the
+shared Rust core half stands; the fully-native-UI-per-platform half
+is reversed; superseded
 in part by `2026-12-15-expo-mobile-tauri-desktop.md` — the Android
 half; the desktop half stands) ·
 **Plan:** `docs/NATIVE_PLAN.md` (historical record, superseded)

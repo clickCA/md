@@ -1,0 +1,32 @@
+{
+  "command": "vault_status",
+  "setup": {},
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "result": {
+          "root": "$DIR",
+          "head": null,
+          "remoteMain": null,
+          "pending": false,
+          "syncExcluded": false,
+          "conflicts": [],
+          "lastRun": null
+        }
+      }
+    },
+    {
+      "name": "not-a-vault",
+      "args": {
+        "dir": "$BASE/nope"
+      },
+      "expect": {
+        "error": "vault"
+      }
+    }
+  ]
+}

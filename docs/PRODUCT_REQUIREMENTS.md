@@ -15,12 +15,12 @@ rebuildable index, sync as an explicit user-triggered cycle.
 > remains usable even when the app, the network, the sync operation, or the search
 > index fails.
 
-If Quire disappeared tomorrow, the vault loses nothing (`RUN-PRODUCT.md` §5). Every
+If Quire disappeared tomorrow, the vault loses nothing (`docs/RUNNING.md` §6). Every
 requirement below serves that promise.
 
 ## Product boundary (non-goals)
 
-Per `RUN-PRODUCT.md` §7, out of scope on purpose: cloud service, realtime
+Per `docs/RUNNING.md` §6 ("What is not in this build"), out of scope on purpose: cloud service, realtime
 collaboration, plugins, bundled AI models, automatic conflict auto-resolution
 (resolving conflicts stays a human decision).
 
@@ -70,7 +70,7 @@ with unsaved editor content. Automation of this loop is tracked in the test stra
 
 | Level | Definition | Status |
 | --- | --- | --- |
-| M1 Functional | Main features work under normal conditions | Reached — editor, search, sync, conflicts, AI proposals all shipped (`RUN-PRODUCT.md` tour) |
+| M1 Functional | Main features work under normal conditions | Reached — editor, search, sync, conflicts, AI proposals all shipped (`docs/RUNNING.md` §6 tour) |
 | M2 Resilient | Concurrency, failures, recovery, external changes handled and *tested* | In progress — sync crash convergence is tested (`kill_tests.rs`); the fault-injection and interop matrix is the gap |
 | M3 Hardened | Validated across platforms, large workspaces, long-running workloads | Partially — Android ships, `make bench` exists; soak/nightly tiers do not |
 

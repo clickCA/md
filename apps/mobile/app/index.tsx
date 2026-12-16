@@ -1,31 +1,113 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import { Menu, NotebookText } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useVault } from "@md/shared";
 
+import { registerMobileSharedHosts } from "../src/lib/sharedHost";
+import { NoteList } from "../src/notes/NoteList";
+import { useNoteList } from "../src/notes/useNoteList";
 import { AppDrawer } from "../src/shell/AppDrawer";
 import { useTheme } from "../src/theme/ThemeProvider";
+import { AddVaultDialog } from "../src/vault/AddVaultDialog";
+import { CredentialsDialog } from "../src/vault/CredentialsDialog";
+import { useVaultManager } from "../src/vault/useVaultManager";
+import { VaultsDialog } from "../src/vault/VaultsDialog";
+import { Welcome } from "../src/vault/Welcome";
 
-/**
- * Product home = the app shell (#141): safe-area-aware header with the
- * drawer button, a placeholder main surface, and the native drawer
- * (edge pull from the left 28px, rubber-band drag, velocity snap,
- * system back closes it via the overlay stack). The drawer content and
- * the note list itself are placeholders until the vault manager (#143)
- * and file tree (#144) land; the engine-bridge spike lives on at
- * `/dev` for now.
- */
+// Must run before `useVault` mounts.
+registerMobileSharedHosts();
+
 export default function Index() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const mgr = useVaultManager();
+  const vault = useVault(mgr.dir);
+  const noteList = useNoteList(mgr.dir);
+  const vaultName = vault.name || mgr.dir.split("/").filter(Boolean).pop() || mgr.dir;
+
+  const errorLine = mgr.error ? `[${mgr.error.code}] ${mgr.error.message}` : vault.error;
+
+  const dialogs = (
+    <>
+      <AddVaultDialog
+        key={`add-${mgr.addMode}-${mgr.addSeq}`}
+        open={mgr.addOpen}
+        onOpenChange={mgr.setAddOpen}
+        mode={mgr.addMode}
+        busy={mgr.busy}
+        onCreate={mgr.createVault}
+        onClone={mgr.cloneVault}
+      />
+      <VaultsDialog
+        open={mgr.listOpen}
+        onOpenChange={mgr.setListOpen}
+        vaults={mgr.vaults}
+        busy={mgr.busy}
+        onOpen={mgr.openVault}
+        onAdd={() => {
+          mgr.setListOpen(false);
+          mgr.openAdd("create");
+        }}
+      />
+      <CredentialsDialog
+        open={mgr.cloneAuthOpen}
+        onOpenChange={mgr.setCloneAuthOpen}
+        onSignIn={mgr.submitCloneCredentials}
+        purpose="clone"
+      />
+      <CredentialsDialog
+        open={vault.authOpen}
+        onOpenChange={vault.setAuthOpen}
+        onSignIn={(credentials) => {
+          mgr.saveCredentials(credentials);
+          vault.onSignIn(credentials);
+        }}
+        purpose="sync"
+      />
+    </>
+  );
+
+  if (mgr.phase === "probing") {
+    return (
+      <View
+        className="flex-1 items-center justify-center bg-background"
+        style={{ paddingTop: insets.top }}
+      >
+        <NotebookText color={theme.primary} size={36} />
+        {dialogs}
+      </View>
+    );
+  }
+
+  if (mgr.phase === "landing") {
+    return (
+      <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+        {errorLine ? (
+          <Text className="bg-destructive/10 px-4 py-1.5 text-xs text-destructive">
+            {errorLine}
+          </Text>
+        ) : null}
+        <Welcome
+          busy={mgr.busy}
+          vaultsHome={mgr.vaultsHome}
+          vaultCount={mgr.vaults.length}
+          onCreateRequested={() => mgr.openAdd("create")}
+          onCloneRequested={() => mgr.openAdd("clone")}
+          onListVaults={() => mgr.setListOpen(true)}
+        />
+        {dialogs}
+      </View>
+    );
+  }
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
-      {/* Header — its row height (~56px incl. padding) is what the
-          drawer's edge-pull strip starts below (AppDrawer). */}
+      {/* Header height anchors the drawer's edge-pull strip. */}
       <View className="flex-row items-center border-b border-border bg-panel px-3 pb-2 pt-1">
         <Pressable
           accessibilityRole="button"
@@ -42,48 +124,89 @@ export default function Index() {
         </Pressable>
         <NotebookText color={theme.primary} size={22} style={{ marginLeft: 8 }} />
         <Text className="ml-2 flex-1 text-lg font-semibold text-foreground" numberOfLines={1}>
-          md
+          {vaultName || "md"}
         </Text>
       </View>
 
-      {/* Placeholder main surface — file tree / note list is #144. */}
-      <View
-        className="flex-1 items-center justify-center px-6"
-        style={{ paddingBottom: insets.bottom }}
-      >
-        <NotebookText color={theme["muted-foreground"]} size={40} />
-        <Text className="mt-3 text-center text-base font-medium text-foreground">
-          No vault open yet
+      {errorLine ? (
+        <Text className="bg-destructive/10 px-4 py-1.5 text-xs text-destructive">{errorLine}</Text>
+      ) : null}
+
+      <View className="flex-1 px-6" style={{ paddingTop: 24, paddingBottom: insets.bottom + 24 }}>
+        <Text className="text-xl font-semibold text-foreground">{vaultName}</Text>
+        <Text className="mt-1 text-sm text-muted-foreground">
+          {noteList.notes.length} note{noteList.notes.length === 1 ? "" : "s"} in this vault
         </Text>
-        <Text className="mt-1 text-center text-sm text-muted-foreground">
-          Your notes will appear here once a vault is open. Pull from the left edge or tap the menu
-          to open the drawer.
+        <Text className="mt-1 text-xs text-muted-foreground" numberOfLines={1}>
+          {mgr.dir}
         </Text>
+        <Text className="mt-4 text-sm text-muted-foreground">
+          Open a note from the drawer to read it.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Switch vault"
+          onPress={() => mgr.setListOpen(true)}
+          className="mt-6 rounded-md border border-border bg-card px-3 py-2"
+        >
+          <Text className="text-center text-sm font-medium text-foreground">Switch vault…</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Vault history"
+          onPress={() => router.push({ pathname: "/history", params: { dir: mgr.dir } })}
+          className="mt-3 rounded-md border border-border bg-card px-3 py-2"
+        >
+          <Text className="text-center text-sm font-medium text-foreground">Vault history</Text>
+        </Pressable>
       </View>
 
-      {/* Drawer (placeholder content until #143/#144). The ScrollView
-          scrolls natively — the panel pan fails on vertical pulls. */}
+      {/* Panel pan fails on vertical pulls; the FlashList scrolls natively. */}
       <AppDrawer open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <ScrollView
+        <View
           className="flex-1 bg-sidebar"
-          contentContainerStyle={{
+          style={{
             paddingTop: insets.top + 16,
-            paddingBottom: insets.bottom + 16,
+            paddingBottom: insets.bottom + 8,
             paddingHorizontal: 16,
           }}
         >
-          <Text className="text-lg font-semibold text-sidebar-foreground">Vault</Text>
-          <Text className="mt-1 text-sm text-muted-foreground">
-            File tree coming in #144 — this drawer is the shell it will live in.
+          <Text className="text-lg font-semibold text-sidebar-foreground">{vaultName}</Text>
+          <Text className="mt-1 text-xs text-muted-foreground" numberOfLines={2}>
+            {mgr.dir}
           </Text>
-          <Text className="mt-3 text-sm text-muted-foreground">
-            Drag the panel, tap the scrim, or press system back to close.
-          </Text>
-          <Link href="/dev" className="mt-6 text-primary">
+          <View className="mt-3 flex-1">
+            <NoteList
+              key={mgr.dir}
+              notes={noteList.notes}
+              loading={noteList.loading}
+              refreshing={noteList.refreshing}
+              loadError={noteList.error}
+              onRefresh={noteList.refresh}
+              onOpenNote={(path) => {
+                setDrawerOpen(false);
+                router.push({ pathname: "/note", params: { path, dir: mgr.dir } });
+              }}
+            />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Switch vault"
+            onPress={() => {
+              setDrawerOpen(false);
+              mgr.setListOpen(true);
+            }}
+            className="mt-3 rounded-md border border-border bg-card px-3 py-2"
+          >
+            <Text className="text-center text-sm font-medium text-foreground">Switch vault…</Text>
+          </Pressable>
+          <Link href="/dev" className="mt-4 text-primary">
             Engine bridge dev screen →
           </Link>
-        </ScrollView>
+        </View>
       </AppDrawer>
+
+      {dialogs}
     </View>
   );
 }

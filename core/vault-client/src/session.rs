@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use vault_core::Vault;
 
 use crate::dto::{
@@ -36,7 +37,7 @@ pub const AUTOSYNC_DELAY: Duration = Duration::from_secs(5);
 /// Typed updates pushed to shells. Pull-based via `poll_events` and/or
 /// push-based via `VaultEventListener` — callbacks from Rust into
 /// foreign runtimes stay at this single trait boundary.
-#[derive(Debug, Clone, uniffi::Enum)]
+#[derive(Debug, Clone, Serialize)]
 pub enum VaultEvent {
     StatusChanged(StatusDto),
     SyncPhase { phase: SyncPhase },
@@ -50,7 +51,8 @@ pub enum VaultEvent {
 /// Coarse sync phases. The engine journals finer states internally
 /// (committing/fetching/merging/pushing in the sync journal); shells
 /// needing detail read them from `StatusDto.last_run`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SyncPhase {
     Committing,
     Fetching,
@@ -71,8 +73,6 @@ impl SyncPhase {
     }
 }
 
-/// Push listener for session events (foreign runtimes implement this via
-/// UniFFI callback interfaces in Phase C; Rust shells use it directly).
 pub trait VaultEventListener: Send + Sync {
     fn on_event(&self, event: &VaultEvent);
 }
@@ -112,7 +112,8 @@ struct Inner {
     next_job: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum JobState {
     Queued,
     Running,
@@ -121,7 +122,8 @@ pub enum JobState {
     Cancelled,
 }
 
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SyncJobStatus {
     pub id: u64,
     pub state: JobState,
@@ -270,10 +272,6 @@ impl SessionCore {
     }
 }
 
-/// Foreign-facing session handle: owns the shared core plus the sync-job
-/// worker thread. Pull-based job API (start/poll/cancel) — no callbacks
-/// cross the FFI boundary into foreign runtimes.
-#[derive(uniffi::Object)]
 pub struct VaultSession {
     core: Arc<SessionCore>,
     job_tx: Mutex<Option<std::sync::mpsc::Sender<JobRequest>>>,
@@ -325,6 +323,49 @@ impl VaultSession {
     ) -> ClientResult<VaultSession> {
         crate::ops::vault_make(root, remote_url)?;
         Self::open_path_with_listener(root, listener)
+    }
+
+    pub fn poll_events(&self) -> Vec<VaultEvent> {
+        self.poll_events_inner()
+    }
+
+    /// Queued behind any running job; follow via `poll_job`/`poll_events`.
+    pub fn sync_start(&self, credentials: Option<Credentials>) -> u64 {
+        let id = {
+            let mut inner = self.core.inner.lock().unwrap();
+            let id = inner.next_job;
+            inner.next_job += 1;
+            inner.jobs.insert(
+                id,
+                JobRecord {
+                    state: JobState::Queued,
+                    cancel_requested: false,
+                    result: None,
+                    error: None,
+                },
+            );
+            id
+        };
+        let tx = self.job_tx.lock().unwrap().clone();
+        match tx {
+            Some(tx) => {
+                if tx.send(JobRequest { id, credentials }).is_err() {
+                    let mut inner = self.core.inner.lock().unwrap();
+                    if let Some(rec) = inner.jobs.get_mut(&id) {
+                        rec.state = JobState::Failed;
+                        rec.error = Some(crate::ClientError::internal("sync worker stopped"));
+                    }
+                }
+            }
+            None => {
+                let mut inner = self.core.inner.lock().unwrap();
+                if let Some(rec) = inner.jobs.get_mut(&id) {
+                    rec.state = JobState::Failed;
+                    rec.error = Some(crate::ClientError::internal("session closed"));
+                }
+            }
+        }
+        id
     }
 
     /// Close the session: stop the job worker and drop the core.
@@ -610,132 +651,5 @@ impl SessionCore {
                 Err(e)
             }
         }
-    }
-}
-
-/// UniFFI-foreign surface: String/Record/Enum signatures only. Internal
-/// helpers above stay Rust-only; event delivery to foreign shells is
-/// pull-based via `poll_events` (no callbacks across the boundary).
-#[uniffi::export]
-impl VaultSession {
-    #[uniffi::constructor]
-    pub fn open(root: String) -> Result<Arc<Self>, crate::VaultClientError> {
-        Self::open_path(Path::new(&root))
-            .map(Arc::new)
-            .map_err(crate::VaultClientError::from)
-    }
-
-    #[uniffi::constructor]
-    pub fn create(
-        root: String,
-        remote_url: Option<String>,
-    ) -> Result<Arc<Self>, crate::VaultClientError> {
-        Self::create_path(Path::new(&root), remote_url.as_deref(), None)
-            .map(Arc::new)
-            .map_err(crate::VaultClientError::from)
-    }
-
-    pub fn root(&self) -> String {
-        self.root.to_string_lossy().into_owned()
-    }
-
-    pub fn status(&self) -> Result<StatusDto, crate::VaultClientError> {
-        self.status_inner().map_err(crate::VaultClientError::from)
-    }
-
-    pub fn note_list(&self) -> Result<Vec<String>, crate::VaultClientError> {
-        self.note_list_inner()
-            .map_err(crate::VaultClientError::from)
-    }
-
-    pub fn note_read(&self, path: String) -> Result<String, crate::VaultClientError> {
-        self.note_read_inner(&path)
-            .map_err(crate::VaultClientError::from)
-    }
-
-    pub fn note_write(
-        &self,
-        path: String,
-        content: String,
-        base: Option<String>,
-    ) -> Result<(), crate::VaultClientError> {
-        self.note_write_inner(&path, &content, base.as_deref())
-            .map_err(crate::VaultClientError::from)
-    }
-
-    pub fn note_delete(&self, path: String) -> Result<(), crate::VaultClientError> {
-        self.note_delete_inner(&path)
-            .map_err(crate::VaultClientError::from)
-    }
-
-    pub fn note_move(&self, from: String, to: String) -> Result<(), crate::VaultClientError> {
-        self.note_move_inner(&from, &to)
-            .map_err(crate::VaultClientError::from)
-    }
-
-    pub fn search(&self, query: String) -> Result<Vec<SearchHitDto>, crate::VaultClientError> {
-        self.search_inner(&query)
-            .map_err(crate::VaultClientError::from)
-    }
-
-    pub fn sync(
-        &self,
-        credentials: Option<crate::Credentials>,
-    ) -> Result<SyncDto, crate::VaultClientError> {
-        self.sync_inner(credentials.as_ref())
-            .map_err(crate::VaultClientError::from)
-    }
-
-    pub fn poll_events(&self) -> Vec<VaultEvent> {
-        self.poll_events_inner()
-    }
-
-    /// Start an asynchronous sync cycle on the session worker thread.
-    /// Returns the job id; observe progress with `poll_job` and events
-    /// via `poll_events`. Concurrent starts queue behind the worker.
-    pub fn sync_start(&self, credentials: Option<crate::Credentials>) -> u64 {
-        let id = {
-            let mut inner = self.core.inner.lock().unwrap();
-            let id = inner.next_job;
-            inner.next_job += 1;
-            inner.jobs.insert(
-                id,
-                JobRecord {
-                    state: JobState::Queued,
-                    cancel_requested: false,
-                    result: None,
-                    error: None,
-                },
-            );
-            id
-        };
-        let tx = self.job_tx.lock().unwrap().clone();
-        match tx {
-            Some(tx) => {
-                if tx.send(JobRequest { id, credentials }).is_err() {
-                    let mut inner = self.core.inner.lock().unwrap();
-                    if let Some(rec) = inner.jobs.get_mut(&id) {
-                        rec.state = JobState::Failed;
-                        rec.error = Some(crate::ClientError::internal("sync worker stopped"));
-                    }
-                }
-            }
-            None => {
-                let mut inner = self.core.inner.lock().unwrap();
-                if let Some(rec) = inner.jobs.get_mut(&id) {
-                    rec.state = JobState::Failed;
-                    rec.error = Some(crate::ClientError::internal("session closed"));
-                }
-            }
-        }
-        id
-    }
-
-    pub fn poll_job(&self, id: u64) -> Option<SyncJobStatus> {
-        self.core.poll_job(id)
-    }
-
-    pub fn cancel_job(&self, id: u64) -> bool {
-        self.core.cancel_job(id)
     }
 }
