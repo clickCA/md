@@ -670,8 +670,19 @@ pub fn note_restore(dir: &Path, path: &str, oid: &str, change: &str) -> ClientRe
 }
 
 /// Vault-level restore: write every note present at `oid` back.
+/// Guarded against unsaved edits (mirrors the `switch_branch` clean-tree
+/// guard): while the working tree has pending uncommitted changes the
+/// restore is refused with `stale` and nothing is written, so an
+/// uncommitted edit can never be silently overwritten — sync first
+/// (which commits the edits into history), then restore.
 pub fn vault_restore(dir: &Path, oid: &str) -> ClientResult<()> {
     let vault = open_vault(dir)?;
+    if status_dto(&vault)?.pending {
+        return Err(ClientError::new(
+            "stale",
+            "vault_restore refused: unsaved edits pending — sync before restoring a snapshot",
+        ));
+    }
     history::restore_snapshot(&vault, &oid.to_string())?;
     Ok(())
 }
