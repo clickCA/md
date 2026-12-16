@@ -33,7 +33,9 @@ it connects to Metro and hot-reloads. After changing native code or
 
 Builds need JDK 17 and the Android SDK from `~/Android/env.sh` (the make
 targets source it when present). `make check` runs the jest-expo smoke test
-via `make test-mobile`.
+via `make test-mobile`. Emulator setup, ports and troubleshooting:
+`docs/RUNNING.md` §4. CI (`.github/workflows/mobile-ci.yml`) builds the
+APK; agent sessions rely on that gate instead of building it locally.
 
 ## Maestro e2e (`make mobile-e2e`)
 
@@ -134,6 +136,13 @@ Flows:
   SecureStore, healing parse) and the settings reducer;
   `PreferencesProvider` loads once at startup and saves after every
   edit.
+- `app/git.tsx` + `src/git/` — source-control panel (#149), the RN mirror
+  of `@md/ui`'s `GitPanel` branches/remotes sections: current branch,
+  head and relation from `git_state_cmd`, branch list/create/switch
+  (`git_branches`, `git_branch_create`, `git_branch_switch`; a dirty tree
+  warns natively before the engine refuses), and remote
+  list/add/remove/rename/set-primary (`git_remotes`, `git_remote_*`, with
+  native `Alert` confirmation for removal).
 - `app/dev.tsx` — engine-bridge dev screen (#126) kept reachable for
   debugging the vault-ffi module and native integrations.
 - `e2e/` — Maestro flows (`make mobile-e2e`, see above) plus the
