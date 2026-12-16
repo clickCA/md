@@ -1,5 +1,9 @@
 import "../global.css";
 
+// #128: defining the WorkManager background-sync task must happen at
+// module load in the app entry — headless launches mount no components.
+import "../src/lib/backgroundSync";
+
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { vars } from "nativewind";
