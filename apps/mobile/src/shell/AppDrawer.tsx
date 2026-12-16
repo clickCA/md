@@ -4,7 +4,9 @@
    thread, so the `.value` writes/reads below are intentional. */
 import { useEffect, useRef, type ReactNode } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
+import * as Haptics from "expo-haptics";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   cancelAnimation,
   interpolate,
@@ -15,27 +17,36 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { EDGE_ZONE_PX, ENGAGE_SLOP_PX, resist, snapTargetX, springConfigFor } from "./drawerMath";
+import { useRegisterOverlay } from "./OverlayStackProvider";
 
 /**
- * Spike drawer for #129: the WebView drawer's gesture rules re-expressed
- * with `react-native-gesture-handler` + Reanimated, animations entirely on
+ * Product drawer (#141, promoted from the #129 spike): the WebView
+ * drawer's gesture rules re-expressed with
+ * `react-native-gesture-handler` + Reanimated, animations entirely on
  * the UI thread (shared values, no JS-thread layout in the drag loop).
  *
- * - Drag on the panel body → follows the finger, rubber-bands past both
- *   settled edges, snaps by release velocity then position (`drawerMath`).
+ * - Drag on the panel body → follows the finger 1:1, rubber-bands past
+ *   both settled edges, snaps by release velocity then position
+ *   (`drawerMath`). Vertical pulls fail the pan (`failOffsetY`), so a
+ *   `ScrollView` inside the panel keeps native vertical scrolling.
  * - A pull started within the left 28px edge zone (drawer closed) reveals
  *   the panel live, one-to-one with the finger, then snaps the same way.
- * - Programmatic open/close (header button, scrim tap, system back via the
- *   screen's BackHandler) springs with the same open/close curves, reusing
+ * - Programmatic open/close (header button, scrim tap, system back via
+ *   the overlay stack) springs with the same open/close curves, reusing
  *   the fling velocity when a gesture's settle flips the `open` prop.
+ * - A haptic tick fires when a settle actually lands (spring completion
+ *   callback) — the `expo-haptics` replacement for the deleted Tauri
+ *   haptics. Cancelled springs (re-grabbed mid-flight) never tick.
  *
- * The panel stays mounted off-screen when closed (translateX = -width);
- * production (#141) may unmount it, but for the spike always-mounted keeps
- * the edge pull free of mount races. The edge strip starts below the
- * header row so the menu button stays tappable; touches in the strip
- * never reach the list, which is the trade a real drawer also makes.
+ * While open the drawer registers with the overlay stack, so system
+ * back closes it (or any overlay opened later, first). The panel stays
+ * mounted off-screen when closed (translateX = -width) so the edge
+ * pull never races a mount. The edge strip starts below the header row
+ * (safe-area top + header height) so the menu button stays tappable;
+ * touches in the strip never reach the content beneath, which is the
+ * trade a real drawer also makes.
  */
-export function ShellDrawer({
+export function AppDrawer({
   open,
   onOpenChange,
   children,
@@ -45,7 +56,11 @@ export function ShellDrawer({
   children: ReactNode;
 }) {
   const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const drawerWidth = Math.min(windowWidth * 0.85, 320);
+
+  // System back closes the drawer while it is the topmost overlay.
+  useRegisterOverlay("drawer", open, () => onOpenChange(false));
 
   const translateX = useSharedValue(-drawerWidth);
   const widthSV = useSharedValue(drawerWidth);
@@ -54,17 +69,32 @@ export function ShellDrawer({
   // into the programmatic animation (mirrors the WebView drawer's
   // releaseVelRef) so the effect below doesn't restart the spring cold.
   const releaseVelocityRef = useRef(0);
+  // Last state a completed spring settled into, so the mount-time spring
+  // to the already-closed position (and width-change re-springs) don't
+  // tick; only a real open/close transition landing ticks.
+  const lastSettledOpenRef = useRef(open);
 
   useEffect(() => {
     widthSV.value = drawerWidth;
   }, [drawerWidth, widthSV]);
+
+  const notifySettled = (isOpen: boolean) => {
+    if (lastSettledOpenRef.current === isOpen) return;
+    lastSettledOpenRef.current = isOpen;
+    // Haptics are best-effort (unsupported on some devices/emulators).
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+  };
 
   // Programmatic open/close (and prop flips caused by a gesture settle).
   useEffect(() => {
     const target = open ? 0 : -drawerWidth;
     const velocity = releaseVelocityRef.current;
     releaseVelocityRef.current = 0;
-    translateX.value = withSpring(target, springConfigFor(target, velocity));
+    const isOpen = target === 0;
+    translateX.value = withSpring(target, springConfigFor(target, velocity), (finished) => {
+      "worklet";
+      if (finished) runOnJS(notifySettled)(isOpen);
+    });
   }, [open, drawerWidth, translateX]);
 
   const noteGestureSettle = (isOpen: boolean, velocityX: number) => {
@@ -76,7 +106,11 @@ export function ShellDrawer({
     "worklet";
     const width = widthSV.value;
     const target = snapTargetX(translateX.value, velocityX, width);
-    translateX.value = withSpring(target, springConfigFor(target, velocityX));
+    const isOpen = target === 0;
+    translateX.value = withSpring(target, springConfigFor(target, velocityX), (finished) => {
+      "worklet";
+      if (finished) runOnJS(notifySettled)(isOpen);
+    });
     runOnJS(noteGestureSettle)(target === 0, velocityX);
   };
 
@@ -161,10 +195,12 @@ export function ShellDrawer({
           <View
             style={{
               position: "absolute",
-              top: 64,
               bottom: 0,
               left: 0,
               width: EDGE_ZONE_PX,
+              // Below the header row (safe-area top + its ~56px height)
+              // so the menu button in the top-left stays tappable.
+              top: insets.top + 56,
             }}
           />
         </GestureDetector>

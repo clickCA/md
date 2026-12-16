@@ -1,4 +1,3 @@
-import { generateBenchRows } from "../src/shell/bench";
 import {
   CLOSE_SPRING,
   EDGE_ZONE_PX,
@@ -12,8 +11,9 @@ import {
   springConfigFor,
 } from "../src/shell/drawerMath";
 
-/* The constants mirror the WebView drawer (MobileDrawer.tsx, kept in sync
- * with packages/shared/src/spring.test.ts): open ~2% overshoot, close
+/* The product drawer (#141) motion parameters, ported from the WebView
+ * drawer (MobileDrawer.tsx, kept in sync with
+ * packages/shared/src/spring.test.ts): open ~2% overshoot, close
  * near-critical, 28px edge zone, velocity-then-position snap. */
 
 describe("ported spring parameters", () => {
@@ -65,16 +65,5 @@ describe("drawer geometry", () => {
     expect(snapTargetX(-161, 0, W)).toBe(-W);
     expect(snapTargetX(-159, 0, W)).toBe(0);
     expect(snapTargetX(-W / 2, 0, W)).toBe(0);
-  });
-});
-
-describe("bench rows", () => {
-  it("generates 2,000 deterministic rows by default", () => {
-    const rows = generateBenchRows();
-    expect(rows).toHaveLength(2000);
-    expect(rows[0].id).toBe("note-0001");
-    expect(rows[1999].id).toBe("note-2000");
-    expect(new Set(rows.map((row) => row.id)).size).toBe(2000);
-    expect(generateBenchRows(3)).toEqual(rows.slice(0, 3));
   });
 });
