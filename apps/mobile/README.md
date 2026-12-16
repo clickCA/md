@@ -145,6 +145,12 @@ Flows:
   `useColorScheme`, resolved synchronously on first render (NativeWind
   vars + root background in the same frame, no flash); status-bar
   icons follow the resolved scheme.
+- `src/theme/fonts.ts` + `useAppFonts.ts` — the design system's type
+  families (`@md/ui`'s `--font-sans`/`--font-mono`): Inter for UI text and
+  JetBrains Mono for code, loaded at the root with `expo-font` +
+  `@expo-google-fonts`. `tailwind.config.js` exposes them as
+  `font-ui*`/`font-code*` families and mirrors the `--radius` scale from
+  `theme.css`.
 - `app/note.tsx` + `src/reader/` — note reader (#145): `note_read` rendered
   natively with `@ronradtke/react-native-markdown-display` (light/dark from
   the theme scheme, fenced code via the library's Prism colours), tappable
