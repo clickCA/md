@@ -4,12 +4,14 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 
 import { NoteReader } from "../src/reader/NoteReader";
 import { registerMobileSharedHosts } from "../src/lib/sharedHost";
+import { usePreferences } from "../src/settings/PreferencesProvider";
 
 registerMobileSharedHosts();
 
 export default function NoteRoute() {
   const params = useLocalSearchParams<{ path: string; dir?: string; line?: string }>();
   const router = useRouter();
+  const { preferences } = usePreferences();
   const path = typeof params.path === "string" ? params.path : "";
   const dirParam = typeof params.dir === "string" && params.dir ? params.dir : undefined;
   const line = typeof params.line === "string" ? Number(params.line) : undefined;
@@ -48,6 +50,7 @@ export default function NoteRoute() {
       path={path}
       dirParam={dirParam}
       targetLine={line !== undefined && Number.isFinite(line) && line > 0 ? line : undefined}
+      typography={preferences.reader}
       onBack={onBack}
       onOpenNote={onOpenNote}
       onOpenImage={onOpenImage}

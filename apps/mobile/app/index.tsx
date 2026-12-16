@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { Link, useRouter } from "expo-router";
-import { Menu, NotebookText } from "lucide-react-native";
+import { Menu, NotebookText, Settings } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVault } from "@md/shared";
 
@@ -199,6 +199,18 @@ export default function Index() {
             className="mt-3 rounded-md border border-border bg-card px-3 py-2"
           >
             <Text className="text-center text-sm font-medium text-foreground">Switch vault…</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            onPress={() => {
+              setDrawerOpen(false);
+              router.push({ pathname: "/settings", params: { dir: mgr.dir } });
+            }}
+            className="mt-2 flex-row items-center justify-center gap-2 rounded-md border border-border bg-card px-3 py-2"
+          >
+            <Settings color={theme.foreground} size={16} />
+            <Text className="text-center text-sm font-medium text-foreground">Settings</Text>
           </Pressable>
           <Link href="/dev" className="mt-4 text-primary">
             Engine bridge dev screen →
