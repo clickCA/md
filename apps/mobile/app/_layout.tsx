@@ -11,6 +11,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { OverlayStackProvider } from "../src/shell/OverlayStackProvider";
 import { ThemeProvider, useTheme } from "../src/theme/ThemeProvider";
+import { useAppFonts } from "../src/theme/useAppFonts";
 
 /**
  * Product app shell root (#141): gesture-handler root (the drawer and
@@ -24,6 +25,9 @@ import { ThemeProvider, useTheme } from "../src/theme/ThemeProvider";
  * resolved theme scheme.
  */
 export default function RootLayout() {
+  // Loading here (not gating the tree) keeps the first frame painted with the
+  // platform fallback; text re-renders in Inter the moment the files land.
+  useAppFonts();
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider>

@@ -44,6 +44,17 @@ module.exports = {
   theme: {
     extend: {
       colors: Object.fromEntries(colorNames.map((name) => [name, `var(--color-${name})`])),
+      // Same families `src/theme/fonts.ts` loads: Inter for UI (one entry per
+      // weight file, since runtime-loaded fonts are keyed by exact name) and
+      // JetBrains Mono for code. Sizes stay Tailwind's defaults, matching web.
+      fontFamily: {
+        ui: ["Inter_400Regular"],
+        "ui-medium": ["Inter_500Medium"],
+        "ui-semibold": ["Inter_600SemiBold"],
+        "ui-bold": ["Inter_700Bold"],
+        code: ["JetBrainsMono_400Regular"],
+        "code-medium": ["JetBrainsMono_500Medium"],
+      },
     },
   },
   plugins: [],
