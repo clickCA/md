@@ -6,9 +6,7 @@
       "second.md": "second note\nsearchable again\n"
     },
     "sync": true,
-    "branches": [
-      "feature"
-    ],
+    "branches": ["feature"],
     "remoteUrl": "$REMOTE",
     "remoteNotes": {}
   },
@@ -27,10 +25,7 @@
           "relation": "$anyString"
         }
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     },
     {
       "name": "unknown-branch",
@@ -41,10 +36,7 @@
       "expect": {
         "error": "vault"
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     },
     {
       "name": "web-unavailable",
@@ -55,9 +47,7 @@
       "expect": {
         "error": "internal"
       },
-      "adapters": [
-        "web"
-      ]
+      "adapters": ["web"]
     }
   ]
 }

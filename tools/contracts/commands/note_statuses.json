@@ -25,10 +25,7 @@
           }
         ]
       },
-      "adapters": [
-        "tauri",
-        "web"
-      ]
+      "adapters": ["tauri", "web"]
     },
     {
       "name": "not-a-vault",
@@ -38,10 +35,7 @@
       "expect": {
         "error": "vault"
       },
-      "adapters": [
-        "tauri",
-        "web"
-      ]
+      "adapters": ["tauri", "web"]
     }
   ]
 }

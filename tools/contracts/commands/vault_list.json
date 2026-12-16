@@ -24,10 +24,7 @@
           }
         ]
       },
-      "adapters": [
-        "ffi",
-        "web"
-      ]
+      "adapters": ["ffi", "web"]
     },
     {
       "name": "missing-home",
@@ -35,9 +32,7 @@
       "expect": {
         "error": "invalid-input"
       },
-      "adapters": [
-        "ffi"
-      ]
+      "adapters": ["ffi"]
     }
   ]
 }

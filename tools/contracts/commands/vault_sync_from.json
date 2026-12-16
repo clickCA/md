@@ -25,10 +25,7 @@
           "conflicts": []
         }
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     },
     {
       "name": "blank-remote",
@@ -39,9 +36,7 @@
       "expect": {
         "error": "invalid-input"
       },
-      "adapters": [
-        "ffi"
-      ]
+      "adapters": ["ffi"]
     },
     {
       "name": "unknown-remote",
@@ -52,10 +47,7 @@
       "expect": {
         "error": "vault"
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     },
     {
       "name": "web-configured-remote",
@@ -66,9 +58,7 @@
       "expect": {
         "error": "vault"
       },
-      "adapters": [
-        "web"
-      ]
+      "adapters": ["web"]
     }
   ]
 }

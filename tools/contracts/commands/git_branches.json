@@ -17,9 +17,7 @@
       "expect": {
         "result": {
           "current": "main",
-          "branches": [
-            "main"
-          ]
+          "branches": ["main"]
         }
       }
     },
@@ -29,9 +27,7 @@
       "expect": {
         "error": "invalid-input"
       },
-      "adapters": [
-        "ffi"
-      ]
+      "adapters": ["ffi"]
     }
   ]
 }

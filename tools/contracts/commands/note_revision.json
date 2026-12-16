@@ -24,10 +24,7 @@
           "content": "# Corpus\nhello searchable\nsee [[ghost]]\n"
         }
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     },
     {
       "name": "bad-change",
@@ -40,10 +37,7 @@
       "expect": {
         "error": "invalid-input"
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     }
   ]
 }

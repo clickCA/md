@@ -29,10 +29,7 @@
           }
         ]
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     },
     {
       "name": "missing-dir",
@@ -40,9 +37,7 @@
       "expect": {
         "error": "invalid-input"
       },
-      "adapters": [
-        "ffi"
-      ]
+      "adapters": ["ffi"]
     }
   ]
 }

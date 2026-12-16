@@ -22,10 +22,7 @@
           "conflicts": []
         }
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     },
     {
       "name": "web-unavailable",
@@ -35,9 +32,7 @@
       "expect": {
         "error": "vault"
       },
-      "adapters": [
-        "web"
-      ]
+      "adapters": ["web"]
     },
     {
       "name": "missing-dir",
@@ -45,9 +40,7 @@
       "expect": {
         "error": "invalid-input"
       },
-      "adapters": [
-        "ffi"
-      ]
+      "adapters": ["ffi"]
     }
   ]
 }

@@ -22,10 +22,7 @@
       "expect": {
         "result": null
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     },
     {
       "name": "bad-change",
@@ -38,10 +35,7 @@
       "expect": {
         "error": "invalid-input"
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     }
   ]
 }

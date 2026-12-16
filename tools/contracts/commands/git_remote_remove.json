@@ -29,10 +29,7 @@
       "expect": {
         "error": "vault"
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     }
   ]
 }

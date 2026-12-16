@@ -23,10 +23,7 @@
           "relation": "in-sync"
         }
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     },
     {
       "name": "unknown-action",
@@ -37,10 +34,7 @@
       "expect": {
         "error": "vault"
       },
-      "adapters": [
-        "ffi",
-        "tauri"
-      ]
+      "adapters": ["ffi", "tauri"]
     },
     {
       "name": "web-unavailable",
@@ -51,9 +45,7 @@
       "expect": {
         "error": "internal"
       },
-      "adapters": [
-        "web"
-      ]
+      "adapters": ["web"]
     }
   ]
 }

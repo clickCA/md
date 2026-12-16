@@ -1,8 +1,6 @@
 // Shared command-fixture corpus (issue #160) through the web handlers.
 // Format and exclusions: `tools/contracts/README.md`.
 
-import { readdirSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { invoke } from "../tauri/core";
 import { installWebBackend } from "./commands";
@@ -48,11 +46,14 @@ interface Fixture {
 }
 
 function loadFixtures(): Fixture[] {
-  const dir = fileURLToPath(new URL("../../../../tools/contracts/commands/", import.meta.url));
-  return readdirSync(dir)
-    .filter((name) => name.endsWith(".json"))
+  const rawByPath = import.meta.glob<string>("../../../../tools/contracts/commands/*.json", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  });
+  return Object.keys(rawByPath)
     .sort()
-    .map((name) => JSON.parse(readFileSync(`${dir}${name}`, "utf8")) as Fixture);
+    .map((path) => JSON.parse(rawByPath[path]) as Fixture);
 }
 
 const substString = (s: string, vars: [string, string][]): string =>

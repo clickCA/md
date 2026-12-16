@@ -17,10 +17,7 @@
       "expect": {
         "result": null
       },
-      "adapters": [
-        "tauri",
-        "web"
-      ]
+      "adapters": ["tauri", "web"]
     }
   ]
 }

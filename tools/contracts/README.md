@@ -4,10 +4,10 @@ Hand-maintained, platform-neutral sources that generators turn into per-app
 files. Nothing here is imported by shipping app code (tests read the command
 fixtures below).
 
-| Path | What |
-| --- | --- |
-| `tokens.json` | Canonical design tokens. `tools/md-codegen` generates the UI's CSS variables and the mobile app's React Native tokens. |
-| `commands/<command>.json` | Shared command-fixture corpus (issue #160) — see below. |
+| Path                      | What                                                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `tokens.json`             | Canonical design tokens. `tools/md-codegen` generates the UI's CSS variables and the mobile app's React Native tokens. |
+| `commands/<command>.json` | Shared command-fixture corpus (issue #160) — see below.                                                                |
 
 ## Command fixtures (`commands/`)
 

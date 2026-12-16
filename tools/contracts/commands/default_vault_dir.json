@@ -13,9 +13,7 @@
       "expect": {
         "result": "$BASE/vault"
       },
-      "adapters": [
-        "ffi"
-      ]
+      "adapters": ["ffi"]
     },
     {
       "name": "happy-web",
@@ -25,9 +23,7 @@
       "expect": {
         "result": "$BASE/default"
       },
-      "adapters": [
-        "web"
-      ]
+      "adapters": ["web"]
     },
     {
       "name": "missing-base",
@@ -35,9 +31,7 @@
       "expect": {
         "error": "invalid-input"
       },
-      "adapters": [
-        "ffi"
-      ]
+      "adapters": ["ffi"]
     }
   ]
 }

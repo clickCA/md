@@ -13,10 +13,7 @@
         "dir": "$DIR"
       },
       "expect": {
-        "result": [
-          "hello.md",
-          "second.md"
-        ]
+        "result": ["hello.md", "second.md"]
       }
     },
     {
@@ -25,9 +22,7 @@
       "expect": {
         "error": "invalid-input"
       },
-      "adapters": [
-        "ffi"
-      ]
+      "adapters": ["ffi"]
     }
   ]
 }
