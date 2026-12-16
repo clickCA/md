@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { GitBranch } from "lucide-react";
 import type { Branches } from "@md/shared";
-import { cn } from "@/lib/utils";
+import { cn } from "@md/shared";
 import { IconButton } from "./IconButton";
 
 export function BranchesSection({

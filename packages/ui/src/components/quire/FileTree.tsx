@@ -9,7 +9,7 @@ import {
   parentOf,
   statusOf,
 } from "@md/shared";
-import { cn } from "@/lib/utils";
+import { cn } from "@md/shared";
 import { PanelHeader } from "./PanelHeader";
 
 const DRAG_TYPE = "application/x-quire-path";

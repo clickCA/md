@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowDown, PenLine } from "lucide-react";
 import type { Remotes } from "@md/shared";
-import { cn } from "@/lib/utils";
+import { cn } from "@md/shared";
 import { IconButton } from "./IconButton";
 
 export function RemotesSection({

@@ -10,7 +10,7 @@
  * against a fresh capture.
  */
 
-import { diffLines, type Hunk } from "@/lib/diff";
+import { diffLines, type Hunk } from "@md/shared";
 
 export const REWRITE_INSTRUCTION =
   "Rewrite the given text for clarity and flow. Preserve its meaning, " +

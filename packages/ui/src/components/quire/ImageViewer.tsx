@@ -23,7 +23,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { type ImageRef, imageLabel, resolveImage } from "@/lib/images";
-import { cn } from "@/lib/utils";
+import { cn } from "@md/shared";
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 8;
