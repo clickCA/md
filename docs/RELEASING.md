@@ -11,7 +11,7 @@ the same tag push when their feature flags/secrets are configured.
 ## Flow
 
 1. **Land work on `main`** — PRs only, CI gates every change.
-2. **Promote** — Actions tab → *Promote to release* → *Run workflow* (or
+2. **Promote** — Actions tab → _Promote to release_ → _Run workflow_ (or
    `gh workflow run promote-release.yml`). It merges `main` → `release`
    (fast-forward when possible, merge commit otherwise).
 3. **Cut a tag from the release branch** — locally, because tag pushes made
@@ -30,27 +30,29 @@ the same tag push when their feature flags/secrets are configured.
    `release.yml`); there is no builder-image rebuild step (the former
    `md-ci` image was removed — see ADR 2026-12-13).
 5. **Android APK** — the Release workflow's native Android job builds the
-   Compose app (`make android-app`: engine `.so` via cargo-ndk shims +
-   Gradle) and attaches it as `md-android-arm64-native-debug.apk`
-   (debug-signed arm64 APK, sideloadable). A signed **release** APK is
-   future work: it needs Gradle signing config fed by the classic
-   keystore secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` — keep them ready) and an
-   `assembleRelease` wiring change; until then do not ship the debug APK
-   as if it were a store build. Keep the job's `NDK_VERSION` in sync with
-   `~/Android/env.sh`.
+   Expo app (`make mobile-app`: engine `.so` via the NDK shims,
+   `expo prebuild`, Gradle) and attaches it as
+   `md-android-arm64-native-debug.apk` (debug-signed, sideloadable). The
+   job installs SDK platform 36, build-tools 36.0.0 and NDK 27.2.12479018.
+   A signed **release** APK is future work: it needs Gradle signing config
+   fed by the classic keystore secrets (`ANDROID_KEYSTORE_BASE64`,
+   `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
+   — keep them ready) and an `assembleRelease` wiring change; until then do
+   not ship the debug APK as if it were a store build. Keep the job's
+   `NDK_VERSION` in sync with `~/Android/env.sh`.
 6. **Distribution surfaces publish themselves** — `publish-distributions.yml`
    runs on the same tag push, once enabled:
+
    ```bash
    gh variable set DISTRIBUTION_PUBLISH_ENABLED --body true   # after the secrets exist
    ```
+
    Secrets:
 
-   | Secret | Value |
-   | --- | --- |
-   | `CLOUDFLARE_API_TOKEN` | Cloudflare API token, **Pages: Edit** on `md-landing` |
-   | `RELEASE_PAT` | fine-grained PAT on `clickCA/md` — **Contents** and **Pull requests: read & write** (PRs opened with `GITHUB_TOKEN` don't trigger CI, so their required checks would never start) |
-
+   | Secret                 | Value                                                                                                                                                                             |
+   | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `CLOUDFLARE_API_TOKEN` | Cloudflare API token, **Pages: Edit** on `md-landing`                                                                                                                             |
+   | `RELEASE_PAT`          | fine-grained PAT on `clickCA/md` — **Contents** and **Pull requests: read & write** (PRs opened with `GITHUB_TOKEN` don't trigger CI, so their required checks would never start) |
    - **Landing**: bumps `Footer.astro` to the tag, rebuilds `apps/landing/dist`,
      deploys `md-landing`, and opens an auto-merging bump PR (so the committed
      `dist` matches what the Pages project serves).
@@ -68,7 +70,7 @@ real release permission. Keep it maintainer-only.
 
 **In place (verified 2026-12-10):**
 
-- `v*` tags: ruleset *v\* tags: maintainers only* blocks creation, update and
+- `v*` tags: ruleset _v\* tags: maintainers only_ blocks creation, update and
   deletion for everyone except the admin/maintain repository roles. This is
   what actually stops a non-maintainer from publishing, and it also prevents
   re-pointing a tag while its release is in flight.
@@ -82,10 +84,10 @@ real release permission. Keep it maintainer-only.
   the workflows, so release-critical changes request a maintainer review.
 
 **One manual step left:** move the signing/keystore/Cloudflare secrets from
-repository secrets to *Settings → Environments → release → Secrets* (their
+repository secrets to _Settings → Environments → release → Secrets_ (their
 values are not readable from the API, so this is done in the UI). Until then
 the builds still work from repository secrets, but the approval gate is the
-only barrier around them. Keep write access to maintainers: the *maintain*
+only barrier around them. Keep write access to maintainers: the _maintain_
 role cannot manage secrets or environments, so release authority follows the
 admin role (or a dedicated release team).
 
@@ -96,23 +98,23 @@ PR). Guarantees and their proof map live in `docs/PRODUCT_REQUIREMENTS.md`
 (REL-1..12) and `docs/TEST_STRATEGY.md`. **Any ❌ blocks the release** unless it
 carries a written disposition here.
 
-| Gate | Command | Threshold | Result |
-| --- | --- | --- | --- |
-| Full gates | `make check` | all green | |
-| Data-loss scenarios | `cargo test --workspace` (write, kill, sync, branch suites) | 0 known failures | |
-| Git recovery + interop | `cargo test -p vault-core --test kill_tests --test interop_tests` | 100% pass | |
-| Property sweep | `make test-property PROP_CASES=600` | pass | |
-| Index rebuild | `cargo test -p vault-core --test search_tests` | 100% pass | |
-| Unhandled sync transitions | journal assertions in `kill_tests` | 0 | |
-| Bench regression | `make bench-check` | within `tools/bench/budget.txt` | |
-| Secret scanning | GitGuardian check on the release PR | pass | |
-| Supported-platform build | Release workflow (Tauri Win/macOS/Linux, Android, web) | 100% | |
+| Gate                       | Command                                                           | Threshold                       | Result |
+| -------------------------- | ----------------------------------------------------------------- | ------------------------------- | ------ |
+| Full gates                 | `make check`                                                      | all green                       |        |
+| Data-loss scenarios        | `cargo test --workspace` (write, kill, sync, branch suites)       | 0 known failures                |        |
+| Git recovery + interop     | `cargo test -p vault-core --test kill_tests --test interop_tests` | 100% pass                       |        |
+| Property sweep             | `make test-property PROP_CASES=600`                               | pass                            |        |
+| Index rebuild              | `cargo test -p vault-core --test search_tests`                    | 100% pass                       |        |
+| Unhandled sync transitions | journal assertions in `kill_tests`                                | 0                               |        |
+| Bench regression           | `make bench-check`                                                | within `tools/bench/budget.txt` |        |
+| Secret scanning            | GitGuardian check on the release PR                               | pass                            |        |
+| Supported-platform build   | Release workflow (Tauri Win/macOS/Linux, Android, web)            | 100%                            |        |
 
 Dispositions (fill only when something is ❌):
 
 | Gate | Why it ships anyway | Owner |
-| --- | --- | --- |
-| | | |
+| ---- | ------------------- | ----- |
+|      |                     |       |
 
 **Count success and failure separately**: a sync that silently skips files is
 a failure, never a success. A green CI badge does not by itself satisfy this

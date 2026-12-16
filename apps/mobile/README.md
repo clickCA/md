@@ -33,7 +33,9 @@ it connects to Metro and hot-reloads. After changing native code or
 
 Builds need JDK 17 and the Android SDK from `~/Android/env.sh` (the make
 targets source it when present). `make check` runs the jest-expo smoke test
-via `make test-mobile`.
+via `make test-mobile`. Emulator setup, ports and troubleshooting:
+`docs/RUNNING.md` §4. CI (`.github/workflows/mobile-ci.yml`) builds the
+APK; agent sessions rely on that gate instead of building it locally.
 
 ## Maestro e2e (`make mobile-e2e`)
 
