@@ -5,6 +5,6 @@ files. Nothing here is imported directly by an app.
 
 | Path | What |
 | --- | --- |
-| `tokens.json` | Canonical design tokens. `tools/md-codegen` generates `apps/android/generated/Tokens.kt` and the UI's generated CSS variables. |
+| `tokens.json` | Canonical design tokens. `tools/md-codegen` generates the UI's CSS variables and the mobile app's React Native tokens. |
 
 Run `make generate` after editing. Never edit generated outputs.
