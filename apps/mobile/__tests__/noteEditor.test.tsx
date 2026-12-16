@@ -240,6 +240,18 @@ describe("useNoteEditor", () => {
     expect(writeNote).toHaveBeenCalledWith("/vault", "notes/a.md", "half-written", "v1\n");
   });
 
+  it("unmounting lands the pending autosave instead of dropping it", async () => {
+    const { tree, api, writeNote } = await mount();
+
+    TestRenderer.act(() => api.onChange("draft"));
+    await TestRenderer.act(async () => {
+      tree.unmount();
+    });
+
+    expect(writeNote).toHaveBeenCalledTimes(1);
+    expect(writeNote).toHaveBeenCalledWith("/vault", "notes/a.md", "draft", "v1\n");
+  });
+
   it("save guard flushes before leaving", async () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
     const { api, writeNote } = await mount();
