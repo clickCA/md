@@ -164,9 +164,7 @@ jobs:
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      # Same target as local runs: builds the debug APK, installs it on
-      # the emulator the runner booted, and drives it with Maestro
-      # (the target installs the Maestro CLI itself).
+      # Same target as local runs (it installs Maestro itself).
       - name: Run the Maestro e2e flows on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

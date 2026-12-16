@@ -30,7 +30,7 @@ ANDROID_SERIAL ?= emulator-5554
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 setup: ## Install dependencies (pnpm + cargo fetch)
@@ -242,13 +242,8 @@ mobile-run: mobile-app ## Build + install + launch the Expo app on a connected d
 mobile-dev: ## Start the Expo dev server for the dev client (Metro, --dev-client)
 	$(PNPM) --filter md-mobile exec expo start --dev-client
 
-# Maestro e2e (#142): the debug APK is a dev client, so the flows can
-# only reach the shell with a Metro server serving the JS bundle. This
-# target owns that whole loop — build (mobile-app), install, adb-reverse
-# the Metro port, start+warm Metro, run the flows in apps/mobile/e2e —
-# and tears both down on exit. Maestro itself is installed by its CLI
-# installer when missing (the same install CI does); no npm/yarn scripts
-# are involved. A booted emulator/device is required (make android-emulator).
+# Dev-client debug APKs reach the shell only via a Metro server, so this
+# target owns build+install+reverse+Metro+Maestro and tears down on exit.
 mobile-e2e: mobile-app ## Build the debug APK, install it on a booted emulator/device, and run the Maestro flows (apps/mobile/e2e/) against a Metro server this target starts
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT PATH; fi; \
 	ADB="$${ANDROID_HOME:-$(HOME)/Android/Sdk}/platform-tools/adb"; \

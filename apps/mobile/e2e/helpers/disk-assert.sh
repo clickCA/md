@@ -1,27 +1,13 @@
 #!/usr/bin/env bash
-# Disk assertions for Maestro flows, for flows that need to look inside
-# the app sandbox (#142).
-#
-# A Maestro flow cannot shell out to adb, so flows that assert on what
-# was written to disk drive the UI with Maestro and verify the files
-# here, e.g. from a wrapper script:
-#
+# Flows cannot shell out to adb, so disk asserts run beside the Maestro run:
 #   maestro test apps/mobile/e2e/03-note-write.yaml
-#   apps/mobile/e2e/helpers/disk-assert.sh contains \
-#     files/vaults/md/notes/hello.md "# Hello"
-#
-# Debug APKs are debuggable, so `adb shell run-as com.clickca.md` can
-# read the sandbox (the same trick the deleted WebView e2e harness
-# used; see docs/adr/2026-12-07-android-e2e.md).
-#
+#   apps/mobile/e2e/helpers/disk-assert.sh contains files/.../hello.md "# Hello"
 # Usage:
 #   disk-assert.sh exists  <sandbox-relative-path>
 #   disk-assert.sh contains <sandbox-relative-path> <needle>
 #   disk-assert.sh cat      <sandbox-relative-path>
-#
-# Env: ADB (default: adb on PATH, else ~/Android/Sdk/platform-tools/adb),
-# ANDROID_SERIAL (optional -s serial; default: adb's only/first device),
-# MD_ANDROID_PACKAGE (default: com.clickca.md).
+# Env: ADB, ANDROID_SERIAL (optional), MD_ANDROID_PACKAGE (default com.clickca.md).
+# Debug APKs are debuggable, so run-as can read the sandbox.
 set -euo pipefail
 
 PKG="${MD_ANDROID_PACKAGE:-com.clickca.md}"
