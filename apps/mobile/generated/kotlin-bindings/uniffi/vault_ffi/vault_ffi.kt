@@ -755,24 +755,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_vault_ffi_checksum_func_md_parse_spans(
     ): Int
-    external fun uniffi_vault_ffi_checksum_func_note_delete(
-    ): Int
-    external fun uniffi_vault_ffi_checksum_func_note_list(
-    ): Int
-    external fun uniffi_vault_ffi_checksum_func_note_read(
-    ): Int
-    external fun uniffi_vault_ffi_checksum_func_note_write(
-    ): Int
-    external fun uniffi_vault_ffi_checksum_func_search_notes(
-    ): Int
-    external fun uniffi_vault_ffi_checksum_func_vault_clone_url(
-    ): Int
-    external fun uniffi_vault_ffi_checksum_func_vault_create(
-    ): Int
-    external fun uniffi_vault_ffi_checksum_func_vault_is_vault(
-    ): Int
-    external fun uniffi_vault_ffi_checksum_func_vault_sync(
-    ): Int
     external fun uniffi_vault_ffi_checksum_method_jsonvaultsession_cancel_job(
     ): Int
     external fun uniffi_vault_ffi_checksum_method_jsonvaultsession_invoke(
@@ -840,24 +822,6 @@ internal object UniffiLib {
     external fun uniffi_vault_ffi_fn_func_md_extract_outline(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_vault_ffi_fn_func_md_parse_spans(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vault_ffi_fn_func_note_delete(`root`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_vault_ffi_fn_func_note_list(`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vault_ffi_fn_func_note_read(`root`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vault_ffi_fn_func_note_write(`root`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`content`: RustBuffer.ByValue,`base`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_vault_ffi_fn_func_search_notes(`root`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vault_ffi_fn_func_vault_clone_url(`root`: RustBuffer.ByValue,`remoteUrl`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vault_ffi_fn_func_vault_create(`root`: RustBuffer.ByValue,`remoteUrl`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_vault_ffi_fn_func_vault_is_vault(`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_vault_ffi_fn_func_vault_sync(`root`: RustBuffer.ByValue,`credentials`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_vault_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -991,33 +955,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vault_ffi_checksum_func_md_parse_spans() and 0xFFFF) != 19027) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vault_ffi_checksum_func_note_delete() and 0xFFFF) != 51863) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vault_ffi_checksum_func_note_list() and 0xFFFF) != 57357) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vault_ffi_checksum_func_note_read() and 0xFFFF) != 26634) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vault_ffi_checksum_func_note_write() and 0xFFFF) != 45968) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vault_ffi_checksum_func_search_notes() and 0xFFFF) != 37574) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vault_ffi_checksum_func_vault_clone_url() and 0xFFFF) != 15344) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vault_ffi_checksum_func_vault_create() and 0xFFFF) != 51950) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vault_ffi_checksum_func_vault_is_vault() and 0xFFFF) != 1207) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_vault_ffi_checksum_func_vault_sync() and 0xFFFF) != 40410) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_cancel_job() and 0xFFFF) != 36958) {
@@ -1199,29 +1136,6 @@ private class JavaLangRefCleanable(
     val cleanable: java.lang.ref.Cleaner.Cleanable
 ) : UniffiCleaner.Cleanable {
     override fun clean() = cleanable.clean()
-}
-
-/**
- * @suppress
- */
-public object FfiConverterUInt: FfiConverter<UInt, Int> {
-    override fun lift(value: Int): UInt {
-        return value.toUInt()
-    }
-
-    override fun read(buf: ByteBuffer): UInt {
-        return lift(buf.getInt())
-    }
-
-    override fun lower(value: UInt): Int {
-        return value.toInt()
-    }
-
-    override fun allocationSize(value: UInt) = 4UL
-
-    override fun write(value: UInt, buf: ByteBuffer) {
-        buf.putInt(value.toInt())
-    }
 }
 
 /**
@@ -1760,185 +1674,9 @@ public object FfiConverterTypeJsonVaultSession: FfiConverter<JsonVaultSession, L
 
 
 
-data class Conflict (
-    var `path`: kotlin.String
-    , 
-    var `conflictCopy`: kotlin.String
-    , 
-    var `winner`: kotlin.String
-    , 
-    /**
-     * Journal timestamp (`docs/api.md` `Conflict.at`); `None` on this
-     * surface until the journal read lands here (Tauri layer fills it).
-     */
-    var `at`: kotlin.String?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
 /**
- * @suppress
- */
-public object FfiConverterTypeConflict: FfiConverterRustBuffer<Conflict> {
-    override fun read(buf: ByteBuffer): Conflict {
-        return Conflict(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: Conflict) = (
-            FfiConverterString.allocationSize(value.`path`) +
-            FfiConverterString.allocationSize(value.`conflictCopy`) +
-            FfiConverterString.allocationSize(value.`winner`) +
-            FfiConverterOptionalString.allocationSize(value.`at`)
-    )
-
-    override fun write(value: Conflict, buf: ByteBuffer) {
-            FfiConverterString.write(value.`path`, buf)
-            FfiConverterString.write(value.`conflictCopy`, buf)
-            FfiConverterString.write(value.`winner`, buf)
-            FfiConverterOptionalString.write(value.`at`, buf)
-    }
-}
-
-
-
-data class SearchHit (
-    var `path`: kotlin.String
-    , 
-    var `matches`: List<SearchMatch>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSearchHit: FfiConverterRustBuffer<SearchHit> {
-    override fun read(buf: ByteBuffer): SearchHit {
-        return SearchHit(
-            FfiConverterString.read(buf),
-            FfiConverterSequenceTypeSearchMatch.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SearchHit) = (
-            FfiConverterString.allocationSize(value.`path`) +
-            FfiConverterSequenceTypeSearchMatch.allocationSize(value.`matches`)
-    )
-
-    override fun write(value: SearchHit, buf: ByteBuffer) {
-            FfiConverterString.write(value.`path`, buf)
-            FfiConverterSequenceTypeSearchMatch.write(value.`matches`, buf)
-    }
-}
-
-
-
-data class SearchMatch (
-    var `line`: kotlin.UInt
-    , 
-    var `snippet`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSearchMatch: FfiConverterRustBuffer<SearchMatch> {
-    override fun read(buf: ByteBuffer): SearchMatch {
-        return SearchMatch(
-            FfiConverterUInt.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SearchMatch) = (
-            FfiConverterUInt.allocationSize(value.`line`) +
-            FfiConverterString.allocationSize(value.`snippet`)
-    )
-
-    override fun write(value: SearchMatch, buf: ByteBuffer) {
-            FfiConverterUInt.write(value.`line`, buf)
-            FfiConverterString.write(value.`snippet`, buf)
-    }
-}
-
-
-
-data class SyncResult (
-    var `action`: kotlin.String
-    , 
-    var `head`: kotlin.String?
-    , 
-    var `remote`: kotlin.String?
-    , 
-    var `conflicts`: List<Conflict>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSyncResult: FfiConverterRustBuffer<SyncResult> {
-    override fun read(buf: ByteBuffer): SyncResult {
-        return SyncResult(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterSequenceTypeConflict.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SyncResult) = (
-            FfiConverterString.allocationSize(value.`action`) +
-            FfiConverterOptionalString.allocationSize(value.`head`) +
-            FfiConverterOptionalString.allocationSize(value.`remote`) +
-            FfiConverterSequenceTypeConflict.allocationSize(value.`conflicts`)
-    )
-
-    override fun write(value: SyncResult, buf: ByteBuffer) {
-            FfiConverterString.write(value.`action`, buf)
-            FfiConverterOptionalString.write(value.`head`, buf)
-            FfiConverterOptionalString.write(value.`remote`, buf)
-            FfiConverterSequenceTypeConflict.write(value.`conflicts`, buf)
-    }
-}
-
-
-
-/**
- * VaultCredentials for one sync/clone call. Used only for the duration of the
- * call, never persisted or logged (same rule as `docs/api.md`).
+ * Credentials for `JsonVaultSession::sync_start`, used only for the
+ * duration of the call, never persisted or logged.
  */
 data class VaultCredentials (
     var `username`: kotlin.String
@@ -2237,34 +1975,6 @@ public object FfiConverterOptionalTypeVaultCredentials: FfiConverterRustBuffer<V
 /**
  * @suppress
  */
-public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
-    override fun read(buf: ByteBuffer): List<kotlin.String> {
-        val len = buf.getInt()
-        return List<kotlin.String>(len) {
-            FfiConverterString.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<kotlin.String>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterString.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeDiffLine: FfiConverterRustBuffer<List<DiffLine>> {
     override fun read(buf: ByteBuffer): List<DiffLine> {
         val len = buf.getInt()
@@ -2374,90 +2084,6 @@ public object FfiConverterSequenceTypeSyntaxSpan: FfiConverterRustBuffer<List<Sy
 
 
 
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeConflict: FfiConverterRustBuffer<List<Conflict>> {
-    override fun read(buf: ByteBuffer): List<Conflict> {
-        val len = buf.getInt()
-        return List<Conflict>(len) {
-            FfiConverterTypeConflict.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Conflict>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeConflict.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Conflict>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeConflict.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer<List<SearchHit>> {
-    override fun read(buf: ByteBuffer): List<SearchHit> {
-        val len = buf.getInt()
-        return List<SearchHit>(len) {
-            FfiConverterTypeSearchHit.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<SearchHit>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeSearchHit.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<SearchHit>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeSearchHit.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeSearchMatch: FfiConverterRustBuffer<List<SearchMatch>> {
-    override fun read(buf: ByteBuffer): List<SearchMatch> {
-        val len = buf.getInt()
-        return List<SearchMatch>(len) {
-            FfiConverterTypeSearchMatch.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<SearchMatch>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeSearchMatch.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<SearchMatch>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeSearchMatch.write(it, buf)
-        }
-    }
-}
-
-
-
-
 
 
 
@@ -2519,122 +2145,6 @@ public object FfiConverterSequenceTypeSearchMatch: FfiConverterRustBuffer<List<S
     
         
         FfiConverterString.lower(`text`),_status)
-}
-    )
-    }
-    
-
-    @Throws(VaultClientException::class) fun `noteDelete`(`root`: kotlin.String, `path`: kotlin.String)
-        = 
-    uniffiRustCallWithError(VaultClientException) { _status ->
-    UniffiLib.uniffi_vault_ffi_fn_func_note_delete(
-    
-        
-        FfiConverterString.lower(`root`),
-        FfiConverterString.lower(`path`),_status)
-}
-    
-    
-
-    @Throws(VaultClientException::class) fun `noteList`(`root`: kotlin.String): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCallWithError(VaultClientException) { _status ->
-    UniffiLib.uniffi_vault_ffi_fn_func_note_list(
-    
-        
-        FfiConverterString.lower(`root`),_status)
-}
-    )
-    }
-    
-
-    @Throws(VaultClientException::class) fun `noteRead`(`root`: kotlin.String, `path`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(VaultClientException) { _status ->
-    UniffiLib.uniffi_vault_ffi_fn_func_note_read(
-    
-        
-        FfiConverterString.lower(`root`),
-        FfiConverterString.lower(`path`),_status)
-}
-    )
-    }
-    
-
-    @Throws(VaultClientException::class) fun `noteWrite`(`root`: kotlin.String, `path`: kotlin.String, `content`: kotlin.String, `base`: kotlin.String?)
-        = 
-    uniffiRustCallWithError(VaultClientException) { _status ->
-    UniffiLib.uniffi_vault_ffi_fn_func_note_write(
-    
-        
-        FfiConverterString.lower(`root`),
-        FfiConverterString.lower(`path`),
-        FfiConverterString.lower(`content`),
-        FfiConverterOptionalString.lower(`base`),_status)
-}
-    
-    
-
-    @Throws(VaultClientException::class) fun `searchNotes`(`root`: kotlin.String, `query`: kotlin.String, `limit`: kotlin.UInt): List<SearchHit> {
-            return FfiConverterSequenceTypeSearchHit.lift(
-    uniffiRustCallWithError(VaultClientException) { _status ->
-    UniffiLib.uniffi_vault_ffi_fn_func_search_notes(
-    
-        
-        FfiConverterString.lower(`root`),
-        FfiConverterString.lower(`query`),
-        FfiConverterUInt.lower(`limit`),_status)
-}
-    )
-    }
-    
-
-    @Throws(VaultClientException::class) fun `vaultCloneUrl`(`root`: kotlin.String, `remoteUrl`: kotlin.String, `credentials`: VaultCredentials?): SyncResult {
-            return FfiConverterTypeSyncResult.lift(
-    uniffiRustCallWithError(VaultClientException) { _status ->
-    UniffiLib.uniffi_vault_ffi_fn_func_vault_clone_url(
-    
-        
-        FfiConverterString.lower(`root`),
-        FfiConverterString.lower(`remoteUrl`),
-        FfiConverterOptionalTypeVaultCredentials.lower(`credentials`),_status)
-}
-    )
-    }
-    
-
-    @Throws(VaultClientException::class) fun `vaultCreate`(`root`: kotlin.String, `remoteUrl`: kotlin.String?): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(VaultClientException) { _status ->
-    UniffiLib.uniffi_vault_ffi_fn_func_vault_create(
-    
-        
-        FfiConverterString.lower(`root`),
-        FfiConverterOptionalString.lower(`remoteUrl`),_status)
-}
-    )
-    }
-    
- fun `vaultIsVault`(`root`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_vault_ffi_fn_func_vault_is_vault(
-    
-        
-        FfiConverterString.lower(`root`),_status)
-}
-    )
-    }
-    
-
-    @Throws(VaultClientException::class) fun `vaultSync`(`root`: kotlin.String, `credentials`: VaultCredentials?): SyncResult {
-            return FfiConverterTypeSyncResult.lift(
-    uniffiRustCallWithError(VaultClientException) { _status ->
-    UniffiLib.uniffi_vault_ffi_fn_func_vault_sync(
-    
-        
-        FfiConverterString.lower(`root`),
-        FfiConverterOptionalTypeVaultCredentials.lower(`credentials`),_status)
 }
     )
     }
