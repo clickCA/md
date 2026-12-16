@@ -1,37 +1,51 @@
-import { Pressable, Text, View } from "react-native";
+import { useCallback } from "react";
 
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ChevronLeft } from "lucide-react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useTheme } from "../src/theme/ThemeProvider";
+import { NoteReader } from "../src/reader/NoteReader";
+import { registerMobileSharedHosts } from "../src/lib/sharedHost";
 
-// Placeholder route until the reader lands (#145).
-export default function NotePlaceholder() {
-  const { path } = useLocalSearchParams<{ path: string }>();
+registerMobileSharedHosts();
+
+export default function NoteRoute() {
+  const params = useLocalSearchParams<{ path: string; dir?: string; line?: string }>();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { theme } = useTheme();
-  const shown = typeof path === "string" ? path : "";
+  const path = typeof params.path === "string" ? params.path : "";
+  const dirParam = typeof params.dir === "string" && params.dir ? params.dir : undefined;
+  const line = typeof params.line === "string" ? Number(params.line) : undefined;
+
+  const onBack = useCallback(() => router.back(), [router]);
+  const onOpenNote = useCallback(
+    (target: string, dir: string) => {
+      router.push({ pathname: "/note", params: { path: target, dir } });
+    },
+    [router],
+  );
+  const onOpenImage = useCallback(
+    (src: string, alt: string, dir: string) => {
+      router.push({ pathname: "/image", params: { src, alt, dir } });
+    },
+    [router],
+  );
+  const onOpenSource = useCallback(
+    (source: string, sourceLine: number, dir: string) => {
+      router.push({
+        pathname: "/note",
+        params: { path: source, dir, line: String(sourceLine) },
+      });
+    },
+    [router],
+  );
 
   return (
-    <View
-      className="flex-1 bg-background px-4"
-      style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-        onPress={() => router.back()}
-        className="flex-row items-center gap-1 self-start p-2"
-      >
-        <ChevronLeft color={theme.foreground} size={24} />
-        <Text className="text-sm text-foreground">Back</Text>
-      </Pressable>
-      <Text className="mt-4 text-lg font-semibold text-foreground" numberOfLines={2}>
-        {shown}
-      </Text>
-      <Text className="mt-2 text-sm text-muted-foreground">Note preview is not available yet.</Text>
-    </View>
+    <NoteReader
+      path={path}
+      dirParam={dirParam}
+      targetLine={line !== undefined && Number.isFinite(line) && line > 0 ? line : undefined}
+      onBack={onBack}
+      onOpenNote={onOpenNote}
+      onOpenImage={onOpenImage}
+      onOpenSource={onOpenSource}
+    />
   );
 }

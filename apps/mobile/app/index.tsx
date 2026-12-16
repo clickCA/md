@@ -177,7 +177,7 @@ export default function Index() {
               onRefresh={noteList.refresh}
               onOpenNote={(path) => {
                 setDrawerOpen(false);
-                router.push({ pathname: "/note", params: { path } });
+                router.push({ pathname: "/note", params: { path, dir: mgr.dir } });
               }}
             />
           </View>
