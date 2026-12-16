@@ -171,6 +171,15 @@ export default function Index() {
           >
             <Text className="font-ui text-[13px] text-foreground">Vault history</Text>
           </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Source control"
+            onPress={() => router.push({ pathname: "/git", params: { dir: mgr.dir } })}
+            className="h-11 flex-row items-center justify-center gap-2 rounded-md border border-border px-3"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            <Text className="font-ui text-[13px] text-foreground">Source control</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -229,7 +238,18 @@ export default function Index() {
               }}
             />
           </View>
-
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Sync"
+            onPress={() => {
+              setDrawerOpen(false);
+              router.push({ pathname: "/sync", params: { dir: mgr.dir } });
+            }}
+            className="mx-3 mt-2 h-9 flex-row items-center justify-center gap-2 rounded-md border border-border px-3"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            <Text className="font-ui text-[13px] text-foreground">Sync</Text>
+          </Pressable>
           <Link href="/dev" className="mx-3 mt-2 mb-2 font-ui text-xs text-primary">
             Engine bridge dev screen →
           </Link>
