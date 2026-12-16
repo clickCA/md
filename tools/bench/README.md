@@ -1,4 +1,4 @@
-# bench/
+# tools/bench/
 
 Performance budget only: `budget.txt` maps each `make bench` phase to
 a millisecond ceiling. The nightly `bench-check` gate fails when a

@@ -1,7 +1,7 @@
 name: Nightly reliability
 
 # The expensive tiers that are too slow for every PR: the full suites again,
-# a high-case property sweep, and the bench gate against bench/budget.txt.
+# a high-case property sweep, and the bench gate against tools/bench/budget.txt.
 # Failures open an issue with the run link — never silent red, and a nightly
 # failure is never a reason to merge a known failure (see AGENTS.md).
 

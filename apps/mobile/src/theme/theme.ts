@@ -6,7 +6,7 @@ import { dark, light } from "./tokens.generated";
  * inline`): `background`, `foreground`, `muted-foreground`, `border`,
  * `primary`, and so on. Keep this list in sync with `theme.css`; every
  * entry references a generated token, so renaming or removing a token in
- * `contracts/tokens.json` fails typecheck here first. The generated
+ * `tools/contracts/tokens.json` fails typecheck here first. The generated
  * syntax tokens (`hl-*`) are not colours in `theme.css`, so they stay
  * available from `tokens.generated` only.
  */
