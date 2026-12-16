@@ -93,7 +93,7 @@ Gap: fault injection exists only in-test; nothing runs the expensive tiers regul
   run link; never silent red.
 - **Acceptance:** first green nightly run; baseline stored; regression thresholds
   agreed.
-- **DoD:** workflow in `.github/workflows/`, badge documented in `RUN-PRODUCT.md`.
+- **DoD:** workflow in `.github/workflows/`, badge documented in `docs/RUNNING.md` §6.
 
 ## E8 — Soak + mobile lifecycle (M3 hardening)
 
@@ -109,9 +109,8 @@ Gap: fault injection exists only in-test; nothing runs the expensive tiers regul
 
 ## E9 — Docs debt (small, do with any touching commit)
 
-- `RUN-PRODUCT.md` says auto-sync "fires by itself"; `api.md`/ADR say user-triggered
+- `docs/RUNNING.md` §6 tour says auto-sync "fires by itself"; `api.md`/ADR say user-triggered
   with no background sync — reconcile.
-- `RUN-PRODUCT.md` test counts are stale (34 frontend / 18 Rust → now ~277 / ~118).
 - `docs/ARCHITECTURE.md` commands table (`pnpm` names) vs Makefile targets — verify
   both list the same gates.
 
