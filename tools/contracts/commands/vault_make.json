@@ -1,0 +1,33 @@
+{
+  "command": "vault_make",
+  "setup": {
+    "makeVault": false
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "result": {
+          "root": "$DIR",
+          "head": null,
+          "remoteMain": null,
+          "pending": false,
+          "syncExcluded": false,
+          "conflicts": [],
+          "lastRun": null
+        }
+      }
+    },
+    {
+      "name": "missing-dir",
+      "args": {},
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": ["ffi"]
+    }
+  ]
+}

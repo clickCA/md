@@ -1,0 +1,50 @@
+{
+  "command": "vault_clone",
+  "description": "Tauri vault_clone needs an AppHandle (sandboxed home); not exercised here.",
+  "setup": {
+    "makeVault": false,
+    "remoteNotes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n"
+    }
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$BASE/clone",
+        "remoteUrl": "$REMOTE"
+      },
+      "expect": {
+        "resultSubset": {
+          "action": "$anyString",
+          "head": "$anyString",
+          "remote": "$anyString",
+          "conflicts": []
+        }
+      },
+      "adapters": ["ffi"]
+    },
+    {
+      "name": "ssh-remote",
+      "args": {
+        "dir": "$BASE/clone2",
+        "remoteUrl": "git@github.com:o/r.git"
+      },
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": ["ffi"]
+    },
+    {
+      "name": "web-unavailable",
+      "args": {
+        "dir": "$BASE/clone",
+        "remoteUrl": "$REMOTE"
+      },
+      "expect": {
+        "error": "vault"
+      },
+      "adapters": ["web"]
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "command": "vault_sync",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    },
+    "remoteUrl": "$REMOTE",
+    "remoteNotes": {}
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "resultSubset": {
+          "action": "$anyString",
+          "head": "$any",
+          "remote": "$any",
+          "conflicts": []
+        }
+      },
+      "adapters": ["ffi", "tauri"]
+    },
+    {
+      "name": "web-unavailable",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "error": "vault"
+      },
+      "adapters": ["web"]
+    },
+    {
+      "name": "missing-dir",
+      "args": {},
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": ["ffi"]
+    }
+  ]
+}

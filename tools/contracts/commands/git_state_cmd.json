@@ -1,0 +1,31 @@
+{
+  "command": "git_state_cmd",
+  "setup": {
+    "remoteUrl": "https://example.com/vault.git"
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "resultSubset": {
+          "remoteUrl": "https://example.com/vault.git",
+          "branch": "main",
+          "head": null,
+          "remote": null,
+          "relation": "$anyString"
+        }
+      }
+    },
+    {
+      "name": "missing-dir",
+      "args": {},
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": ["ffi"]
+    }
+  ]
+}
