@@ -66,7 +66,14 @@ vault-manager/folder/links set): `vault_make`, `vault_probe`, `vault_status`,
 (optional `limit`), `vault_sync`, `vault_clone` (`{dir, remoteUrl?, credentials?}` →
 `Sync`, or the manager shape `{home, url, name?, credentials?}` → `VaultInfo`),
 `vault_path` (`{dir, path}` → `string`), `folder_create` (`{dir, path}` → `null`;
-a blank `path` is `invalid-input`), `broken_links` (`{dir}` → `BrokenLink[]`).
+a blank `path` is `invalid-input`), `broken_links` (`{dir}` → `BrokenLink[]`),
+`note_history` (`{dir, path, limit?}` → `HistoryEntry[]`), `vault_history`
+(`{dir, limit?}` → `Commit[]`), `note_revision` (`{dir, path, oid, change}` →
+`{content}`), `note_restore` (`{dir, path, oid, change}` → `null`), and
+`vault_restore` (`{dir, oid}` → `null`; refused with `stale` while unsaved
+edits are pending — see History below). In session `invoke` the history
+commands bind to the session root like the other vault-bound commands, and
+restores mark the session dirty so they sync forward like any write.
 The shell-specific commands take the base directory explicitly on this surface —
 the native module owns the sandbox path: `vaults_home` and `default_vault_dir`
 take `{baseDir}` (`base`/`dir`/`root` accepted as aliases) and return
@@ -239,7 +246,7 @@ restored deleted note is simply re-created.
 | `vault_history` | `dir`, `limit?`                             | `Commit[]` — every commit, newest first                                                                                          |
 | `note_revision` | `dir`, `path`, `oid`, `change`              | `{ content }` — the entry's content read-only; a `deleted` entry resolves to the content the deletion removed                    |
 | `note_restore`  | `dir`, `path`, `oid`, `change`              | `void` — writes the revision content back to `path` (the note's current path)                                                    |
-| `vault_restore` | `dir`, `oid`                                | `void` — writes every note present at the revision back; notes created later are left alone                                      |
+| `vault_restore` | `dir`, `oid`                                | `void` — writes every note present at the revision back; notes created later are left alone; refused with `stale` while unsaved edits are pending (sync first, mirroring the branch-switch clean-tree guard) |
 
 `HistoryEntry = { oid, message, author, time, change, path }` with
 `change ∈ added | modified | deleted` (the kind of change that revision made

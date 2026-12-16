@@ -68,6 +68,34 @@ struct BrokenLinkShape {
     text: String,
 }
 
+/// Mirror of the Tauri `HistoryEntryDto` wire shape (`note_history`).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryEntryShape {
+    oid: String,
+    message: String,
+    author: String,
+    time: i64,
+    change: String,
+    path: String,
+}
+
+/// Mirror of the Tauri `CommitDto` wire shape (`vault_history`).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommitShape {
+    oid: String,
+    message: String,
+    author: String,
+    time: i64,
+}
+
+/// Mirror of the Tauri `RevisionDto` wire shape (`note_revision`).
+#[derive(Debug, Deserialize)]
+struct RevisionShape {
+    content: String,
+}
+
 fn make_bare_remote(dir: &Path) -> PathBuf {
     let remote = dir.join("remote.git");
     vault_core::Vault::create_remote(&remote).expect("create bare remote");
@@ -646,5 +674,351 @@ fn session_dispatch_covers_manager_folder_and_links_commands() {
     assert_eq!(err.code(), "invalid-input");
     let err = invoke("folder_create", json!({ "path": "" }))
         .expect_err("session blank folder name must fail");
+    assert_eq!(err.code(), "invalid-input");
+}
+
+#[test]
+fn history_and_restore_round_trip() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let remote = make_bare_remote(dir.path());
+    let remote_url = remote.to_string_lossy().into_owned();
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": root_s, "remoteUrl": remote_url }),
+    )
+    .expect("vault_make");
+
+    // v1 pair, committed by one sync; capture the snapshot oid.
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "h.md", "content": "v1\n" }),
+    )
+    .expect("write h v1");
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "other.md", "content": "one v1\n" }),
+    )
+    .expect("write other v1");
+    call_json("vault_sync", json!({ "dir": root_s })).expect("sync v1");
+    let raw_vault_history =
+        call("vault_history", json!({ "dir": root_s })).expect("vault_history v1");
+    let v1_commits: Vec<CommitShape> =
+        serde_json::from_str(&raw_vault_history).expect("vault_history JSON is CommitDto[]");
+    assert_eq!(
+        v1_commits.len(),
+        1,
+        "one commit after first sync: {v1_commits:?}"
+    );
+    let snapshot_oid = v1_commits[0].oid.clone();
+    assert!(!snapshot_oid.is_empty());
+    assert!(v1_commits[0].time > 0, "commit time is epoch seconds");
+
+    // v2: edit h.md, add a later note, sync again.
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "h.md", "content": "v2\n" }),
+    )
+    .expect("write h v2");
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "other.md", "content": "one v2\n" }),
+    )
+    .expect("write other v2");
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "later.md", "content": "later\n" }),
+    )
+    .expect("write later");
+    call_json("vault_sync", json!({ "dir": root_s })).expect("sync v2");
+
+    // note_history: the DTO shape, newest first (modified over added), and
+    // the `limit` argument caps the list.
+    let raw_history =
+        call("note_history", json!({ "dir": root_s, "path": "h.md" })).expect("note_history");
+    let history: Vec<HistoryEntryShape> =
+        serde_json::from_str(&raw_history).expect("note_history JSON is HistoryEntryDto[]");
+    assert_eq!(history.len(), 2, "two revisions of h.md: {history:?}");
+    assert_eq!(history[0].change, "modified");
+    assert_eq!(history[0].path, "h.md");
+    assert_eq!(history[1].change, "added");
+    assert_eq!(history[1].oid, snapshot_oid);
+    assert!(!history[0].oid.is_empty() && history[0].oid != snapshot_oid);
+    assert!(!history[0].message.is_empty() && history[0].time > 0);
+    assert!(
+        !history[0].author.is_empty(),
+        "author rides along on every entry"
+    );
+    let limited = call_json(
+        "note_history",
+        json!({ "dir": root_s, "path": "h.md", "limit": 1 }),
+    )
+    .expect("note_history limit");
+    assert_eq!(limited.as_array().expect("history array").len(), 1);
+    assert_eq!(limited[0]["oid"], json!(history[0].oid));
+
+    // vault_history: every commit, newest first, same oids.
+    let raw_vault_history =
+        call("vault_history", json!({ "dir": root_s, "limit": 50 })).expect("vault_history");
+    let vault_history: Vec<CommitShape> =
+        serde_json::from_str(&raw_vault_history).expect("vault_history JSON is CommitDto[]");
+    assert_eq!(vault_history.len(), 2, "{vault_history:?}");
+    assert_eq!(vault_history[0].oid, history[0].oid);
+    assert_eq!(vault_history[1].oid, snapshot_oid);
+    assert!(
+        !vault_history[0].message.is_empty()
+            && !vault_history[0].author.is_empty()
+            && vault_history[0].time > 0,
+        "commit shape carries message/author/time: {vault_history:?}"
+    );
+
+    // note_revision: read-only content of the v1 (`added`) entry.
+    let raw_revision = call(
+        "note_revision",
+        json!({ "dir": root_s, "path": "h.md", "oid": snapshot_oid, "change": "added" }),
+    )
+    .expect("note_revision");
+    let revision: RevisionShape =
+        serde_json::from_str(&raw_revision).expect("note_revision JSON is RevisionDto");
+    assert_eq!(revision.content, "v1\n");
+
+    // note_restore: an explicit single-note restore overwrites the
+    // pending edit and returns null.
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "h.md", "content": "changed\n" }),
+    )
+    .expect("pending edit");
+    let restored = call_json(
+        "note_restore",
+        json!({ "dir": root_s, "path": "h.md", "oid": snapshot_oid, "change": "added" }),
+    )
+    .expect("note_restore");
+    assert_eq!(restored, Value::Null);
+    assert_eq!(
+        call_json("note_read", json!({ "dir": root_s, "path": "h.md" })).expect("read restored"),
+        json!("v1\n")
+    );
+    // Commit the restore so the tree is clean for vault_restore.
+    call_json("vault_sync", json!({ "dir": root_s })).expect("sync restore");
+
+    // vault_restore: every note at the snapshot goes back; the note
+    // created later is left alone.
+    let restored = call_json(
+        "vault_restore",
+        json!({ "dir": root_s, "oid": snapshot_oid }),
+    )
+    .expect("vault_restore");
+    assert_eq!(restored, Value::Null);
+    assert_eq!(
+        call_json("note_read", json!({ "dir": root_s, "path": "h.md" })).expect("read h"),
+        json!("v1\n")
+    );
+    assert_eq!(
+        call_json("note_read", json!({ "dir": root_s, "path": "other.md" })).expect("read other"),
+        json!("one v1\n")
+    );
+    assert_eq!(
+        call_json("note_read", json!({ "dir": root_s, "path": "later.md" })).expect("read later"),
+        json!("later\n"),
+        "notes created after the revision survive a snapshot restore"
+    );
+}
+
+#[test]
+fn history_and_restore_error_cases() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let remote = make_bare_remote(dir.path());
+    let remote_url = remote.to_string_lossy().into_owned();
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+    call_json(
+        "vault_make",
+        json!({ "dir": root_s, "remoteUrl": remote_url }),
+    )
+    .expect("vault_make");
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "a.md", "content": "v1\n" }),
+    )
+    .expect("write v1");
+    call_json("vault_sync", json!({ "dir": root_s })).expect("sync v1");
+    let commits = call_json("vault_history", json!({ "dir": root_s })).expect("vault_history");
+    let oid = commits[0]["oid"].as_str().expect("commit oid").to_string();
+
+    // invalid-input: unknown `change` kinds (the docs/api.md contract),
+    // blank revision selectors, and a missing dir (stateless surface).
+    assert_eq!(
+        err_code(
+            "note_revision",
+            json!({ "dir": root_s, "path": "a.md", "oid": oid, "change": "bogus" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "note_restore",
+            json!({ "dir": root_s, "path": "a.md", "oid": oid, "change": "bogus" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "note_revision",
+            json!({ "dir": root_s, "path": "a.md", "oid": "", "change": "added" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "note_restore",
+            json!({ "dir": root_s, "path": "a.md", "oid": oid, "change": "" })
+        ),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("vault_restore", json!({ "dir": root_s, "oid": "" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("note_history", json!({ "path": "a.md" })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code("vault_restore", json!({ "oid": oid })),
+        "invalid-input"
+    );
+    assert_eq!(
+        err_code(
+            "note_revision",
+            json!({ "path": "a.md", "oid": oid, "change": "added" })
+        ),
+        "invalid-input"
+    );
+
+    // path-escape: a restore target outside the vault is refused by
+    // containment underneath.
+    assert_eq!(
+        err_code(
+            "note_restore",
+            json!({ "dir": root_s, "path": "../evil.md", "oid": oid, "change": "added" })
+        ),
+        "path-escape"
+    );
+
+    // stale guard: vault_restore refuses while unsaved edits are
+    // pending and writes nothing; after a sync it proceeds.
+    call_json(
+        "note_write",
+        json!({ "dir": root_s, "path": "a.md", "content": "unsaved\n" }),
+    )
+    .expect("unsaved edit");
+    assert_eq!(
+        err_code("vault_restore", json!({ "dir": root_s, "oid": oid })),
+        "stale"
+    );
+    assert_eq!(
+        call_json("note_read", json!({ "dir": root_s, "path": "a.md" })).expect("read untouched"),
+        json!("unsaved\n"),
+        "a refused vault_restore must not overwrite the unsaved edit"
+    );
+    call_json("vault_sync", json!({ "dir": root_s })).expect("sync unsaved edit");
+    assert_eq!(
+        call_json("vault_restore", json!({ "dir": root_s, "oid": oid }))
+            .expect("vault_restore after sync"),
+        Value::Null
+    );
+    assert_eq!(
+        call_json("note_read", json!({ "dir": root_s, "path": "a.md" })).expect("read restored"),
+        json!("v1\n")
+    );
+}
+
+#[test]
+fn session_dispatch_covers_history_and_restore_commands() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let remote = make_bare_remote(dir.path());
+    let remote_url = remote.to_string_lossy().into_owned();
+    let root = dir.path().join("vault");
+    let root_s = root.to_string_lossy().into_owned();
+
+    let session =
+        JsonVaultSession::create(root_s.clone(), Some(remote_url)).expect("session create");
+    let invoke = |command: &str, args: Value| -> Result<Value, VaultClientError> {
+        let raw = session.invoke(command.to_string(), args.to_string())?;
+        Ok(serde_json::from_str(&raw).expect("result must be JSON"))
+    };
+
+    // Two committed revisions through the session (no `dir` needed).
+    invoke("note_write", json!({ "path": "h.md", "content": "v1\n" })).expect("write v1");
+    invoke("vault_sync", json!({})).expect("sync v1");
+    invoke("note_write", json!({ "path": "h.md", "content": "v2\n" })).expect("write v2");
+    invoke("vault_sync", json!({})).expect("sync v2");
+
+    let history = invoke("note_history", json!({ "path": "h.md" })).expect("session note_history");
+    assert_eq!(history.as_array().expect("history array").len(), 2);
+    assert_eq!(history[0]["change"], "modified");
+    assert_eq!(history[1]["change"], "added");
+    let oldest_oid = history[1]["oid"].as_str().expect("oldest oid").to_string();
+
+    let commits = invoke("vault_history", json!({})).expect("session vault_history");
+    assert_eq!(commits.as_array().expect("commits array").len(), 2);
+    assert_eq!(commits[1]["oid"], json!(oldest_oid));
+
+    let revision = invoke(
+        "note_revision",
+        json!({ "path": "h.md", "oid": oldest_oid, "change": "added" }),
+    )
+    .expect("session note_revision");
+    assert_eq!(revision["content"], "v1\n");
+
+    // The session inherits the unsaved-edit guard: an unsaved session
+    // edit blocks vault_restore with `stale` and survives untouched.
+    invoke(
+        "note_write",
+        json!({ "path": "h.md", "content": "unsaved\n" }),
+    )
+    .expect("unsaved edit");
+    let err = invoke("vault_restore", json!({ "oid": oldest_oid }))
+        .expect_err("session vault_restore must refuse unsaved edits");
+    assert_eq!(err.code(), "stale");
+    assert_eq!(
+        invoke("note_read", json!({ "path": "h.md" })).expect("read untouched"),
+        json!("unsaved\n")
+    );
+
+    // After syncing the edit, vault_restore proceeds through the session.
+    invoke("vault_sync", json!({})).expect("sync unsaved edit");
+    assert_eq!(
+        invoke("vault_restore", json!({ "oid": oldest_oid })).expect("session vault_restore"),
+        Value::Null
+    );
+    assert_eq!(
+        invoke("note_read", json!({ "path": "h.md" })).expect("read restored"),
+        json!("v1\n")
+    );
+
+    // note_restore through the session, then the shared error codes.
+    invoke("note_write", json!({ "path": "h.md", "content": "v3\n" })).expect("write v3");
+    assert_eq!(
+        invoke(
+            "note_restore",
+            json!({ "path": "h.md", "oid": oldest_oid, "change": "added" })
+        )
+        .expect("session note_restore"),
+        Value::Null
+    );
+    assert_eq!(
+        invoke("note_read", json!({ "path": "h.md" })).expect("read note-restored"),
+        json!("v1\n")
+    );
+    let err = invoke(
+        "note_revision",
+        json!({ "path": "h.md", "oid": oldest_oid, "change": "bogus" }),
+    )
+    .expect_err("bogus change must fail");
+    assert_eq!(err.code(), "invalid-input");
+    let err = invoke("vault_restore", json!({ "oid": "" })).expect_err("blank oid must fail");
     assert_eq!(err.code(), "invalid-input");
 }

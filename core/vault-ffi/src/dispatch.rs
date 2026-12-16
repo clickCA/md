@@ -21,15 +21,24 @@
 //! `vault_make`/`vault_status`/`vault_probe`/`vault_sync`/`vault_clone`,
 //! arrays for `note_list`/`search_notes`/`vault_list`/`broken_links`,
 //! a JSON string for `note_read`/`vault_path`/`vaults_home`/
-//! `default_vault_dir`, and `null` for the `void` commands.
+//! `default_vault_dir`, and `null` for the `void` commands. History
+//! results follow the Tauri shapes too: arrays for
+//! `note_history`/`vault_history`, a `{content}` object for
+//! `note_revision`, and `null` for `note_restore`/`vault_restore`.
 //!
 //! Covered commands (the ones the FFI exports today plus the
-//! vault-manager/folder/links set; the remaining `docs/api.md` surface
-//! lands in follow-up issues): `vault_make`, `vault_probe`,
-//! `vault_status`, `note_list`, `note_read`, `note_write`,
+//! vault-manager/folder/links and history sets; the remaining
+//! `docs/api.md` surface lands in follow-up issues): `vault_make`,
+//! `vault_probe`, `vault_status`, `note_list`, `note_read`, `note_write`,
 //! `note_delete`, `note_move`, `search_notes`, `vault_sync`,
 //! `vault_clone`, `vaults_home`, `default_vault_dir`, `vault_list`,
-//! `vault_path`, `folder_create`, `broken_links`.
+//! `vault_path`, `folder_create`, `broken_links`, `note_history`,
+//! `note_revision`, `note_restore`, `vault_history`, `vault_restore`.
+//!
+//! `vault_restore` is guarded against unsaved edits in
+//! `vault_client::ops` (a pending working tree refuses with `stale`);
+//! the session variant inherits the guard and, on success, marks the
+//! session dirty like any other write so the restore syncs forward.
 //!
 //! `vault_clone` takes the FFI shape `{ dir, remoteUrl?, credentials? }`
 //! (explicit destination, like the typed `vault_clone_url` export) and
@@ -106,6 +115,16 @@ fn require_folder_path<'a>(command: &str, path: &'a str) -> ClientResult<&'a str
         Err(invalid(format!("{command}: missing `path` argument")))
     } else {
         Ok(path)
+    }
+}
+
+/// A revision selector (`oid`, `change`) must be present: a blank value
+/// is `invalid-input` before the engine is asked to resolve it.
+fn require_revision_field<'a>(command: &str, arg: &str, value: &'a str) -> ClientResult<&'a str> {
+    if value.trim().is_empty() {
+        Err(invalid(format!("{command}: missing `{arg}` argument")))
+    } else {
+        Ok(value)
     }
 }
 
@@ -191,6 +210,44 @@ struct CloneArgs {
     url: Option<String>,
     name: Option<String>,
     credentials: Option<Credentials>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct NoteHistoryArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    path: String,
+    limit: Option<u32>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct VaultHistoryArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    limit: Option<u32>,
+}
+
+/// `{path, oid, change}` — one history entry (`note_revision` /
+/// `note_restore`); unknown `change` values are `invalid-input`
+/// downstream in `vault_client::ops`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct NoteRevisionArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    path: String,
+    oid: String,
+    change: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct VaultRestoreArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    oid: String,
 }
 
 /// Validate like the typed `vault_clone_url` export does, then clone
@@ -327,6 +384,38 @@ fn invoke_stateless(command: &str, args: &Value) -> ClientResult<String> {
             let dir = require_dir(command, a.dir)?;
             to_json(&ops::broken_links(&dir)?)
         }
+        "note_history" => {
+            let a: NoteHistoryArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            to_json(&ops::note_history(&dir, &a.path, a.limit)?)
+        }
+        "note_revision" => {
+            let a: NoteRevisionArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let oid = require_revision_field(command, "oid", &a.oid)?;
+            let change = require_revision_field(command, "change", &a.change)?;
+            to_json(&ops::note_revision(&dir, &a.path, oid, change)?)
+        }
+        "note_restore" => {
+            let a: NoteRevisionArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let oid = require_revision_field(command, "oid", &a.oid)?;
+            let change = require_revision_field(command, "change", &a.change)?;
+            ops::note_restore(&dir, &a.path, oid, change)?;
+            to_json(&())
+        }
+        "vault_history" => {
+            let a: VaultHistoryArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            to_json(&ops::vault_history(&dir, a.limit)?)
+        }
+        "vault_restore" => {
+            let a: VaultRestoreArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let oid = require_revision_field(command, "oid", &a.oid)?;
+            ops::vault_restore(&dir, oid)?;
+            to_json(&())
+        }
         other => Err(internal(format!("unknown command: {other}"))),
     }
 }
@@ -435,6 +524,33 @@ fn invoke_session(session: &VaultSession, command: &str, args: &Value) -> Client
         "broken_links" => {
             let _a: DirArgs = parse_args(command, args)?;
             to_json(&ops::broken_links(&root)?)
+        }
+        "note_history" => {
+            let a: NoteHistoryArgs = parse_args(command, args)?;
+            to_json(&session.note_history_inner(&a.path, a.limit)?)
+        }
+        "note_revision" => {
+            let a: NoteRevisionArgs = parse_args(command, args)?;
+            let oid = require_revision_field(command, "oid", &a.oid)?;
+            let change = require_revision_field(command, "change", &a.change)?;
+            to_json(&session.note_revision_inner(&a.path, oid, change)?)
+        }
+        "note_restore" => {
+            let a: NoteRevisionArgs = parse_args(command, args)?;
+            let oid = require_revision_field(command, "oid", &a.oid)?;
+            let change = require_revision_field(command, "change", &a.change)?;
+            session.note_restore_inner(&a.path, oid, change)?;
+            to_json(&())
+        }
+        "vault_history" => {
+            let a: VaultHistoryArgs = parse_args(command, args)?;
+            to_json(&session.vault_history_inner(a.limit)?)
+        }
+        "vault_restore" => {
+            let a: VaultRestoreArgs = parse_args(command, args)?;
+            let oid = require_revision_field(command, "oid", &a.oid)?;
+            session.vault_restore_inner(oid)?;
+            to_json(&())
         }
         other => Err(internal(format!("unknown command: {other}"))),
     }
