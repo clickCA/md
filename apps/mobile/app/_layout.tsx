@@ -4,11 +4,15 @@ import "../global.css";
 // module load in the app entry — headless launches mount no components.
 import "../src/lib/backgroundSync";
 
-import { Stack } from "expo-router";
+import { useEffect } from "react";
+
+import { Stack, usePathname, useRouter } from "expo-router";
+import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { stagePendingShare, toShareDraft } from "../src/lib/shareCapture";
 import { OverlayStackProvider } from "../src/shell/OverlayStackProvider";
 import { ThemeProvider, useTheme } from "../src/theme/ThemeProvider";
 
@@ -28,14 +32,39 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider>
         <SafeAreaProvider>
-          <OverlayStackProvider>
-            <Stack screenOptions={{ headerShown: false }} />
-            <ThemedStatusBar />
-          </OverlayStackProvider>
+          <ShareIntentProvider>
+            <OverlayStackProvider>
+              <Stack screenOptions={{ headerShown: false }} />
+              <ShareIntentBridge />
+              <ThemedStatusBar />
+            </OverlayStackProvider>
+          </ShareIntentProvider>
         </SafeAreaProvider>
       </ThemeProvider>
     </GestureHandlerRootView>
   );
+}
+
+/**
+ * Routes a received share into the capture sheet: the draft is staged
+ * in the pending store first, so the sheet still sees it when the
+ * intent lands before the UI is ready (cold start) or when the hook
+ * resets it on background.
+ */
+function ShareIntentBridge() {
+  const { hasShareIntent, shareIntent } = useShareIntentContext();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (!hasShareIntent) return;
+    const draft = toShareDraft(shareIntent);
+    if (!draft) return;
+    stagePendingShare(draft);
+    if (pathname !== "/share") router.push("/share");
+  }, [hasShareIntent, shareIntent, pathname, router]);
+
+  return null;
 }
 
 function ThemedStatusBar() {
