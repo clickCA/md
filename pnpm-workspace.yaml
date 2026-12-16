@@ -3,6 +3,7 @@ packages:
   - apps/web
   - apps/landing
   - packages/ui
+  - packages/shared
 
 # supply-chain guard: hold brand-new releases back; listed packages are pinned
 # intentionally (project scaffold or an explicit dependency bump).
