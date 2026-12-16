@@ -1,0 +1,25 @@
+appId: com.clickca.md
+env:
+  # The debug APK is an Expo dev client: it loads its JS bundle from the
+  # Metro server `make mobile-e2e` starts on the host. `adb reverse
+  # tcp:8081` (set up by the make target) forwards the device/emulator
+  # loopback port to it; the dev-client deep link points the app at it.
+  DEV_CLIENT_URL: "md://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+---
+# Cold start (#142): a cleared-state launch must reach the product shell
+# (the home route's placeholder surface) within the asserted budget.
+#
+# The budget below is the emulator/debug figure asserted by this harness
+# (see apps/mobile/README.md): the #129 spike proposed <= 2 s cold start
+# on a mid-range device, but its ADR budget headings were left empty and
+# a debug dev-client build on an emulator (JS fetched from Metro, no
+# Hermes bytecode) cannot meet the device number. `extendedWaitUntil`
+# fails the flow when the budget is exceeded; lowering `timeout` below
+# the real startup time is how the failure was verified.
+- launchApp:
+    clearState: true
+- openLink: "${DEV_CLIENT_URL}"
+- extendedWaitUntil:
+    visible: "No vault open yet"
+    timeout: 15000
+- assertVisible: "No vault open yet"

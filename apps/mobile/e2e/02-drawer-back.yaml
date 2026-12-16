@@ -1,0 +1,37 @@
+appId: com.clickca.md
+env:
+  # Same dev-client/Metro wiring as 01-cold-start.yaml (the make target
+  # reverses tcp:8081 and serves the bundle).
+  DEV_CLIENT_URL: "md://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+---
+# Drawer + system back (#142): a swipe from the left edge (the drawer's
+# 28px edge zone starts at x=0 below the header) opens the native
+# drawer; system back closes it instead of leaving the app.
+#
+# `pressKey: back` is Android KEYCODE_BACK -- the key
+# `adb shell input keyevent 4` sends -- delivered by Maestro because a
+# flow itself cannot shell out to adb (see helpers/disk-assert.sh for
+# the shell-side assertions later flows wrap around their Maestro run).
+- launchApp:
+    clearState: true
+- openLink: "${DEV_CLIENT_URL}"
+- assertVisible: "No vault open yet"
+
+# Edge pull: 1% of screen width is inside the 28px edge zone on any
+# realistic device; ending past the drawer's halfway point snaps it
+# open on release position regardless of fling velocity.
+- swipe:
+    start: "1%, 50%"
+    end: "45%, 50%"
+    duration: 600
+
+# Drawer-only copy, so this cannot pass on the closed shell behind it.
+- assertVisible: "press system back to close"
+
+- pressKey: "back"
+
+# Back closed the drawer (its copy is gone) and the app is still in the
+# foreground on the shell -- had back left the app, the shell text
+# would not be visible.
+- assertNotVisible: "press system back to close"
+- assertVisible: "No vault open yet"

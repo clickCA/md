@@ -24,7 +24,7 @@ BENCH_WORDS ?= 120
 ANDROID_AVD    ?= mdtest35
 ANDROID_SERIAL ?= emulator-5554
 
-.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-app mobile-run mobile-dev generate generate-check release-local \
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-app mobile-run mobile-dev mobile-e2e generate generate-check release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-mobile test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
@@ -241,6 +241,42 @@ mobile-run: mobile-app ## Build + install + launch the Expo app on a connected d
 
 mobile-dev: ## Start the Expo dev server for the dev client (Metro, --dev-client)
 	$(PNPM) --filter md-mobile exec expo start --dev-client
+
+# Maestro e2e (#142): the debug APK is a dev client, so the flows can
+# only reach the shell with a Metro server serving the JS bundle. This
+# target owns that whole loop — build (mobile-app), install, adb-reverse
+# the Metro port, start+warm Metro, run the flows in apps/mobile/e2e —
+# and tears both down on exit. Maestro itself is installed by its CLI
+# installer when missing (the same install CI does); no npm/yarn scripts
+# are involved. A booted emulator/device is required (make android-emulator).
+mobile-e2e: mobile-app ## Build the debug APK, install it on a booted emulator/device, and run the Maestro flows (apps/mobile/e2e/) against a Metro server this target starts
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT PATH; fi; \
+	ADB="$${ANDROID_HOME:-$(HOME)/Android/Sdk}/platform-tools/adb"; \
+	[ -x "$$ADB" ] || { echo "mobile-e2e: adb not found at $$ADB — set ANDROID_HOME or create ~/Android/env.sh (see docs/RUNNING.md) " >&2; exit 1; }; \
+	if "$$ADB" devices | grep -q "^$(ANDROID_SERIAL)[[:space:]][[:space:]]*device"; then SERIAL="$(ANDROID_SERIAL)"; \
+	else SERIAL=$$("$$ADB" devices | awk '$$2=="device" {print $$1; exit}'); fi; \
+	[ -n "$$SERIAL" ] || { echo "mobile-e2e: no device/emulator connected — run 'make android-emulator' (or attach a device), then retry" >&2; exit 1; }; \
+	if command -v maestro >/dev/null 2>&1; then MAESTRO=maestro; \
+	elif [ -x "$$HOME/.maestro/bin/maestro" ]; then MAESTRO="$$HOME/.maestro/bin/maestro"; \
+	else echo "mobile-e2e: installing Maestro (get.maestro.mobile.dev)"; curl -fsSL https://get.maestro.mobile.dev | bash >/dev/null; MAESTRO="$$HOME/.maestro/bin/maestro"; fi; \
+	[ -n "$$MAESTRO" ] && "$$MAESTRO" --version >/dev/null 2>&1 || { echo "mobile-e2e: Maestro CLI unavailable after install attempt" >&2; exit 1; }; \
+	echo "mobile-e2e: installing debug APK on $$SERIAL"; \
+	"$$ADB" -s "$$SERIAL" install -r -d -g apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk; \
+	"$$ADB" -s "$$SERIAL" reverse tcp:8081 tcp:8081; \
+	METRO_LOG=/tmp/md-metro-e2e.log; \
+	trap 'kill -TERM -$$METRO_PID 2>/dev/null || true; "$$ADB" -s "$$SERIAL" reverse --remove tcp:8081 >/dev/null 2>&1 || true' EXIT; \
+	echo "mobile-e2e: starting Metro on :8081 (log: $$METRO_LOG)"; \
+	CI=1 setsid $(PNPM) --filter md-mobile exec expo start --dev-client --port 8081 >"$$METRO_LOG" 2>&1 & METRO_PID=$$!; \
+	for i in $$(seq 1 90); do \
+	  kill -0 $$METRO_PID 2>/dev/null || { echo "mobile-e2e: Metro exited early — see $$METRO_LOG" >&2; cat "$$METRO_LOG" >&2; exit 1; }; \
+	  if curl -fs http://127.0.0.1:8081/ >/dev/null 2>&1; then break; fi; \
+	  if [ "$$i" = "90" ]; then echo "mobile-e2e: Metro did not come up in 180s — see $$METRO_LOG" >&2; exit 1; fi; \
+	  sleep 2; \
+	done; \
+	echo "mobile-e2e: warming the JS bundle transform so the cold-start budget measures app launch, not first transform"; \
+	curl -fs "http://127.0.0.1:8081/index.bundle?platform=android&dev=true&hot=false&transform.engine=hermes&transform.bytecode=1&transform.routerRoot=app&unstable_transformProfile=hermes-stable" -o /dev/null || echo "mobile-e2e: bundle warm-up request failed (cold-start flow may be slow on first run)"; \
+	echo "mobile-e2e: running Maestro flows on $$SERIAL (artifacts: ~/.maestro/tests)"; \
+	"$$MAESTRO" test apps/mobile/e2e && echo "mobile-e2e: all flows passed on $$SERIAL"
 
 generate: ## Regenerate design tokens and UniFFI Kotlin bindings
 	$(CARGO) run -q -p md-codegen tokens
