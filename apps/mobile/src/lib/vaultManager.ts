@@ -1,5 +1,11 @@
 // Credentials pass per call only — never log them.
-import { sanitizeVaultName, type Creds, type Probe, type VaultInfo } from "@md/shared";
+import {
+  sanitizeVaultName,
+  type Creds,
+  type Probe,
+  type SearchHit,
+  type VaultInfo,
+} from "@md/shared";
 
 import {
   loadCredentials as loadStoredCredentials,
@@ -25,6 +31,7 @@ export interface VaultManager {
   cloneVault(url: string, name?: string | null, credentials?: Creds | null): Promise<VaultInfo>;
   probeVault(dir: string): Promise<Probe>;
   listNotes(dir: string): Promise<string[]>;
+  searchNotes(dir: string, query: string): Promise<SearchHit[]>;
   readLastVault(): Promise<string | null>;
   rememberVault(dir: string): Promise<void>;
   // Probe failure keeps the entry; a non-vault probe forgets it.
@@ -80,6 +87,11 @@ export function createVaultManager(deps: Partial<VaultManagerDeps> = {}): VaultM
     },
     listNotes(dir: string): Promise<string[]> {
       return ipc.invoke<string[]>("note_list", { dir });
+    },
+    searchNotes(dir: string, query: string): Promise<SearchHit[]> {
+      const q = query.trim();
+      if (!q) return Promise.resolve([]);
+      return ipc.invoke<SearchHit[]>("search_notes", { dir, query: q });
     },
     async readLastVault(): Promise<string | null> {
       const value = await store.getItemAsync(LAST_VAULT_KEY);

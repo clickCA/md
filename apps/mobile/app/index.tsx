@@ -170,6 +170,7 @@ export default function Index() {
           <View className="mt-3 flex-1">
             <NoteList
               key={mgr.dir}
+              dir={mgr.dir}
               notes={noteList.notes}
               loading={noteList.loading}
               refreshing={noteList.refreshing}
@@ -178,6 +179,13 @@ export default function Index() {
               onOpenNote={(path) => {
                 setDrawerOpen(false);
                 router.push({ pathname: "/note", params: { path, dir: mgr.dir } });
+              }}
+              onOpenSearchHit={(path, line) => {
+                setDrawerOpen(false);
+                router.push({
+                  pathname: "/note",
+                  params: { path, dir: mgr.dir, line: String(line) },
+                });
               }}
             />
           </View>
