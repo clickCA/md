@@ -8,8 +8,10 @@ import Markdown, {
 } from "@ronradtke/react-native-markdown-display";
 import { ChevronLeft, History, ImagePlus, Link2, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { fileName } from "@md/shared";
 
 import { toVaultError } from "../lib/ipc";
+import { fontFamily, readingFontFamily } from "../theme/fonts";
 import { useTheme } from "../theme/ThemeProvider";
 import { LinksPanel } from "./LinksPanel";
 import {
@@ -26,6 +28,11 @@ function SelectableText(props: TextProps) {
 }
 
 const MODIFIED_LABEL = { clean: "Clean", modified: "Modified", untracked: "Untracked" } as const;
+
+/** Preview type scale mirrors `@md/ui` NotePreview: body 17px/1.7, headings
+ *  relative `em` sizes, prose in the reading serif, code in JetBrains Mono. */
+const BODY_SIZE = 17;
+const BODY_LINE = 29;
 
 export function NoteReader({
   path,
@@ -105,116 +112,164 @@ export function NoteReader({
   );
 
   const styles = useMemo<MarkdownStyleMap>(() => {
-    const mono = "monospace";
+    const mono = fontFamily.mono;
     return {
-      body: { color: theme.foreground, fontSize: 17, lineHeight: 26 },
+      body: {
+        color: theme.foreground,
+        fontFamily: readingFontFamily,
+        fontSize: BODY_SIZE,
+        lineHeight: BODY_LINE,
+      },
       heading1: {
         color: theme.heading,
+        fontFamily: readingFontFamily,
         fontSize: 27,
         fontWeight: "700",
-        marginTop: 18,
-        marginBottom: 8,
+        lineHeight: 34,
+        marginTop: 24,
+        marginBottom: 16,
       },
       heading2: {
         color: theme.heading,
-        fontSize: 23,
-        fontWeight: "700",
-        marginTop: 16,
-        marginBottom: 6,
+        fontFamily: readingFontFamily,
+        fontSize: 24,
+        fontWeight: "600",
+        lineHeight: 31,
+        marginTop: 32,
+        marginBottom: 12,
       },
       heading3: {
         color: theme.heading,
+        fontFamily: readingFontFamily,
         fontSize: 20,
         fontWeight: "600",
-        marginTop: 14,
-        marginBottom: 6,
+        lineHeight: 27,
+        marginTop: 24,
+        marginBottom: 8,
       },
       heading4: {
         color: theme.heading,
+        fontFamily: readingFontFamily,
         fontSize: 18,
         fontWeight: "600",
-        marginTop: 12,
-        marginBottom: 4,
+        lineHeight: 25,
+        marginTop: 20,
+        marginBottom: 8,
       },
       heading5: {
         color: theme.heading,
-        fontSize: 17,
+        fontFamily: readingFontFamily,
+        fontSize: 18,
         fontWeight: "600",
-        marginTop: 12,
-        marginBottom: 4,
+        lineHeight: 25,
+        marginTop: 20,
+        marginBottom: 8,
       },
       heading6: {
         color: theme.heading,
-        fontSize: 15,
+        fontFamily: readingFontFamily,
+        fontSize: 18,
         fontWeight: "600",
-        marginTop: 12,
-        marginBottom: 4,
+        lineHeight: 25,
+        marginTop: 20,
+        marginBottom: 8,
       },
-      paragraph: { marginTop: 5, marginBottom: 5 },
-      text: { color: theme.foreground, fontSize: 17, lineHeight: 26 },
+      paragraph: { marginTop: 12, marginBottom: 12 },
+      text: {
+        color: theme.foreground,
+        fontFamily: readingFontFamily,
+        fontSize: BODY_SIZE,
+        lineHeight: BODY_LINE,
+      },
       textgroup: { color: theme.foreground },
-      strong: { fontWeight: "700", color: theme.foreground },
+      strong: { fontWeight: "600", color: theme.foreground },
       em: { fontStyle: "italic" },
       s: { textDecorationLine: "line-through" },
-      link: { color: theme.primary, textDecorationLine: "underline" },
+      link: {
+        color: theme.primary,
+        textDecorationLine: "underline",
+        textDecorationColor: `${theme.primary}66`,
+      },
       blocklink: { borderColor: theme.border },
       blockquote: {
-        backgroundColor: theme.panel,
-        borderLeftWidth: 3,
+        borderLeftWidth: 2,
         borderLeftColor: theme.border,
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        marginVertical: 6,
+        paddingLeft: 16,
+        marginVertical: 16,
+        opacity: 0.75,
       },
-      bullet_list: { marginVertical: 4 },
-      ordered_list: { marginVertical: 4 },
+      bullet_list: { marginVertical: 12, paddingLeft: 20 },
+      ordered_list: { marginVertical: 12, paddingLeft: 20 },
       list_item: { marginVertical: 2 },
-      bullet_list_icon: { color: theme.foreground, fontSize: 17, marginRight: 8 },
-      ordered_list_icon: { color: theme.foreground, fontSize: 17, marginRight: 8 },
+      bullet_list_icon: {
+        color: theme.foreground,
+        fontFamily: readingFontFamily,
+        fontSize: BODY_SIZE,
+        marginRight: 8,
+      },
+      ordered_list_icon: {
+        color: theme.foreground,
+        fontFamily: readingFontFamily,
+        fontSize: BODY_SIZE,
+        marginRight: 8,
+      },
       bullet_list_content: { flex: 1 },
       ordered_list_content: { flex: 1 },
       code_inline: {
         fontFamily: mono,
         fontSize: 14,
-        color: theme.foreground,
+        lineHeight: 20,
+        color: theme.primary,
         backgroundColor: theme.muted,
         borderWidth: 1,
         borderColor: theme.border,
-        borderRadius: 4,
+        borderRadius: 5,
         paddingHorizontal: 4,
         paddingVertical: 1,
       },
       code_block: {
         fontFamily: mono,
         fontSize: 14,
-        lineHeight: 20,
+        lineHeight: 23,
         color: theme.foreground,
         backgroundColor: theme.panel,
-        borderWidth: 1,
-        borderColor: theme.border,
-        borderRadius: 4,
-        padding: 10,
+        padding: 16,
       },
       fence: {
         borderWidth: 1,
         borderColor: theme.border,
-        borderRadius: 6,
+        borderRadius: 9,
         overflow: "hidden",
-        marginVertical: 8,
+        marginVertical: 20,
       },
-      fence_header: { backgroundColor: theme.muted, paddingHorizontal: 10, paddingVertical: 4 },
-      fence_language_label: { fontFamily: mono, fontSize: 11, color: theme["muted-foreground"] },
+      fence_header: { backgroundColor: theme.muted, paddingHorizontal: 16, paddingVertical: 6 },
+      fence_language_label: {
+        fontFamily: mono,
+        fontSize: 11,
+        color: theme["muted-foreground"],
+      },
       fence_copy_text: { fontSize: 11, color: theme["muted-foreground"] },
-      fence_code: { backgroundColor: isDark ? theme.card : theme.panel, padding: 10 },
-      fence_token: { fontFamily: mono, fontSize: 14, lineHeight: 20, color: theme.foreground },
-      table: { borderWidth: 1, borderColor: theme.border, borderRadius: 4, marginVertical: 8 },
-      th: { flex: 1, padding: 6, backgroundColor: theme.panel },
-      td: { flex: 1, padding: 6 },
+      fence_code: { backgroundColor: theme.panel, paddingHorizontal: 18, paddingVertical: 16 },
+      fence_token: {
+        fontFamily: mono,
+        fontSize: 14,
+        lineHeight: 23,
+        color: theme.foreground,
+      },
+      table: {
+        borderWidth: 1,
+        borderColor: theme.border,
+        borderRadius: 4,
+        marginVertical: 16,
+        fontSize: 14,
+      },
+      th: { flex: 1, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: theme.muted },
+      td: { flex: 1, paddingHorizontal: 12, paddingVertical: 6 },
       tr: { borderBottomWidth: 1, borderColor: theme.border, flexDirection: "row" },
-      hr: { backgroundColor: theme.border, height: 1, marginVertical: 12 },
+      hr: { backgroundColor: theme.border, height: 1, marginVertical: 8 },
       image: { borderRadius: 6 },
     };
-  }, [isDark, theme]);
+  }, [theme]);
 
   const rules = useMemo<RenderRules>(
     () => ({
@@ -258,23 +313,26 @@ export function NoteReader({
   return (
     <View
       className="flex-1 bg-background"
-      style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom }}
+      style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
     >
-      <View className="flex-row items-center gap-1 border-b border-border bg-panel px-3 py-2">
+      <View className="h-11 flex-row items-center gap-1 border-b border-border px-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
           onPress={onBack}
-          className="flex-row items-center p-2"
+          className="h-11 w-11 items-center justify-center rounded-md"
           style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
         >
-          <ChevronLeft color={theme.foreground} size={24} />
+          <ChevronLeft color={theme.foreground} size={20} />
         </Pressable>
-        <Text className="min-w-0 flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+        <Text
+          className="min-w-0 flex-1 font-ui-medium text-[13px] text-foreground"
+          numberOfLines={1}
+        >
           {path}
         </Text>
         {reader.modified ? (
-          <Text className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+          <Text className="rounded-sm bg-muted px-1.5 py-0.5 font-code text-[10px] tracking-wide text-muted-foreground uppercase">
             {MODIFIED_LABEL[reader.modified]}
           </Text>
         ) : null}
@@ -283,10 +341,10 @@ export function NoteReader({
             accessibilityRole="button"
             accessibilityLabel="View history"
             onPress={() => onOpenHistory(path, readerDir)}
-            className="p-2"
+            className="h-11 w-11 items-center justify-center rounded-md"
             style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
           >
-            <History color={theme.foreground} size={20} />
+            <History color={theme["muted-foreground"]} size={16} />
           </Pressable>
         ) : null}
         <Pressable
@@ -294,10 +352,10 @@ export function NoteReader({
           accessibilityLabel="Links panel"
           accessibilityState={{ expanded: panelOpen }}
           onPress={() => setPanelOpen((open) => !open)}
-          className="p-2"
+          className="h-11 w-11 items-center justify-center rounded-md"
           style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
         >
-          <Link2 color={theme.foreground} size={20} />
+          <Link2 color={theme["muted-foreground"]} size={16} />
         </Pressable>
         {onInsertImage ? (
           <Pressable
@@ -306,13 +364,13 @@ export function NoteReader({
             accessibilityState={{ disabled: inserting }}
             disabled={inserting}
             onPress={() => void handleInsertImage()}
-            className="p-2"
+            className="h-11 w-11 items-center justify-center rounded-md"
             style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
           >
             {inserting ? (
-              <ActivityIndicator color={theme.foreground} size={20} />
+              <ActivityIndicator color={theme.foreground} size={16} />
             ) : (
-              <ImagePlus color={theme.foreground} size={20} />
+              <ImagePlus color={theme["muted-foreground"]} size={16} />
             )}
           </Pressable>
         ) : null}
@@ -320,8 +378,12 @@ export function NoteReader({
 
       {insertedSnippet ? (
         <View className="flex-row items-center gap-2 bg-muted px-4 py-2">
-          <Text className="text-xs text-muted-foreground">Image inserted:</Text>
-          <Text selectable className="min-w-0 flex-1 text-xs text-foreground" numberOfLines={2}>
+          <Text className="font-ui text-xs text-muted-foreground">Image inserted:</Text>
+          <Text
+            selectable
+            className="min-w-0 flex-1 font-code text-xs text-foreground"
+            numberOfLines={2}
+          >
             {insertedSnippet}
           </Text>
           <Pressable
@@ -337,7 +399,7 @@ export function NoteReader({
 
       {insertError ? (
         <View className="flex-row items-center gap-2 bg-destructive/10 px-4 py-2">
-          <Text className="flex-1 text-xs text-destructive" numberOfLines={2}>
+          <Text className="flex-1 font-ui text-xs text-destructive" numberOfLines={2}>
             {insertError}
           </Text>
           <Pressable
@@ -353,7 +415,7 @@ export function NoteReader({
 
       {unresolved ? (
         <View className="flex-row items-center gap-2 bg-destructive/10 px-4 py-2">
-          <Text className="flex-1 text-xs text-destructive" numberOfLines={1}>
+          <Text className="flex-1 font-ui text-xs text-destructive" numberOfLines={1}>
             {`Unresolved link: ${unresolved}`}
           </Text>
           <Pressable
@@ -378,29 +440,48 @@ export function NoteReader({
       ) : reader.loading ? (
         <View className="flex-1 items-center justify-center gap-3">
           <ActivityIndicator color={theme.primary} />
-          <Text className="text-sm text-muted-foreground">Loading note…</Text>
+          <Text className="font-ui text-[13px] text-muted-foreground">Loading note…</Text>
         </View>
       ) : reader.error ? (
         <View className="flex-1 items-center justify-center gap-3 px-6">
-          <Text className="text-center text-sm text-destructive">{reader.error}</Text>
+          <Text className="text-center font-ui text-[13px] text-destructive">{reader.error}</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Retry"
             onPress={reader.retry}
-            className="rounded-md border border-border bg-card px-3 py-2"
+            className="h-8 flex-row items-center rounded-md border border-border px-3"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
           >
-            <Text className="text-sm font-medium text-foreground">Retry</Text>
+            <Text className="font-ui-medium text-[13px] text-foreground">Retry</Text>
           </Pressable>
         </View>
       ) : reader.content !== null && reader.content.trim() === "" ? (
-        <Text className="px-6 py-8 text-sm text-muted-foreground">This note is empty.</Text>
+        <Text className="px-6 py-8 font-ui text-[13px] text-muted-foreground">
+          This note is empty.
+        </Text>
       ) : (
         <FlashList
           data={chunks}
           keyExtractor={(chunk) => chunk.key}
           renderItem={renderChunk}
           initialScrollIndex={initialScrollIndex}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, paddingBottom: 32 }}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 32 }}
+          ListHeaderComponent={
+            <Text
+              style={{
+                fontFamily: readingFontFamily,
+                fontWeight: "700",
+                color: theme.heading,
+                fontSize: 31,
+                lineHeight: 38,
+                letterSpacing: -0.3,
+                paddingTop: 8,
+                paddingBottom: 12,
+              }}
+            >
+              {fileName(path)}
+            </Text>
+          }
         />
       )}
     </View>
