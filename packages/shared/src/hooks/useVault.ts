@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@md/shared";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { errorMessage, invoke, isAuthError, isStale } from "../ipc";
+import { getHost } from "../host";
 import type {
   Branches,
   BrokenLink,
@@ -11,9 +11,8 @@ import type {
   Remotes,
   Status,
   SyncResult,
-} from "@md/shared";
-import { errorMessage, isAuthError, isStale } from "@md/shared";
-import { type VaultFile, fileName } from "@md/shared";
+} from "../types";
+import { type VaultFile, fileName } from "../vault";
 
 export type SyncPhase = "idle" | "pulling" | "pushing" | "syncing";
 
@@ -27,7 +26,7 @@ const AUTOSYNC_KEY = "quire.autosync";
 
 function readAutoSyncPref(): boolean {
   try {
-    return localStorage.getItem(AUTOSYNC_KEY) !== "0";
+    return getHost().storage?.getItem(AUTOSYNC_KEY) !== "0";
   } catch {
     return true;
   }
@@ -75,9 +74,9 @@ export function useVault(dir: string) {
   const setAutoSync = useCallback((on: boolean) => {
     setAutoSyncState(on);
     try {
-      localStorage.setItem(AUTOSYNC_KEY, on ? "1" : "0");
+      getHost().storage?.setItem(AUTOSYNC_KEY, on ? "1" : "0");
     } catch {
-      /* private mode — session-only */
+      /* storage unavailable — session-only */
     }
   }, []);
 
@@ -165,7 +164,7 @@ export function useVault(dir: string) {
   const autoSyncNow = useCallback(async () => {
     const ctx = ctxRef.current;
     if (!ctx.autoSync || !ctx.hasRemote || !ctx.dir || syncingRef.current) return;
-    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    if (getHost().visibilityState?.() === "hidden") return;
     syncingRef.current = true;
     setSync("syncing");
     try {
@@ -198,15 +197,9 @@ export function useVault(dir: string) {
 
   // Sync when the app becomes active again (regained focus / re-shown).
   useEffect(() => {
-    const onActive = () => {
-      if (document.visibilityState === "visible") void autoSyncNow();
-    };
-    document.addEventListener("visibilitychange", onActive);
-    window.addEventListener("focus", onActive);
-    return () => {
-      document.removeEventListener("visibilitychange", onActive);
-      window.removeEventListener("focus", onActive);
-    };
+    return getHost().onAppVisible?.(() => {
+      void autoSyncNow();
+    });
   }, [autoSyncNow]);
 
   // Don't leak a pending timer across vault switches or unmount.
@@ -343,7 +336,7 @@ export function useVault(dir: string) {
     async (path: string) =>
       run("reveal", async () => {
         const abs = await invoke<string>("vault_path", { dir, path });
-        await revealItemInDir(abs);
+        await getHost().revealInDir?.(abs);
       }),
     [dir, run],
   );

@@ -6,7 +6,7 @@ import type { Creds, Probe, VaultInfo } from "@md/shared";
 import { DEFAULT_DIR, resolveDefaultDir, sanitizeVaultName } from "@md/shared";
 import { isAuthError } from "@md/shared";
 import { isMobile, persistLastVault, readLastVault } from "./lib/platform";
-import { useVault } from "./hooks/useVault";
+import { useVault } from "@md/shared";
 import { useTypography } from "./hooks/useTypography";
 import { useUpdate } from "./hooks/useUpdate";
 import { useBackClose } from "./hooks/useBackClose";

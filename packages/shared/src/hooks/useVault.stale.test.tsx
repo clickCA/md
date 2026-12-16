@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
-import { invoke } from "@tauri-apps/api/core";
-import type { Status } from "@md/shared";
+import { mockInvoke } from "../test/mockIpc";
+import type { Status } from "../types";
 import { useVault } from "./useVault";
 
 /* Guarded saves (REL-7): a save whose base no longer matches the disk is
@@ -52,7 +52,7 @@ let disk: string;
 
 function mockCore() {
   disk = "disk v1\n";
-  vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+  mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
     const a = (args ?? {}) as { path?: string; content?: string; base?: string };
     switch (cmd) {
       case "note_snapshot":
@@ -80,7 +80,7 @@ const stale = () => page.getByTestId("stale");
 const error = () => page.getByTestId("error");
 
 beforeEach(() => {
-  vi.mocked(invoke).mockReset();
+  mockInvoke.mockReset();
   mockCore();
 });
 
@@ -96,10 +96,9 @@ describe("useVault guarded saves", () => {
     await expect.element(stale()).toHaveTextContent("a.md");
     await expect.element(content()).toHaveTextContent("my edit"); // buffer kept
     await expect.element(error()).toHaveTextContent(""); // not a global error
-    const call = vi
-      .mocked(invoke)
-      .mock.calls.filter(([cmd]) => cmd === "note_write")
-      .at(-1)?.[1] as { base?: string };
+    const call = mockInvoke.mock.calls.filter(([cmd]) => cmd === "note_write").at(-1)?.[1] as {
+      base?: string;
+    };
     expect(call.base).toBe("disk v1\n"); // guarded with the last-seen disk content
     expect(disk).toBe("external edit\n"); // the refused write did not clobber
   });
@@ -115,10 +114,10 @@ describe("useVault guarded saves", () => {
     await page.getByRole("button", { name: "keep mine" }).click();
 
     await expect.element(stale()).toHaveTextContent("");
-    const call = vi
-      .mocked(invoke)
-      .mock.calls.filter(([cmd]) => cmd === "note_write")
-      .at(-1)?.[1] as { base?: string; content?: string };
+    const call = mockInvoke.mock.calls.filter(([cmd]) => cmd === "note_write").at(-1)?.[1] as {
+      base?: string;
+      content?: string;
+    };
     expect(call.base).toBeUndefined(); // explicit user overwrite
     expect(call.content).toBe("my edit");
     expect(disk).toBe("my edit");

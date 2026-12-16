@@ -5,3 +5,5 @@ export * from "./vault";
 export * from "./diff";
 export * from "./spring";
 export * from "./utils";
+export * from "./hooks/useVault";
+export * from "./hooks/useNoteAutosave";

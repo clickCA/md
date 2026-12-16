@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { FilePlus, FolderOpen } from "lucide-react";
-import type { Vault } from "@/hooks/useVault";
+import type { Vault } from "@md/shared";
 import type { HistoryEntry } from "@md/shared";
 import { useBackClose } from "@/hooks/useBackClose";
 import { useFlushOnHide } from "@/hooks/useFlushOnHide";
-import { useNoteAutosave } from "@/hooks/useNoteAutosave";
+import { useNoteAutosave } from "@md/shared";
 import { useSidebarAutoCollapse } from "@/hooks/useSidebarAutoCollapse";
 import { useAgent } from "@/hooks/useAgent";
 import { useAiNote } from "@/hooks/useAiNote";
