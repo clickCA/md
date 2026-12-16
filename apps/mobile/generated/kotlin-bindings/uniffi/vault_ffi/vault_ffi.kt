@@ -1423,13 +1423,6 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 //
 
 
-/**
- * JSON-dispatch session handle: a UniFFI object wrapping
- * `vault_client::VaultSession` (plain Rust in `vault-client`; the
- * foreign surface lives only here). This wrapper is the JSON-shaped
- * counterpart native shells drive through `invoke`, with pull-based
- * events as a JSON array string.
- */
 public interface JsonVaultSessionInterface {
     
     /**
@@ -1476,13 +1469,6 @@ public interface JsonVaultSessionInterface {
     companion object
 }
 
-/**
- * JSON-dispatch session handle: a UniFFI object wrapping
- * `vault_client::VaultSession` (plain Rust in `vault-client`; the
- * foreign surface lives only here). This wrapper is the JSON-shaped
- * counterpart native shells drive through `invoke`, with pull-based
- * events as a JSON array string.
- */
 open class JsonVaultSession: Disposable, AutoCloseable, JsonVaultSessionInterface
 {
 
@@ -1995,11 +1981,7 @@ public object FfiConverterTypeVaultCredentials: FfiConverterRustBuffer<VaultCred
 
 
 /**
- * Foreign-boundary error: one variant per `docs/api.md` code so
- * Kotlin/Swift callers match exhaustively instead of string-matching.
- * This type lives here (not in `vault-client`, which is binding-free)
- * because this crate is the sole owner of the foreign surface; the
- * plain Rust error inside `vault-client` stays `ClientError`.
+ * One variant per `docs/api.md` code, for exhaustive foreign matches.
  */
 sealed class VaultClientException: kotlin.Exception() {
     
