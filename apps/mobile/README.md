@@ -121,11 +121,26 @@ Flows:
   grouped by path with highlighted snippets; a tap opens `/note` with
   `path` + `line`, which the reader (#145) consumes as `targetLine`
   for its initial scroll chunk).
+- `src/palette/` + the header command button — command palette (#147):
+  fuzzy-filtered mobile command set grouped into navigation / note
+  actions / vault actions, note results from the same debounced
+  `search_notes` hook as the drawer search, keyboard-safe bottom sheet
+  registered with the overlay stack. It only lists commands whose
+  target exists on this base (drawer search, vaults, history,
+  new/daily note, refresh, sync now); git, settings and the sync panel
+  join when their screens land (#148/#149/#154).
 - `app/history.tsx` + `src/history/` — history screen (#150): note and
   vault scopes over `note_history`/`vault_history`, a revision diffed
   against the current note with native diff rows (shared `@md/shared`
   diff), and confirmed `note_restore`/`vault_restore` (the engine's
   `stale` guard against unsaved edits surfaces inline — sync first).
+- `app/git.tsx` + `src/git/` — source-control panel (#149), the RN mirror
+  of `@md/ui`'s `GitPanel` branches/remotes sections: current branch,
+  head and relation from `git_state_cmd`, branch list/create/switch
+  (`git_branches`, `git_branch_create`, `git_branch_switch`; a dirty tree
+  warns natively before the engine refuses), and remote
+  list/add/remove/rename/set-primary (`git_remotes`, `git_remote_*`, with
+  native `Alert` confirmation for removal).
 - `app/dev.tsx` — engine-bridge dev screen (#126) kept reachable for
   debugging the vault-ffi module and native integrations.
 - `e2e/` — Maestro flows (`make mobile-e2e`, see above) plus the

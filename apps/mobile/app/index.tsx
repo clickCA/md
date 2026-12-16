@@ -1,14 +1,18 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { Link, useRouter } from "expo-router";
-import { Menu, NotebookText } from "lucide-react-native";
+import { Command, Menu, NotebookText } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVault } from "@md/shared";
 
+import { toVaultError, vaultIpc } from "../src/lib/ipc";
 import { registerMobileSharedHosts } from "../src/lib/sharedHost";
+import { syncNowWithDefaults } from "../src/lib/syncNow";
 import { NoteList } from "../src/notes/NoteList";
 import { useNoteList } from "../src/notes/useNoteList";
+import { CommandPalette } from "../src/palette/CommandPalette";
+import { buildMobileCommands } from "../src/palette/mobileCommands";
 import { AppDrawer } from "../src/shell/AppDrawer";
 import { useTheme } from "../src/theme/ThemeProvider";
 import { AddVaultDialog } from "../src/vault/AddVaultDialog";
@@ -25,10 +29,88 @@ export default function Index() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [actionLine, setActionLine] = useState<string | null>(null);
   const mgr = useVaultManager();
   const vault = useVault(mgr.dir);
   const noteList = useNoteList(mgr.dir);
+  const { notes, refresh: refreshNotes } = noteList;
   const vaultName = vault.name || mgr.dir.split("/").filter(Boolean).pop() || mgr.dir;
+
+  const openNote = useCallback(
+    (path: string, line?: number) => {
+      router.push({
+        pathname: "/note",
+        params: { path, dir: mgr.dir, ...(line ? { line: String(line) } : {}) },
+      });
+    },
+    [mgr.dir, router],
+  );
+
+  const writeAndOpen = useCallback(
+    async (path: string, content: string) => {
+      await vaultIpc.invoke("note_write", { dir: mgr.dir, path, content });
+      refreshNotes();
+      openNote(path);
+    },
+    [mgr.dir, openNote, refreshNotes],
+  );
+
+  const createNote = useCallback(async () => {
+    const taken = new Set(notes);
+    let n = 1;
+    while (taken.has(`Untitled ${n}.md`)) n += 1;
+    try {
+      await writeAndOpen(`Untitled ${n}.md`, `# Untitled ${n}\n\n`);
+      setActionLine(null);
+    } catch (e) {
+      const { code, message } = toVaultError(e);
+      setActionLine(`[${code}] ${message}`);
+    }
+  }, [notes, writeAndOpen]);
+
+  const openDailyNote = useCallback(async () => {
+    const now = new Date();
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const path = `Journal/${stamp}.md`;
+    if (notes.includes(path)) {
+      openNote(path);
+      return;
+    }
+    try {
+      await writeAndOpen(path, `# ${stamp}\n\n`);
+      setActionLine(null);
+    } catch (e) {
+      const { code, message } = toVaultError(e);
+      setActionLine(`[${code}] ${message}`);
+    }
+  }, [notes, openNote, writeAndOpen]);
+
+  const runSync = useCallback(async () => {
+    setActionLine("Syncing…");
+    try {
+      const outcome = await syncNowWithDefaults();
+      const conflicts =
+        outcome.conflictCount > 0
+          ? ` · ${outcome.conflictCount} conflict${outcome.conflictCount === 1 ? "" : "s"}`
+          : "";
+      setActionLine(`Synced: ${outcome.action ?? "up to date"}${conflicts}`);
+    } catch (e) {
+      const { code, message } = toVaultError(e);
+      setActionLine(`[${code}] ${message}`);
+    }
+  }, []);
+
+  const commands = buildMobileCommands({
+    openNoteBrowser: () => setDrawerOpen(true),
+    openVaults: () => mgr.setListOpen(true),
+    openVaultHistory: () => router.push({ pathname: "/history", params: { dir: mgr.dir } }),
+    createNote,
+    openDailyNote,
+    refreshNotes,
+    syncNow: runSync,
+  });
 
   const errorLine = mgr.error ? `[${mgr.error.code}] ${mgr.error.message}` : vault.error;
 
@@ -126,10 +208,28 @@ export default function Index() {
         <Text className="ml-2 flex-1 text-lg font-semibold text-foreground" numberOfLines={1}>
           {vaultName || "md"}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open command palette"
+          android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
+          style={({ pressed }) => [
+            { borderRadius: 24 },
+            pressed && { backgroundColor: theme.accent },
+          ]}
+          onPress={() => setPaletteOpen(true)}
+          className="p-2"
+        >
+          <Command color={theme.foreground} size={22} />
+        </Pressable>
       </View>
 
       {errorLine ? (
         <Text className="bg-destructive/10 px-4 py-1.5 text-xs text-destructive">{errorLine}</Text>
+      ) : null}
+      {actionLine ? (
+        <Text className="bg-accent px-4 py-1.5 text-xs text-accent-foreground" numberOfLines={2}>
+          {actionLine}
+        </Text>
       ) : null}
 
       <View className="flex-1 px-6" style={{ paddingTop: 24, paddingBottom: insets.bottom + 24 }}>
@@ -158,6 +258,14 @@ export default function Index() {
           className="mt-3 rounded-md border border-border bg-card px-3 py-2"
         >
           <Text className="text-center text-sm font-medium text-foreground">Vault history</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Source control"
+          onPress={() => router.push({ pathname: "/git", params: { dir: mgr.dir } })}
+          className="mt-3 rounded-md border border-border bg-card px-3 py-2"
+        >
+          <Text className="text-center text-sm font-medium text-foreground">Source control</Text>
         </Pressable>
       </View>
 
@@ -224,6 +332,15 @@ export default function Index() {
           </Link>
         </View>
       </AppDrawer>
+
+      {paletteOpen ? (
+        <CommandPalette
+          dir={mgr.dir}
+          commands={commands}
+          onOpenNote={openNote}
+          onClose={() => setPaletteOpen(false)}
+        />
+      ) : null}
 
       {dialogs}
     </View>
