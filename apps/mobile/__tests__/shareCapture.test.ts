@@ -16,6 +16,7 @@ import {
   clearPendingShare,
   folderOptions,
   pendingShare,
+  readSharedFileBase64,
   sanitizeNoteName,
   saveShareDraft,
   shareImageExtension,
@@ -201,6 +202,34 @@ describe("saveShareDraft", () => {
       message: "disk full",
     });
     expect(calls.map(([command]) => command)).toEqual(["save_image"]);
+  });
+});
+
+describe("shared file bytes", () => {
+  it("fetches a bare path as file:// and strips the data-url prefix", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalReader = globalThis.FileReader;
+    const fetchMock = jest.fn(async () => ({ blob: async () => ({}) }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    class FakeReader {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL(): void {
+        this.result = "data:image/png;base64,aGVsbG8=";
+        this.onload?.();
+      }
+    }
+    globalThis.FileReader = FakeReader as unknown as typeof FileReader;
+    try {
+      await expect(readSharedFileBase64("/cache/a.png")).resolves.toBe("aGVsbG8=");
+      expect(fetchMock).toHaveBeenCalledWith("file:///cache/a.png");
+      await expect(readSharedFileBase64("content://media/1")).resolves.toBe("aGVsbG8=");
+      expect(fetchMock).toHaveBeenLastCalledWith("content://media/1");
+    } finally {
+      globalThis.fetch = originalFetch;
+      globalThis.FileReader = originalReader;
+    }
   });
 });
 
