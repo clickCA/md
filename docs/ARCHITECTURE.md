@@ -5,7 +5,8 @@
 amended 2026-12-14 (`docs/adr/2026-12-14-tauri-desktop-native-android.md`):
 one Rust application core, Tauri desktop + web hosts over the shared
 `@md/ui` package, native Android. Folder placement is governed by
-`docs/adr/2026-12-14-repository-layout.md`.
+`docs/adr/2026-12-14-repository-layout.md` as amended by
+`docs/adr/2026-12-16-root-consolidation.md`.
 
 ## Repository layout
 
@@ -27,11 +28,13 @@ md/
 │   ├── vault-ffi/               ←   UniFFI exports for Android (Kotlin bindings)
 │   ├── md-syntax/               ←   pure Markdown spans/outline/links/diff
 │   └── vault-wasm/              ←   md-syntax for the browser (planned)
-├── contracts/
-│   └── tokens.json              ← canonical design tokens (generated to CSS/Kotlin)
-├── tools/
+├── tools/                       ← non-shipping tooling, sources, budgets
+│   ├── contracts/
+│   │   └── tokens.json          ← canonical design tokens (generated to CSS/Kotlin)
+│   ├── bench/
+│   │   └── budget.txt           ← nightly perf budget (`make bench-check`)
 │   └── md-codegen/              ← Rust generators (make generate)
-└── docs/                        ← adr/, api.md, NATIVE_PLAN.md, WEB.md
+└── docs/                        ← adr/, api.md, guides (see docs/README.md)
 ```
 
 ## Layers and dependency direction

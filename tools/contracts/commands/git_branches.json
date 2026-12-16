@@ -1,0 +1,33 @@
+{
+  "command": "git_branches",
+  "setup": {
+    "notes": {
+      "hello.md": "branches\n"
+    },
+    "remoteUrl": "$REMOTE",
+    "remoteNotes": {},
+    "sync": true
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR"
+      },
+      "expect": {
+        "result": {
+          "current": "main",
+          "branches": ["main"]
+        }
+      }
+    },
+    {
+      "name": "missing-dir",
+      "args": {},
+      "expect": {
+        "error": "invalid-input"
+      },
+      "adapters": ["ffi"]
+    }
+  ]
+}

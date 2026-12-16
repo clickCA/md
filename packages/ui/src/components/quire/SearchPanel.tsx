@@ -11,24 +11,23 @@ type Props = {
 
 export function SearchPanel({ onOpen, search }: Props) {
   const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<SearchHit[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<{ q: string; hits: SearchHit[] } | null>(null);
   const q = query.trim();
+  /* Results are keyed by the query that produced them, so a stale result
+     can never render under a newer query while its search is in flight. */
+  const hits = result && result.q === q ? result.hits : [];
+  const loading = q !== "" && (!result || result.q !== q);
 
   useEffect(() => {
-    if (!q) {
-      setHits([]);
-      return;
-    }
+    if (!q) return;
     let cancelled = false;
-    setLoading(true);
     const t = setTimeout(() => {
       void search(q)
         .then((r) => {
-          if (!cancelled) setHits(r);
+          if (!cancelled) setResult({ q, hits: r });
         })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
+        .catch(() => {
+          if (!cancelled) setResult({ q, hits: [] });
         });
     }, 180);
     return () => {

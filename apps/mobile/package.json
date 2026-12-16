@@ -17,6 +17,8 @@
     "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
+    "@md/shared": "workspace:*",
+    "@ronradtke/react-native-markdown-display": "9.0.3",
     "@shopify/flash-list": "2.3.3",
     "codemirror": "^6.0.2",
     "expo": "58.1.3",

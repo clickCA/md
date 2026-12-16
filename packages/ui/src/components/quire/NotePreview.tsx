@@ -70,9 +70,8 @@ const HL_TOKEN_STYLES: Array<[RegExp, string]> = [
   [/^hljs-(comment|quote|meta)$/, "italic text-(--hl-com)"],
 ];
 
-/* Vault images load as data URLs via the `read_file_bytes` command, so they
-   resolve asynchronously; until then (and on failure) the alt text stands
-   in for the bitmap. Remount with key={src} in the caller to reset state. */
+/* Vault images resolve asynchronously; until then (and on failure) the alt
+   text stands in. The caller keys by dir+src so a change remounts fresh. */
 function PreviewImage({
   src,
   alt,
@@ -91,8 +90,6 @@ function PreviewImage({
   useEffect(() => {
     if (external) return;
     let cancelled = false;
-    setUrl(null);
-    setFailed(false);
     resolveImage(dir, src)
       .then((u) => {
         if (!cancelled) setUrl(u);
@@ -334,7 +331,13 @@ export function MarkdownPreview({ file, dir, onOpenLink, onToggleTask }: Props) 
               },
               img: ({ src, alt }) =>
                 typeof src === "string" && src ? (
-                  <PreviewImage key={src} src={src} alt={alt} dir={dir} onOpen={openImage} />
+                  <PreviewImage
+                    key={`${dir}\0${src}`}
+                    src={src}
+                    alt={alt}
+                    dir={dir}
+                    onOpen={openImage}
+                  />
                 ) : null,
               li: ({ children, ...rest }) => {
                 const attrs = rest as Record<string, unknown>;

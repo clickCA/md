@@ -45,13 +45,39 @@ make dev        # alias: make dev-web
 - Open **http://localhost:1421** — use `localhost`, not `127.0.0.1`: the dev
   server binds IPv6 `::1` only, so `127.0.0.1:1421` refuses the connection.
 - This is the shared React UI on the OPFS browser backend. Vaults live in
-  the browser profile; git sync/history are degraded in-browser (see
-  `docs/WEB.md`). For real git sync use the desktop app (§2) or Android (§4).
+  the browser profile; git sync/history are degraded in-browser (below).
+  For real git sync use the desktop app (§2) or Android (§4).
 - Stop: `Ctrl+C`. Port 1421 is strict — if it is taken, the server exits
   with an error instead of picking another port; free the port and retry.
 
 Production bundle: `make build-web` → `apps/web/dist-web`, served by
 the Cloudflare Worker (`make deploy-web`) or any static host.
+`make test-web` runs the backend unit tests; `make web-smoke` boots the
+built PWA in Chromium and creates a vault end to end.
+`pnpm --filter md-web deploy:web:check` does a wrangler dry run without
+publishing (deploy itself needs `wrangler login` once).
+
+### How the web boundary swap works
+
+The UI calls `invoke("command", args)` from `@tauri-apps/api/core`. The web
+Vite config aliases that module to `apps/web/src/tauri/core.ts`, whose
+`invoke` dispatches to handlers registered by
+`apps/web/src/backend/commands.ts`. No UI call site changes; the same alias
+trick covers the opener/dialog/clipboard/updater/process plugins.
+`isWeb` in `packages/ui/src/lib/platform.ts` (true only under `--mode web`)
+selects the sandboxed vault manager instead of the native folder picker.
+
+Works: vault create/open/list, note CRUD/move, folders, snapshot, full-scan
+search, broken-link report, image save, file bytes, remote URL management,
+selective-sync setting, PWA install/offline shell. Degrades with a typed
+error (or empty result): git sync/history/restore, clone, branch operations,
+agent runs and inline AI (they execute local CLIs). The browser vault is
+local to one browser profile; use the native app for git sync.
+
+Storage: notes are plain files in OPFS under `/vaults/<name>`;
+registry/settings/remotes use `localStorage` keys prefixed `md.web.`;
+the service-worker shell cache is `md-web-v1`. Decision record:
+`docs/adr/2026-12-08-web-pwa-on-workers.md`.
 
 ## 2. Desktop (Tauri) — the local app
 
@@ -67,6 +93,11 @@ make desktop-build  # release bundle for this OS → target/release/bundle/
 - The binary is the workspace `md-desktop` crate
   (`apps/desktop/src-tauri`); bundles are unsigned on every OS —
   expect SmartScreen (Windows) / right-click→Open (macOS) on first launch.
+- `make desktop-build` passes `--no-sign` when no updater signing key is
+  set, so local bundles build without `.sig` updater artifacts instead of
+  failing after bundling. Set `TAURI_SIGNING_PRIVATE_KEY` (key contents or
+  path; `TAURI_PRIVATE_KEY` is an alias) for a signed local build, e.g.
+  `TAURI_SIGNING_PRIVATE_KEY=~/.tauri/md-app.key`.
 
 ## 3. Landing page (Astro)
 
@@ -186,6 +217,48 @@ cargo run -p vault-core --bin vault-cli -- init <vault-dir> <remote-url>
 cargo run -p vault-core --bin vault-cli -- bench <vault-dir> 2000 120   # or: make bench
 ```
 
+## 6. Product tour — once an app is running
+
+**First run:** the vault picker offers one-step setup for a folder — it
+`git init`s the folder, creates the SQLite journal, and opens the workspace
+(optionally paste a Git remote now, or later in Vault settings). Workspace:
+left sidebar (files · search · source control), center Markdown editor
+(inline preview as you type, `Ctrl E` for the full rendered page), right
+inspector (word count, reading time, heading outline).
+
+### The 60-second feature tour
+
+| Do this | What happens |
+| --- | --- |
+| `Ctrl N`, type a title, write Markdown | Inline preview as you type (`Ctrl E` renders the full page); autosaves 700 ms after you stop typing |
+| Paste an image into a note | Saved into the vault, rendered inline; click it → zoom/pan/rotate viewer |
+| `Ctrl K` (or sidebar → search) | Full-text search (FTS5), relevance-ranked, click a hit to jump to the line |
+| Sidebar → source control | Local-ahead/remote-ahead status, recent sync journal, push/pull/sync buttons |
+| Create a `.quireignore` with `private/` in the vault | Those notes vanish from the file tree and search — but stay on disk, tracked, and synced like any other note |
+| Set a remote + edit for ~5 s | Auto-sync fires by itself; failures show quietly inside the panel |
+| Edit the same note on another clone, sync both | Non-overlapping edits merge; overlapping edits keep both (`.conflict-<ts>-<oid>.md`) |
+| Right-click in the editor, preview or any input | Cut · Copy · Paste · Select All — the same menu on macOS, Windows and Linux; `Cmd`/`Ctrl+C` `X` `V` work in the editor everywhere |
+| Open the same folder in any other editor | Plain Markdown + plain Git — everything keeps working; Quire's search picks up the change on its next query |
+| `Ctrl Shift A` (or the ✨ button) | AI agent panel: pick opencode / Claude Code / codex, prompt it, watch it edit your vault live, open what it changed, sync normally |
+| Right-click a folder → **Summarize with AI** | One inline-AI run reads that folder's visible notes (`.quireignore` respected) and previews a summary; **Accept** writes `Summary.md` through the normal note path, so git and search see it. `Ctrl K` → *AI: Summarize folder…* does the same for the open note's folder |
+| Select text in the editor → **AI** | The preset menu — Rewrite · Improve writing · Summarize · Continue writing — proposes a diff right where you are: Accept applies it, Discard leaves the note byte-identical; a note edited mid-request refuses the suggestion as stale |
+| Vault settings (gear) | Remote URL, auto-sync toggle, theme switch |
+| Typography (top-bar **T**, or `Ctrl K` → Typography) | Pick a font family and size for Writing, Reading and Code — applied instantly and saved per machine |
+
+**Where the data lives:** `<vault>/` holds your `*.md` files + images (plain
+files), `<vault>/.git/` is history owned by real Git, and
+`<vault>/index.db` is a rebuildable index (search + sync journal) —
+delete it anytime. The vault is portable: copy it, clone it, push it to
+any Git host.
+
+**What is not in this build:** iOS is deferred (future `md-ios` over the
+Android pattern); conflict auto-resolution is excluded by design (resolving
+conflicts stays a human decision); cloud service, realtime collaboration
+and plugins are out of the product boundary on purpose. AI is a *client*
+integration, not a bundled model — the agent panel drives your own
+opencode / Claude Code / codex CLI in the vault folder (BYO auth, BYO
+model); see `docs/adr/2026-11-06-coding-agent-panel.md`.
+
 ## Ports at a glance
 
 | Port | What                                  | Command              |
@@ -211,3 +284,7 @@ cargo run -p vault-core --bin vault-cli -- bench <vault-dir> 2000 120   # or: ma
 | `make android-emulator` says AVD not found                   | Create it (§4a step 3) or point `ANDROID_AVD` at one from `emulator -list-avds`.         |
 | `INSTALL_FAILED_VERSION_DOWNGRADE` doing manual `adb install`  | Use `make android-run` (passes `-d`), or `adb uninstall com.clickca.md` first.          |
 | `android-ffi-lib: set NDK_HOME`                                | Create `~/Android/env.sh` (§0) or export `NDK_HOME` yourself.                           |
+| `make check` fails on clippy in CI but not locally              | `rustup component add rustfmt clippy` — CI pins the same toolchain.                     |
+| Sync asks for credentials repeatedly                            | It shouldn't once a token is stored for the remote (`git credential approve` or the keychain); the engine reuses git's configured credential helpers. The dialog only appears when no usable credential exists locally. |
+| Search index feels stale after bulk import                      | It isn't — the next query stats the files and rebuilds. To force it: delete `<vault>/index.db`. |
+| Windows path errors opening a vault                             | Keep vaults off network drives; sync indices dislike SMB latency.                      |

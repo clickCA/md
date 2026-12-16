@@ -51,6 +51,20 @@ describe("SearchPanel", () => {
     expect(page.getByRole("button", { name: "meeting" }).elements().length).toBe(0);
   });
 
+  it("hides previous hits while a new query is in flight", async () => {
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce(hits)
+      .mockImplementation(() => new Promise<SearchHit[]>(() => {}));
+    await renderPanel(search);
+
+    await userEvent.fill(page.getByPlaceholder("Search vault"), "budget");
+    await expect.element(page.getByRole("button", { name: "meeting" })).toBeInTheDocument();
+
+    await userEvent.fill(page.getByPlaceholder("Search vault"), "zebra");
+    await expect.element(page.getByRole("button", { name: "meeting" })).not.toBeInTheDocument();
+  });
+
   it("opens a note from the file row and from a matching line", async () => {
     const { onOpen } = await renderPanel();
     await userEvent.fill(page.getByPlaceholder("Search vault"), "budget");

@@ -20,9 +20,9 @@ half; the desktop half stands) · **Plan:** `docs/NATIVE_PLAN.md`
 - The earlier Tauri WebView Android app was removed for UX
   reasons CSS could not fix — five pain points: drawer/back
   conflicts, scrolling lag, keyboard and typing, website look,
-  and slow startup. `2026-12-08-mobile-feel.md` polished
-  WebView defaults and haptics inside that shell, but it cannot
-  supply the native surfaces mobile needs (reliable background
+  and slow startup. `docs/adr/archive/2026-12-08-mobile-feel.md`
+  polished WebView defaults and haptics inside that shell, but it
+  cannot supply the native surfaces mobile needs (reliable background
   sync, a share-in target, Keystore-backed credentials — the
   reasons `2026-12-14` already gave for leaving the WebView).
 - The React UI in `@md/ui` is DOM-only (CodeMirror, Tailwind,
@@ -72,10 +72,10 @@ half; the desktop half stands) · **Plan:** `docs/NATIVE_PLAN.md`
   engine-bridge, native-integrations and shell-feel spikes
   pass; until then it remains the shipping Android shell.
 - The WebView-polish and haptics half of
-  `2026-12-08-mobile-feel.md` is superseded for Android by the
-  native shell, and with it the CDP-over-WebView e2e rationale
-  of `2026-12-07-android-e2e.md`: a native shell's views are
-  visible to Maestro again.
+  `docs/adr/archive/2026-12-08-mobile-feel.md` is superseded for
+  Android by the native shell, and with it the CDP-over-WebView e2e
+  rationale of `docs/adr/archive/2026-12-07-android-e2e.md`: a
+  native shell's views are visible to Maestro again.
 - The JSON dispatcher becomes the cross-platform command
   contract alongside the Tauri commands and the web backend;
   the typed FFI surface it replaces is deleted as part of the

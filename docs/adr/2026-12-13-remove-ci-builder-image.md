@@ -4,7 +4,7 @@ Date: 2026-12-13
 Status: accepted
 Scope: CI/build infra (docker/ci/, .github/workflows/docker-ci.yml, ci.yml,
 nightly.yml, Makefile). Supersedes
-`docs/adr/2026-11-06-ci-builder-image.md`.
+`docs/adr/archive/2026-11-06-ci-builder-image.md`.
 
 ## Context
 
@@ -51,7 +51,7 @@ that cost with no benefit.
    unchanged, they never used the image.
 4. Docs that described the image as live (`AGENTS.md`,
    `docs/ARCHITECTURE.md`, `docs/RELEASING.md`, `docs/NATIVE_PLAN.md`,
-   `bench/budget.txt`, a comment in `platforms/linux/Cargo.toml`) are
+   `tools/bench/budget.txt`, a comment in `platforms/linux/Cargo.toml`) are
    updated; the 2026-11-06 ADR is marked superseded.
 
 ## Consequences
@@ -66,7 +66,7 @@ that cost with no benefit.
   decision.
 - Nightly bench budgets were calibrated on the shared CI container; they
   keep their ~10× headroom wording for the shared runner. Revisit the
-  numbers only with a recorded nightly run, per `bench/budget.txt`.
+  numbers only with a recorded nightly run, per `tools/bench/budget.txt`.
 - The GHCR package `ghcr.io/clickca/md-ci` is orphaned by this change.
   Deleting the package (GitHub → Packages → `md-ci` → settings) is a
   manual, out-of-repo cleanup; until then the last pushed image remains

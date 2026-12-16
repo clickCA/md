@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { page } from "vitest/browser";
+import { invoke } from "@tauri-apps/api/core";
 import "@/index.css";
 import { ImageViewer } from "./ImageViewer";
 
@@ -27,6 +29,13 @@ const SWIPE_IMAGES = [
 ];
 
 const noop = () => {};
+
+function Harness({ images }: { images: Array<{ src: string; alt: string }> }) {
+  const [index, setIndex] = useState(0);
+  return (
+    <ImageViewer dir="/v" images={images} index={index} onNavigate={setIndex} onClose={noop} />
+  );
+}
 
 describe("ImageViewer", () => {
   it("renders the active image with its label", async () => {
@@ -163,5 +172,28 @@ describe("ImageViewer", () => {
     fire("pointermove", 200);
     fire("pointerup", 200);
     expect(onNavigate).not.toHaveBeenCalled(); // no gallery to navigate
+  });
+
+  it("resets zoom when the active image changes", async () => {
+    await render(<Harness images={IMAGES} />);
+    await expect.element(page.getByAltText("first image")).toBeInTheDocument();
+    await page.getByRole("button", { name: "Zoom in (+)" }).click();
+    await expect.element(page.getByText("125%")).toBeInTheDocument();
+
+    await page.getByRole("button", { name: "Next image" }).click();
+    await expect.element(page.getByText("2 / 2")).toBeInTheDocument();
+    await expect.element(page.getByAltText("second image")).toBeInTheDocument();
+    await expect.element(page.getByText("100%")).toBeInTheDocument();
+  });
+
+  it("clears the failed state when navigating to a loaded image", async () => {
+    vi.mocked(invoke).mockRejectedValue({ code: "io", message: "nope" });
+    await render(<Harness images={[{ src: "gone.png", alt: "gone image" }, IMAGES[0]]} />);
+    await expect.element(page.getByText(/Could not load/)).toBeInTheDocument();
+    expect(page.getByAltText("gone image").elements()).toHaveLength(0);
+
+    await page.getByRole("button", { name: "Next image" }).click();
+    await expect.element(page.getByAltText("first image")).toBeInTheDocument();
+    expect(page.getByText(/Could not load/).elements()).toHaveLength(0);
   });
 });

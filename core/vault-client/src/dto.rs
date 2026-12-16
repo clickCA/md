@@ -8,7 +8,7 @@ use vault_core::vault::Vault;
 
 use crate::{ClientResult, open_vault};
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConflictDto {
     pub path: String,
@@ -17,7 +17,7 @@ pub struct ConflictDto {
     pub at: String,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JournalDto {
     pub id: i64,
@@ -27,10 +27,8 @@ pub struct JournalDto {
     pub events: Vec<JournalEvent>,
 }
 
-/// One journal state transition. Serializes as a JSON `[state, at]` tuple
-/// (the `docs/api.md` wire shape) while remaining a UniFFI Record — UniFFI
-/// has no tuple types.
-#[derive(Debug, Clone, uniffi::Record)]
+/// Serializes as a JSON `[state, at]` tuple (the `docs/api.md` wire shape).
+#[derive(Debug, Clone)]
 pub struct JournalEvent {
     pub state: String,
     pub at: String,
@@ -46,7 +44,7 @@ impl Serialize for JournalEvent {
     }
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusDto {
     pub root: String,
@@ -128,7 +126,7 @@ pub fn vault_status(dir: &std::path::Path) -> ClientResult<StatusDto> {
     status_dto(&open_vault(dir)?)
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProbeDto {
     pub exists: bool,
@@ -137,7 +135,7 @@ pub struct ProbeDto {
     pub note_count: Option<u64>,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncDto {
     pub action: String,
@@ -159,7 +157,7 @@ pub fn sync_dto(outcome: vault_core::SyncOutcome) -> SyncDto {
     }
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultInfoDto {
     pub name: String,
@@ -168,14 +166,14 @@ pub struct VaultInfoDto {
     pub note_count: Option<u64>,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteStatusDto {
     pub path: String,
     pub status: String,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotNoteDto {
     pub path: String,
@@ -185,21 +183,21 @@ pub struct SnapshotNoteDto {
     pub committed: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchMatchDto {
     pub line: u32,
     pub snippet: String,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchHitDto {
     pub path: String,
     pub matches: Vec<SearchMatchDto>,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrokenLinkDto {
     pub source: String,
@@ -210,7 +208,7 @@ pub struct BrokenLinkDto {
     pub text: String,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitStateDto {
     pub remote_url: Option<String>,
@@ -221,14 +219,14 @@ pub struct GitStateDto {
     pub relation: String,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchesDto {
     pub current: String,
     pub branches: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteDto {
     pub name: String,
@@ -240,14 +238,14 @@ pub struct RemoteDto {
     pub relation: String,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemotesDto {
     pub primary: String,
     pub remotes: Vec<RemoteDto>,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryEntryDto {
     pub oid: String,
@@ -260,7 +258,7 @@ pub struct HistoryEntryDto {
     pub path: String,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitDto {
     pub oid: String,
@@ -269,7 +267,7 @@ pub struct CommitDto {
     pub time: i64,
 }
 
-#[derive(Debug, Clone, Serialize, uniffi::Record)]
+#[derive(Debug, Clone, Serialize)]
 pub struct RevisionDto {
     pub content: String,
 }

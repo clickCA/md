@@ -1,0 +1,53 @@
+{
+  "command": "git_branch_switch",
+  "setup": {
+    "notes": {
+      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
+      "second.md": "second note\nsearchable again\n"
+    },
+    "sync": true,
+    "branches": ["feature"],
+    "remoteUrl": "$REMOTE",
+    "remoteNotes": {}
+  },
+  "cases": [
+    {
+      "name": "happy",
+      "args": {
+        "dir": "$DIR",
+        "name": "feature"
+      },
+      "expect": {
+        "resultSubset": {
+          "branch": "feature",
+          "head": "$anyString",
+          "remote": null,
+          "relation": "$anyString"
+        }
+      },
+      "adapters": ["ffi", "tauri"]
+    },
+    {
+      "name": "unknown-branch",
+      "args": {
+        "dir": "$DIR",
+        "name": "nope"
+      },
+      "expect": {
+        "error": "vault"
+      },
+      "adapters": ["ffi", "tauri"]
+    },
+    {
+      "name": "web-unavailable",
+      "args": {
+        "dir": "$DIR",
+        "name": "feature"
+      },
+      "expect": {
+        "error": "internal"
+      },
+      "adapters": ["web"]
+    }
+  ]
+}

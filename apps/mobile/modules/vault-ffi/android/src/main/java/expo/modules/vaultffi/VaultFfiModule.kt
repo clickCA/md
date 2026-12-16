@@ -4,7 +4,7 @@ import android.util.Log
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import uniffi.vault_client.VaultClientException
+import uniffi.vault_ffi.VaultClientException
 import uniffi.vault_ffi.JsonVaultSession
 import java.io.File
 import java.util.concurrent.Executors
@@ -53,6 +53,11 @@ class VaultFfiModule : Module() {
     Function("defaultVaultDir") {
       val context = requireNotNull(appContext.reactContext) { "VaultFfi: no React context" }
       File(context.filesDir, "vaults/default").absolutePath
+    }
+
+    Function("sandboxDir") {
+      val context = requireNotNull(appContext.reactContext) { "VaultFfi: no React context" }
+      context.filesDir.absolutePath
     }
 
     AsyncFunction("invoke") { command: String, argsJson: String, promise: Promise ->

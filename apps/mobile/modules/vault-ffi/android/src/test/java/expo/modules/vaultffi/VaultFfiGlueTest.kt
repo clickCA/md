@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
-import uniffi.vault_client.VaultClientException
+import uniffi.vault_ffi.VaultClientException
 import java.io.File
 import java.nio.file.Files
 

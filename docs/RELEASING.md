@@ -104,7 +104,7 @@ carries a written disposition here.
 | Property sweep | `make test-property PROP_CASES=600` | pass | |
 | Index rebuild | `cargo test -p vault-core --test search_tests` | 100% pass | |
 | Unhandled sync transitions | journal assertions in `kill_tests` | 0 | |
-| Bench regression | `make bench-check` | within `bench/budget.txt` | |
+| Bench regression | `make bench-check` | within `tools/bench/budget.txt` | |
 | Secret scanning | GitGuardian check on the release PR | pass | |
 | Supported-platform build | Release workflow (Tauri Win/macOS/Linux, Android, web) | 100% | |
 
@@ -117,6 +117,16 @@ Dispositions (fill only when something is ❌):
 **Count success and failure separately**: a sync that silently skips files is
 a failure, never a success. A green CI badge does not by itself satisfy this
 scorecard.
+
+## Desktop updater signing
+
+The Release desktop job passes `TAURI_SIGNING_PRIVATE_KEY` (repo secret;
+move it to the `release` environment with the other secrets above) to
+`tauri-action` with `includeUpdaterJson: true`, so signed updater artifacts
+and `latest.json` matching the committed `plugins.updater.pubkey` are
+uploaded (see `docs/adr/2026-11-06-auto-update.md` for key custody). Local
+`make desktop-build` stays unsigned unless a signing-key env is set
+(RUNNING.md §2).
 
 ## Version convention
 
