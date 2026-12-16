@@ -1,5 +1,7 @@
 # Shared Rust core + fully native UI per platform (VetCare architecture)
 
+> Archived 2026-12-16: superseded by docs/adr/2026-12-14-tauri-desktop-native-android.md — see docs/adr/README.md index.
+
 **Date:** 2026-12-12 · **Status:** Accepted (supersedes
 `2026-12-12-same-ui-per-platform-shells.md`) · **Plan:** `docs/NATIVE_PLAN.md`
 

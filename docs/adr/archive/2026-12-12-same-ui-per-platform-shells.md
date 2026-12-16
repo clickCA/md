@@ -1,5 +1,7 @@
 # Same UI for all platforms (native shells, shared React UI)
 
+> Archived 2026-12-16: superseded — see docs/adr/README.md index.
+
 **Date:** 2026-12-12 · **Status:** Superseded same day by
 `2026-12-13-tdlib-vault-client-architecture.md` (the same-UI experiment was
 reversed in favor of shared-core + native UI) · **Plan:** `docs/NATIVE_PLAN.md`

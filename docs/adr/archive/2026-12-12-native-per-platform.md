@@ -1,5 +1,7 @@
 # Native application per platform (apps/ + packages/ + crates/)
 
+> Archived 2026-12-16: superseded — see docs/adr/README.md index.
+
 **Date:** 2026-12-12 · **Status:** Superseded by `2026-12-13-tdlib-vault-client-architecture.md` (layout decision stands; execution details there) · **Plan:** `docs/NATIVE_PLAN.md`
 
 ## Context
