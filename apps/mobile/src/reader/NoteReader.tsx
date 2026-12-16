@@ -6,7 +6,7 @@ import Markdown, {
   type MarkdownStyleMap,
   type RenderRules,
 } from "@ronradtke/react-native-markdown-display";
-import { ChevronLeft, ImagePlus, Link2, X } from "lucide-react-native";
+import { ChevronLeft, History, ImagePlus, Link2, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { toVaultError } from "../lib/ipc";
@@ -38,6 +38,7 @@ export function NoteReader({
   onOpenSource,
   onOpenExternal,
   onInsertImage,
+  onOpenHistory,
 }: {
   path: string;
   dirParam?: string;
@@ -49,6 +50,7 @@ export function NoteReader({
   onOpenSource(source: string, line: number, dir: string): void;
   onOpenExternal?(url: string): void;
   onInsertImage?(): Promise<string | null>;
+  onOpenHistory?(path: string, dir: string): void;
 }) {
   const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
@@ -275,6 +277,17 @@ export function NoteReader({
           <Text className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
             {MODIFIED_LABEL[reader.modified]}
           </Text>
+        ) : null}
+        {onOpenHistory ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View history"
+            onPress={() => onOpenHistory(path, readerDir)}
+            className="p-2"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            <History color={theme.foreground} size={20} />
+          </Pressable>
         ) : null}
         <Pressable
           accessibilityRole="button"

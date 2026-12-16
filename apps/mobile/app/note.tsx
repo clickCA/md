@@ -37,6 +37,12 @@ export default function NoteRoute() {
     },
     [router],
   );
+  const onOpenHistory = useCallback(
+    (target: string, dir: string) => {
+      router.push({ pathname: "/history", params: { path: target, dir } });
+    },
+    [router],
+  );
 
   const onInsertImage = useCallback(async (): Promise<string | null> => {
     const inserted = await insertImageFromPicker(defaultInsertImageDeps, { dir: dirParam });
@@ -53,6 +59,7 @@ export default function NoteRoute() {
       onOpenImage={onOpenImage}
       onOpenSource={onOpenSource}
       onInsertImage={onInsertImage}
+      onOpenHistory={onOpenHistory}
     />
   );
 }
