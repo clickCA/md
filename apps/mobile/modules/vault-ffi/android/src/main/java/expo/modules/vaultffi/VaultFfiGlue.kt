@@ -1,6 +1,6 @@
 package expo.modules.vaultffi
 
-import uniffi.vault_client.VaultClientException
+import uniffi.vault_ffi.VaultClientException
 import uniffi.vault_ffi.vaultInvoke
 
 /**

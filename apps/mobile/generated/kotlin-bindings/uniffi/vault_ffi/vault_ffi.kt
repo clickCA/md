@@ -39,16 +39,10 @@ import uniffi.md_syntax.FfiConverterTypeSyntaxSpan
 import uniffi.md_syntax.HeadingItem
 import uniffi.md_syntax.ParsedLink
 import uniffi.md_syntax.SyntaxSpan
-import uniffi.vault_client.Credentials
-import uniffi.vault_client.FfiConverterTypeCredentials
-import uniffi.vault_client.FfiConverterTypeVaultClientError
-import uniffi.vault_client.VaultClientException
 import uniffi.md_syntax.RustBuffer as RustBufferDiffLine
 import uniffi.md_syntax.RustBuffer as RustBufferHeadingItem
 import uniffi.md_syntax.RustBuffer as RustBufferParsedLink
 import uniffi.md_syntax.RustBuffer as RustBufferSyntaxSpan
-import uniffi.vault_client.RustBuffer as RustBufferCredentials
-import uniffi.vault_client.RustBuffer as RustBufferVaultClientError
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
 // A rust-owned buffer is represented by its capacity, its current length, and a
@@ -813,7 +807,6 @@ internal object UniffiLib {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "vault_ffi"))
         uniffiEnsureInitialized()
         uniffi.md_syntax.uniffiEnsureInitialized()
-        uniffi.vault_client.uniffiEnsureInitialized()
         
     }
 
@@ -985,7 +978,7 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_vault_ffi_checksum_func_vault_invoke() and 0xFFFF) != 59887) {
+    if ((lib.uniffi_vault_ffi_checksum_func_vault_invoke() and 0xFFFF) != 747) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vault_ffi_checksum_func_md_diff_lines() and 0xFFFF) != 61830) {
@@ -1000,37 +993,37 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vault_ffi_checksum_func_md_parse_spans() and 0xFFFF) != 19027) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_func_note_delete() and 0xFFFF) != 61014) {
+    if ((lib.uniffi_vault_ffi_checksum_func_note_delete() and 0xFFFF) != 51863) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_func_note_list() and 0xFFFF) != 22863) {
+    if ((lib.uniffi_vault_ffi_checksum_func_note_list() and 0xFFFF) != 57357) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_func_note_read() and 0xFFFF) != 16585) {
+    if ((lib.uniffi_vault_ffi_checksum_func_note_read() and 0xFFFF) != 26634) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_func_note_write() and 0xFFFF) != 37141) {
+    if ((lib.uniffi_vault_ffi_checksum_func_note_write() and 0xFFFF) != 45968) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_func_search_notes() and 0xFFFF) != 15675) {
+    if ((lib.uniffi_vault_ffi_checksum_func_search_notes() and 0xFFFF) != 37574) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_func_vault_clone_url() and 0xFFFF) != 23734) {
+    if ((lib.uniffi_vault_ffi_checksum_func_vault_clone_url() and 0xFFFF) != 15344) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_func_vault_create() and 0xFFFF) != 64177) {
+    if ((lib.uniffi_vault_ffi_checksum_func_vault_create() and 0xFFFF) != 51950) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vault_ffi_checksum_func_vault_is_vault() and 0xFFFF) != 1207) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_func_vault_sync() and 0xFFFF) != 39729) {
+    if ((lib.uniffi_vault_ffi_checksum_func_vault_sync() and 0xFFFF) != 40410) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_cancel_job() and 0xFFFF) != 36958) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_invoke() and 0xFFFF) != 20995) {
+    if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_invoke() and 0xFFFF) != 51664) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_poll_events_json() and 0xFFFF) != 23569) {
@@ -1042,13 +1035,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_root() and 0xFFFF) != 16552) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_sync_start() and 0xFFFF) != 40086) {
+    if ((lib.uniffi_vault_ffi_checksum_method_jsonvaultsession_sync_start() and 0xFFFF) != 18019) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_constructor_jsonvaultsession_create() and 0xFFFF) != 19342) {
+    if ((lib.uniffi_vault_ffi_checksum_constructor_jsonvaultsession_create() and 0xFFFF) != 52632) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_vault_ffi_checksum_constructor_jsonvaultsession_open() and 0xFFFF) != 10460) {
+    if ((lib.uniffi_vault_ffi_checksum_constructor_jsonvaultsession_open() and 0xFFFF) != 32047) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1432,8 +1425,8 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
 /**
  * JSON-dispatch session handle: a UniFFI object wrapping
- * `vault_client::VaultSession`. The typed session surface stays
- * available from `vault-client`; this wrapper is the JSON-shaped
+ * `vault_client::VaultSession` (plain Rust in `vault-client`; the
+ * foreign surface lives only here). This wrapper is the JSON-shaped
  * counterpart native shells drive through `invoke`, with pull-based
  * events as a JSON array string.
  */
@@ -1478,15 +1471,15 @@ public interface JsonVaultSessionInterface {
      * Start an asynchronous sync cycle on the session worker thread;
      * returns the job id for [`Self::poll_job`]/[`Self::cancel_job`].
      */
-    fun `syncStart`(`credentials`: Credentials?): kotlin.ULong
+    fun `syncStart`(`credentials`: VaultCredentials?): kotlin.ULong
     
     companion object
 }
 
 /**
  * JSON-dispatch session handle: a UniFFI object wrapping
- * `vault_client::VaultSession`. The typed session surface stays
- * available from `vault-client`; this wrapper is the JSON-shaped
+ * `vault_client::VaultSession` (plain Rust in `vault-client`; the
+ * foreign surface lives only here). This wrapper is the JSON-shaped
  * counterpart native shells drive through `invoke`, with pull-based
  * events as a JSON array string.
  */
@@ -1624,7 +1617,7 @@ open class JsonVaultSession: Disposable, AutoCloseable, JsonVaultSessionInterfac
     @Throws(VaultClientException::class)override fun `invoke`(`command`: kotlin.String, `argsJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_method_jsonvaultsession_invoke(
         it,
         
@@ -1695,14 +1688,14 @@ open class JsonVaultSession: Disposable, AutoCloseable, JsonVaultSessionInterfac
     /**
      * Start an asynchronous sync cycle on the session worker thread;
      * returns the job id for [`Self::poll_job`]/[`Self::cancel_job`].
-     */override fun `syncStart`(`credentials`: Credentials?): kotlin.ULong {
+     */override fun `syncStart`(`credentials`: VaultCredentials?): kotlin.ULong {
             return FfiConverterULong.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_vault_ffi_fn_method_jsonvaultsession_sync_start(
         it,
         
-        FfiConverterOptionalTypeCredentials.lower(`credentials`),_status)
+        FfiConverterOptionalTypeVaultCredentials.lower(`credentials`),_status)
 }
     }
     )
@@ -1723,7 +1716,7 @@ open class JsonVaultSession: Disposable, AutoCloseable, JsonVaultSessionInterfac
      */
     @Throws(VaultClientException::class) fun `create`(`root`: kotlin.String, `remoteUrl`: kotlin.String?): JsonVaultSession {
             return FfiConverterTypeJsonVaultSession.lift(
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_constructor_jsonvaultsession_create(
     
         
@@ -1740,7 +1733,7 @@ open class JsonVaultSession: Disposable, AutoCloseable, JsonVaultSessionInterfac
      */
     @Throws(VaultClientException::class) fun `open`(`root`: kotlin.String): JsonVaultSession {
             return FfiConverterTypeJsonVaultSession.lift(
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_constructor_jsonvaultsession_open(
     
         
@@ -2000,6 +1993,201 @@ public object FfiConverterTypeVaultCredentials: FfiConverterRustBuffer<VaultCred
 
 
 
+
+/**
+ * Foreign-boundary error: one variant per `docs/api.md` code so
+ * Kotlin/Swift callers match exhaustively instead of string-matching.
+ * This type lives here (not in `vault-client`, which is binding-free)
+ * because this crate is the sole owner of the foreign surface; the
+ * plain Rust error inside `vault-client` stays `ClientError`.
+ */
+sealed class VaultClientException: kotlin.Exception() {
+    
+    class Auth(
+        
+        val `detail`: kotlin.String
+        ) : VaultClientException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class Vault(
+        
+        val `detail`: kotlin.String
+        ) : VaultClientException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class PathEscape(
+        
+        val `detail`: kotlin.String
+        ) : VaultClientException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class InvalidInput(
+        
+        val `detail`: kotlin.String
+        ) : VaultClientException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class Io(
+        
+        val `detail`: kotlin.String
+        ) : VaultClientException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class Internal(
+        
+        val `detail`: kotlin.String
+        ) : VaultClientException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class Stale(
+        
+        val `detail`: kotlin.String
+        ) : VaultClientException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+
+    
+
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<VaultClientException> {
+        override fun lift(error_buf: RustBuffer.ByValue): VaultClientException = FfiConverterTypeVaultClientError.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVaultClientError : FfiConverterRustBuffer<VaultClientException> {
+    override fun read(buf: ByteBuffer): VaultClientException {
+        
+
+        return when(buf.getInt()) {
+            1 -> VaultClientException.Auth(
+                FfiConverterString.read(buf),
+                )
+            2 -> VaultClientException.Vault(
+                FfiConverterString.read(buf),
+                )
+            3 -> VaultClientException.PathEscape(
+                FfiConverterString.read(buf),
+                )
+            4 -> VaultClientException.InvalidInput(
+                FfiConverterString.read(buf),
+                )
+            5 -> VaultClientException.Io(
+                FfiConverterString.read(buf),
+                )
+            6 -> VaultClientException.Internal(
+                FfiConverterString.read(buf),
+                )
+            7 -> VaultClientException.Stale(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: VaultClientException): ULong {
+        return when(value) {
+            is VaultClientException.Auth -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is VaultClientException.Vault -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is VaultClientException.PathEscape -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is VaultClientException.InvalidInput -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is VaultClientException.Io -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is VaultClientException.Internal -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is VaultClientException.Stale -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+        }
+    }
+
+    override fun write(value: VaultClientException, buf: ByteBuffer) {
+        when(value) {
+            is VaultClientException.Auth -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is VaultClientException.Vault -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is VaultClientException.PathEscape -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is VaultClientException.InvalidInput -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is VaultClientException.Io -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is VaultClientException.Internal -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is VaultClientException.Stale -> {
+                buf.putInt(7)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
+
+
+
+
 /**
  * @suppress
  */
@@ -2025,38 +2213,6 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeCredentials: FfiConverterRustBuffer<Credentials?> {
-    override fun read(buf: ByteBuffer): Credentials? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeCredentials.read(buf)
-    }
-
-    override fun allocationSize(value: Credentials?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeCredentials.allocationSize(value)
-        }
-    }
-
-    override fun write(value: Credentials?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeCredentials.write(value, buf)
         }
     }
 }
@@ -2324,28 +2480,13 @@ public object FfiConverterSequenceTypeSearchMatch: FfiConverterRustBuffer<List<S
 
 
 
-
-
-
-
-
-object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandler<VaultClientException> {
-    override fun lift(error_buf: RustBuffer.ByValue): VaultClientException =
-        uniffi.vault_client.VaultClientException.ErrorHandler.lift(
-            RustBufferVaultClientError.ByValue().apply {
-                capacity = error_buf.capacity
-                len = error_buf.len
-                data = error_buf.data
-            }
-        )
-}
         /**
          * Free-function JSON entry point for stateless commands. See the
          * module docs for the blocking contract and argument/result shapes.
          */
     @Throws(VaultClientException::class) fun `vaultInvoke`(`command`: kotlin.String, `argsJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_vault_invoke(
     
         
@@ -2403,7 +2544,7 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
 
     @Throws(VaultClientException::class) fun `noteDelete`(`root`: kotlin.String, `path`: kotlin.String)
         = 
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_note_delete(
     
         
@@ -2415,7 +2556,7 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
 
     @Throws(VaultClientException::class) fun `noteList`(`root`: kotlin.String): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_note_list(
     
         
@@ -2427,7 +2568,7 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
 
     @Throws(VaultClientException::class) fun `noteRead`(`root`: kotlin.String, `path`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_note_read(
     
         
@@ -2440,7 +2581,7 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
 
     @Throws(VaultClientException::class) fun `noteWrite`(`root`: kotlin.String, `path`: kotlin.String, `content`: kotlin.String, `base`: kotlin.String?)
         = 
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_note_write(
     
         
@@ -2454,7 +2595,7 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
 
     @Throws(VaultClientException::class) fun `searchNotes`(`root`: kotlin.String, `query`: kotlin.String, `limit`: kotlin.UInt): List<SearchHit> {
             return FfiConverterSequenceTypeSearchHit.lift(
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_search_notes(
     
         
@@ -2468,7 +2609,7 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
 
     @Throws(VaultClientException::class) fun `vaultCloneUrl`(`root`: kotlin.String, `remoteUrl`: kotlin.String, `credentials`: VaultCredentials?): SyncResult {
             return FfiConverterTypeSyncResult.lift(
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_vault_clone_url(
     
         
@@ -2482,7 +2623,7 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
 
     @Throws(VaultClientException::class) fun `vaultCreate`(`root`: kotlin.String, `remoteUrl`: kotlin.String?): kotlin.String {
             return FfiConverterString.lift(
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_vault_create(
     
         
@@ -2506,7 +2647,7 @@ object VaultClientExceptionExternalErrorHandler : UniffiRustCallStatusErrorHandl
 
     @Throws(VaultClientException::class) fun `vaultSync`(`root`: kotlin.String, `credentials`: VaultCredentials?): SyncResult {
             return FfiConverterTypeSyncResult.lift(
-    uniffiRustCallWithError(VaultClientExceptionExternalErrorHandler) { _status ->
+    uniffiRustCallWithError(VaultClientException) { _status ->
     UniffiLib.uniffi_vault_ffi_fn_func_vault_sync(
     
         

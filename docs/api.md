@@ -51,7 +51,7 @@ at `error` level with the span context. Verbosity is controlled by `RUST_LOG` (d
 
 Native shells without generated per-command bindings drive the same contract through
 `core/vault-ffi/src/dispatch.rs`: the free function
-`vault_invoke(command, args_json) -> Result<String, VaultClientError>` for stateless
+`vault_invoke(command, args_json) -> Result<String, vault_ffi::VaultClientError>` for stateless
 commands, and `JsonVaultSession` (`open`/`create`/`root`/`invoke`/`poll_events_json`/
 `sync_start`/`poll_job`/`cancel_job`) wrapping `vault_client::VaultSession`. The table
 routes only to `vault_client::ops` / `VaultSession`; results are the DTOs' `Serialize`

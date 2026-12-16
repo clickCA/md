@@ -6679,6 +6679,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "uniffi",
  "vault-client",
  "vault-core",
