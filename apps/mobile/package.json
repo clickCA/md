@@ -13,10 +13,10 @@
     "bundle:webview-editor": "node src/editor/bundle-webview.mjs"
   },
   "dependencies": {
-    "@codemirror/commands": "^6.11.1",
-    "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.15",
+    "@codemirror/view": "^6.44.2",
     "@md/shared": "workspace:*",
     "@ronradtke/react-native-markdown-display": "9.0.3",
     "@shopify/flash-list": "2.3.3",
@@ -28,7 +28,7 @@
     "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
     "expo-image-picker": "~58.0.10",
-    "expo-linking": "58.0.13",
+    "expo-linking": "58.0.17",
     "expo-router": "58.1.0",
     "expo-secure-store": "58.0.4",
     "expo-share-intent": "9.0.0",
@@ -48,20 +48,20 @@
   },
   "devDependencies": {
     "@babel/core": "^7.26.4",
-    "@babel/runtime": "^7.26.4",
+    "@babel/runtime": "^8.1.5",
     "@react-native/metro-config": "0.88.2",
     "@types/jest": "^30.0.0",
     "@types/node": "26.6.12",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-test-renderer": "^19.3.1",
     "babel-preset-expo": "58.0.30",
     "esbuild": "^0.28.2",
     "jest": "^30.0.0",
     "jest-expo": "58.0.16",
-    "oxlint": "^1.90.0",
-    "prettier": "^3.9.10",
+    "oxlint": "^1.97.0",
+    "prettier": "^3.10.2",
     "react-test-renderer": "19.3.1",
-    "tailwindcss": "3.4.17",
+    "tailwindcss": "4.3.5",
     "typescript": "^7.0.2"
   }
 }
