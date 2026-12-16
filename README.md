@@ -46,9 +46,9 @@ tools/                    ← Rust codegen + local release assembler
 docs/  bench/             ← docs and perf budget
 ```
 
-Every folder carries its own `README.md` explaining what belongs
-there — start with `apps/README.md` / `core/README.md` for the two
-halves. ADR for the app split:
+Each app, package, and crate group carries a `README.md` explaining
+what belongs there — start with `apps/README.md` / `core/README.md`
+for the two halves. ADR for the app split:
 `docs/adr/2026-12-14-tauri-desktop-native-android.md`; folder placement:
 `docs/adr/2026-12-14-repository-layout.md`; layering rules:
 `docs/ARCHITECTURE.md`.
