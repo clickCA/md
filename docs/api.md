@@ -49,22 +49,25 @@ at `error` level with the span context. Verbosity is controlled by `RUST_LOG` (d
 
 ## JSON dispatcher (`vault-ffi`)
 
-Native shells without generated per-command bindings drive the same contract through
-`core/vault-ffi/src/dispatch.rs`: the free function
+`core/vault-ffi` is a first-class adapter, not a mobile-only shim: it exposes the
+full mobile command set through one JSON dispatcher in
+`core/vault-ffi/src/dispatch.rs` — the free function
 `vault_invoke(command, args_json) -> Result<String, vault_ffi::VaultClientError>` for stateless
 commands, and `JsonVaultSession` (`open`/`create`/`root`/`invoke`/`poll_events_json`/
-`sync_start`/`poll_job`/`cancel_job`) wrapping `vault_client::VaultSession`. The table
+`sync_start`/`poll_job`/`cancel_job`) wrapping `vault_client::VaultSession`. The Expo
+mobile app reaches it through its local Expo module
+(`apps/mobile/modules/vault-ffi/`, JS adapter in `apps/mobile/src/lib/ipc.ts`);
+there are no generated per-command bindings. The table
 routes only to `vault_client::ops` / `VaultSession`; results are the DTOs' `Serialize`
 shapes below (identical to Tauri's by construction), `void` commands return `null`, and
 errors use the codes above — unknown command → `internal`, malformed `args_json` →
 `invalid-input`. Arguments are a JSON object with the Tauri argument names (`dir`
 required statelessly; `root` accepted as an alias; session `invoke` ignores `dir`).
 
-Covered so far (the commands the FFI exported before the dispatcher, plus the
-vault-manager/folder/links set and the sync-options/file-image set): `vault_make`,
-`vault_probe`, `vault_status`, `note_list`, `note_read`, `note_write`, `note_delete`,
-`note_move`, `search_notes` (optional `limit`), `vault_sync`, `vault_clone`
-(`{dir, remoteUrl?, credentials?}` → `Sync`, or the manager shape
+Covered mobile command set (36 commands, exactly the table in `dispatch.rs`):
+`vault_make`, `vault_probe`, `vault_status`, `note_list`, `note_read`, `note_write`,
+`note_delete`, `note_move`, `search_notes` (optional `limit`), `vault_sync`,
+`vault_clone` (`{dir, remoteUrl?, credentials?}` → `Sync`, or the manager shape
 `{home, url, name?, credentials?}` → `VaultInfo`), `vault_path` (`{dir, path}` →
 `string`), `folder_create` (`{dir, path}` → `null`; a blank `path` is
 `invalid-input`), `broken_links` (`{dir}` → `BrokenLink[]`),
@@ -72,21 +75,15 @@ vault-manager/folder/links set and the sync-options/file-image set): `vault_make
 `invalid-input`), `vault_sync_from` (`{dir, remote, credentials?}` → `Sync`; a
 missing/blank `remote` name is `invalid-input`), `read_file_bytes`
 (`{dir, path}` → base64 `string`, capped — see [Files & images](#files--images)),
-and `save_image` (`{dir, data, ext}` → vault-relative `string`).
-vault-manager/folder/links set): `vault_make`, `vault_probe`, `vault_status`,
-`note_list`, `note_read`, `note_write`, `note_delete`, `note_move`, `search_notes`
-(optional `limit`), `vault_sync`, `vault_clone` (`{dir, remoteUrl?, credentials?}` →
-`Sync`, or the manager shape `{home, url, name?, credentials?}` → `VaultInfo`),
-`vault_path` (`{dir, path}` → `string`), `folder_create` (`{dir, path}` → `null`;
-a blank `path` is `invalid-input`), `broken_links` (`{dir}` → `BrokenLink[]`),
-and the git set (`git_state_cmd`/`git_branches`/`git_remotes` `{dir}` →
+and `save_image` (`{dir, data, ext}` → vault-relative `string`). The git set:
+`git_state_cmd`/`git_branches`/`git_remotes` `{dir}` →
 `GitState`/`Branches`/`Remotes`; `git_action` `{dir, action, credentials?}` →
 `GitState`; `git_branch_create`/`git_branch_switch` `{dir, name}` →
 `Branches`/`GitState`; `git_remote_add` `{dir, name, url}`,
 `git_remote_remove`/`git_remote_set_primary` `{dir, name}`, and
 `git_remote_rename` `{dir, from, to}` → `Remotes`; a blank
 `action`/`name`/`url`/`from`/`to` is `invalid-input`, deeper failures keep the
-engine's codes — e.g. a dirty-tree switch refusal is `vault`).
+engine's codes — e.g. a dirty-tree switch refusal is `vault`. The history set:
 `note_history` (`{dir, path, limit?}` → `HistoryEntry[]`), `vault_history`
 (`{dir, limit?}` → `Commit[]`), `note_revision` (`{dir, path, oid, change}` →
 `{content}`), `note_restore` (`{dir, path, oid, change}` → `null`), and
@@ -94,6 +91,14 @@ engine's codes — e.g. a dirty-tree switch refusal is `vault`).
 edits are pending — see History below). In session `invoke` the history
 commands bind to the session root like the other vault-bound commands, and
 restores mark the session dirty so they sync forward like any write.
+
+**Desktop-only, never exported on this surface:** `agent_detect`, `agent_run`,
+`agent_stop`, `ai_text`, `ai_ask`, and `ai_stop` exist only as Tauri commands
+(`apps/desktop/src-tauri/src/commands/agent.rs` and `ai.rs`) spawning the user's
+own coding-agent CLIs. They are not in the dispatcher table; dispatching them —
+or any other uncovered command, such as `note_snapshot`/`note_statuses`/
+`note_base`, which remain Tauri/web surfaces — is an unknown command →
+`internal`.
 The shell-specific commands take the base directory explicitly on this surface —
 the native module owns the sandbox path: `vaults_home` and `default_vault_dir`
 take `{baseDir}` (`base`/`dir`/`root` accepted as aliases) and return
@@ -139,9 +144,10 @@ main thread. Session events drain as a JSON array of
   (a repo with no commits) clones successfully the way `git clone` does. Auth
   failures surface as `auth` so the UI prompts for credentials and retries.
 - **Mobile vaults:** desktop keeps the single `default_vault_dir` + native folder
-  picker. On Android/iOS the app is sandboxed (scoped storage forbids raw-path
-  access; SAF `content://` URIs are unusable by the std::fs engine), so the UI
-  uses `vaults_home`/`vault_list`/`vault_clone` and never shows a folder dialog.
+  picker. In the Expo mobile app the vaults live in the app sandbox (Android
+  scoped storage forbids raw-path access; SAF `content://` URIs are unusable by
+  the std::fs engine), so the UI uses `vaults_home`/`vault_list`/`vault_clone`
+  and never shows a folder dialog.
 - **Threading:** every command that touches disk, git, or SQLite is `async` and
   runs on the async runtime's blocking pool (`commands::blocking`). Non-async
   Tauri commands execute inline on the main thread — a slow fetch there would
@@ -411,7 +417,8 @@ config; Quire never holds API keys.
 ## Boundary rules
 
 1. All cross-boundary DTOs are camelCase and defined once per side
-   (`core/vault-client/src/dto.rs` ⇄ `packages/ui/src/types.ts`).
+   (`core/vault-client/src/dto.rs` ⇄ `packages/shared/src/types.ts`, consumed
+   by `@md/ui` and the mobile app through `@md/shared`).
 2. The UI never touches the filesystem or Git directly — every effect goes through a
    command listed here (Tauri plugins for dialogs/opener/clipboard-manager/updater/process
    are the only exceptions). The agent commands spawn the user's _own_ coding-agent CLI as an
