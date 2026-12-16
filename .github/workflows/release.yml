@@ -87,7 +87,7 @@ jobs:
           prerelease: true
 
   android:
-    name: Android native (debug APK)
+    name: Mobile Android native (debug APK)
     runs-on: ubuntu-latest
     environment: release
     needs: create-release
@@ -97,26 +97,33 @@ jobs:
       NDK_VERSION: 27.2.12479018
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;${{ env.NDK_VERSION }}
+          packages: platform-tools platforms;android-37 build-tools;37.0.0 ndk;${{ env.NDK_VERSION }}
       - name: Select the NDK
         run: echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@1.99.1
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
       - name: Build native APK
-        run: make android-app
+        run: make mobile-app
       - name: Wait for the release, then upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          APK=apps/android/app/build/outputs/apk/debug/app-debug.apk
+          APK=apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
           cp "$APK" md-android-arm64-native-debug.apk
           for _ in $(seq 1 60); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 10; done
