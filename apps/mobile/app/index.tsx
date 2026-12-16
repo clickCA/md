@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, useColorScheme, View } from "react-native";
 
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import { NotebookText } from "lucide-react-native";
 
 import {
@@ -30,6 +30,7 @@ function errorLine(error: unknown): string {
 }
 
 export default function Index() {
+  const router = useRouter();
   const theme = themeForScheme(useColorScheme());
   const [lines, setLines] = useState<string[]>(["starting…"]);
   const [notes, setNotes] = useState<string[]>([]);
@@ -192,6 +193,13 @@ export default function Index() {
         invoke(&apos;note_list&apos;) over libvault_ffi.so · vault: {dirRef.current ?? "…"}
       </Text>
 
+      <View className="mt-3">
+        <SpikeButton
+          label="Open shell-feel spike (#129)"
+          onPress={() => router.push("/shell-spike")}
+        />
+      </View>
+
       <View className="mt-4 flex-row gap-2">
         <SpikeButton label="Refresh notes" disabled={busy} onPress={() => void refreshNotes()} />
         <SpikeButton
@@ -265,11 +273,11 @@ export default function Index() {
 
 function SpikeButton({
   label,
-  disabled,
+  disabled = false,
   onPress,
 }: {
   label: string;
-  disabled: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   return (
