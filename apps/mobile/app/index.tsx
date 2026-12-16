@@ -205,6 +205,9 @@ export default function Index() {
           </Pressable>
 
           <View className="mt-1 flex-1 px-1.5">
+            <View className="h-8 flex-row items-center pl-2">
+              <Text className="font-ui-medium text-xs text-muted-foreground">Vault</Text>
+            </View>
             <NoteList
               key={mgr.dir}
               dir={mgr.dir}
