@@ -61,7 +61,7 @@ export function HistoryScreen({
           accessibilityState={{ selected: history.scope === "note" }}
           disabled={!path}
           onPress={() => history.setScope("note")}
-          className={`h-9 rounded-md border border-border px-3 ${
+          className={`h-9 items-center justify-center rounded-md border border-border px-3 ${
             history.scope === "note" ? "bg-accent" : "bg-card"
           } ${!path ? "opacity-40" : ""}`}
         >
@@ -72,7 +72,7 @@ export function HistoryScreen({
           accessibilityLabel="Vault history scope"
           accessibilityState={{ selected: history.scope === "vault" }}
           onPress={() => history.setScope("vault")}
-          className={`h-9 rounded-md border border-border px-3 ${
+          className={`h-9 items-center justify-center rounded-md border border-border px-3 ${
             history.scope === "vault" ? "bg-accent" : "bg-card"
           }`}
         >
