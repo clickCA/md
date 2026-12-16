@@ -118,6 +118,16 @@ Dispositions (fill only when something is ❌):
 a failure, never a success. A green CI badge does not by itself satisfy this
 scorecard.
 
+## Desktop updater signing
+
+The Release desktop job passes `TAURI_SIGNING_PRIVATE_KEY` (repo secret;
+move it to the `release` environment with the other secrets above) to
+`tauri-action` with `includeUpdaterJson: true`, so signed updater artifacts
+and `latest.json` matching the committed `plugins.updater.pubkey` are
+uploaded (see `docs/adr/2026-11-06-auto-update.md` for key custody). Local
+`make desktop-build` stays unsigned unless a signing-key env is set
+(RUNNING.md §2).
+
 ## Version convention
 
 - **Artifacts carry numeric semver** (`0.1.0`).

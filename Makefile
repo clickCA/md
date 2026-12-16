@@ -49,8 +49,13 @@ dev-web: ## Run the browser (web/PWA) build of the app (http://localhost:1421)
 desktop: ## Run the Tauri desktop app in dev (same React UI, native Rust shell; http://localhost:1420)
 	$(PNPM) --filter md-desktop exec tauri dev
 
-desktop-build: ## Build the Tauri desktop bundle for this OS (target/release/bundle/)
-	$(PNPM) --filter md-desktop exec tauri build
+desktop-build: ## Build the Tauri desktop bundle for this OS (signed only when TAURI_SIGNING_PRIVATE_KEY is set)
+	@if [ -n "$${TAURI_SIGNING_PRIVATE_KEY:-}$${TAURI_PRIVATE_KEY:-}" ]; then \
+	  $(PNPM) --filter md-desktop exec tauri build; \
+	else \
+	  echo "desktop-build: no updater signing key set — unsigned bundles (--no-sign)"; \
+	  $(PNPM) --filter md-desktop exec tauri build --no-sign; \
+	fi
 
 lint: lint-js lint-rust ## Lint JS and Rust
 

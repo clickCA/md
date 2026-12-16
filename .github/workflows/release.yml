@@ -79,6 +79,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
           projectPath: apps/desktop
           tagName: ${{ github.ref_name }}
@@ -86,6 +87,7 @@ jobs:
           releaseBody: "See the release notes."
           releaseDraft: false
           prerelease: true
+          includeUpdaterJson: true
 
   android:
     name: Mobile Android native (debug APK)
