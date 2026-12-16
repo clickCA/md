@@ -43,6 +43,12 @@ export default function NoteRoute() {
     },
     [router],
   );
+  const onEdit = useCallback(
+    (target: string, dir: string) => {
+      router.push({ pathname: "/editor", params: dir ? { path: target, dir } : { path: target } });
+    },
+    [router],
+  );
 
   const onInsertImage = useCallback(async (): Promise<string | null> => {
     const inserted = await insertImageFromPicker(defaultInsertImageDeps, { dir: dirParam });
@@ -60,6 +66,7 @@ export default function NoteRoute() {
       onOpenSource={onOpenSource}
       onInsertImage={onInsertImage}
       onOpenHistory={onOpenHistory}
+      onEdit={onEdit}
     />
   );
 }

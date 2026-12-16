@@ -2,12 +2,13 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { Link, useRouter } from "expo-router";
-import { Menu, NotebookText } from "lucide-react-native";
+import { Menu, NotebookText, Plus } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVault } from "@md/shared";
 
 import { registerMobileSharedHosts } from "../src/lib/sharedHost";
 import { NoteList } from "../src/notes/NoteList";
+import { newNotePath } from "../src/notes/newNotePath";
 import { useNoteList } from "../src/notes/useNoteList";
 import { AppDrawer } from "../src/shell/AppDrawer";
 import { useTheme } from "../src/theme/ThemeProvider";
@@ -126,6 +127,23 @@ export default function Index() {
         <Text className="ml-2 flex-1 text-lg font-semibold text-foreground" numberOfLines={1}>
           {vaultName || "md"}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New note"
+          onPress={() =>
+            router.push({
+              pathname: "/editor",
+              params: { path: newNotePath(noteList.notes), dir: mgr.dir, new: "1" },
+            })
+          }
+          className="p-2"
+          style={({ pressed }) => [
+            { borderRadius: 24 },
+            pressed && { backgroundColor: theme.accent },
+          ]}
+        >
+          <Plus color={theme.foreground} size={22} />
+        </Pressable>
       </View>
 
       {errorLine ? (
