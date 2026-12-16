@@ -2,7 +2,7 @@
 
 The same React UI as desktop, running in a browser with the Tauri boundary
 swapped for TypeScript. Built by `vite.config.ts` (`--mode web`, port 1421)
-into `dist-web/`. See `docs/WEB.md`.
+into `dist-web/`. See `docs/RUNNING.md` §1 (boundary swap, storage, degrades).
 
 | Path           | What                                                                                                                                                                                   |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

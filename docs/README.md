@@ -7,7 +7,6 @@
 | `ARCHITECTURE.md` | Layering rules + repository layout (authoritative) |
 | `RUNNING.md` | How to run each app locally (ports, prereqs, troubleshooting) |
 | `RUN-PRODUCT.md` | Product tour: patch-to-running walkthrough + feature tour |
-| `WEB.md` | Web PWA layout, boundary swap, what degrades in-browser |
 | `RELEASING.md` | Shipping checklist (promote → tag → release workflow) |
 | `NATIVE_PLAN.md` | Superseded 2026-12-14 pointer (history in git) |
 | `PRODUCT_REQUIREMENTS.md` | REL-1…REL-12 reliability guarantees gating every app |

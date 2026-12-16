@@ -45,13 +45,39 @@ make dev        # alias: make dev-web
 - Open **http://localhost:1421** — use `localhost`, not `127.0.0.1`: the dev
   server binds IPv6 `::1` only, so `127.0.0.1:1421` refuses the connection.
 - This is the shared React UI on the OPFS browser backend. Vaults live in
-  the browser profile; git sync/history are degraded in-browser (see
-  `docs/WEB.md`). For real git sync use the desktop app (§2) or Android (§4).
+  the browser profile; git sync/history are degraded in-browser (below).
+  For real git sync use the desktop app (§2) or Android (§4).
 - Stop: `Ctrl+C`. Port 1421 is strict — if it is taken, the server exits
   with an error instead of picking another port; free the port and retry.
 
 Production bundle: `make build-web` → `apps/web/dist-web`, served by
 the Cloudflare Worker (`make deploy-web`) or any static host.
+`make test-web` runs the backend unit tests; `make web-smoke` boots the
+built PWA in Chromium and creates a vault end to end.
+`pnpm --filter md-web deploy:web:check` does a wrangler dry run without
+publishing (deploy itself needs `wrangler login` once).
+
+### How the web boundary swap works
+
+The UI calls `invoke("command", args)` from `@tauri-apps/api/core`. The web
+Vite config aliases that module to `apps/web/src/tauri/core.ts`, whose
+`invoke` dispatches to handlers registered by
+`apps/web/src/backend/commands.ts`. No UI call site changes; the same alias
+trick covers the opener/dialog/clipboard/updater/process plugins.
+`isWeb` in `packages/ui/src/lib/platform.ts` (true only under `--mode web`)
+selects the sandboxed vault manager instead of the native folder picker.
+
+Works: vault create/open/list, note CRUD/move, folders, snapshot, full-scan
+search, broken-link report, image save, file bytes, remote URL management,
+selective-sync setting, PWA install/offline shell. Degrades with a typed
+error (or empty result): git sync/history/restore, clone, branch operations,
+agent runs and inline AI (they execute local CLIs). The browser vault is
+local to one browser profile; use the native app for git sync.
+
+Storage: notes are plain files in OPFS under `/vaults/<name>`;
+registry/settings/remotes use `localStorage` keys prefixed `md.web.`;
+the service-worker shell cache is `md-web-v1`. Decision record:
+`docs/adr/2026-12-08-web-pwa-on-workers.md`.
 
 ## 2. Desktop (Tauri) — the local app
 
