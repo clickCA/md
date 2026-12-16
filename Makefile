@@ -24,7 +24,7 @@ BENCH_WORDS ?= 120
 ANDROID_AVD    ?= mdtest35
 ANDROID_SERIAL ?= emulator-5554
 
-.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust build-ffi android-ffi-lib android-app android-run android-emulator android-emulator-stop mobile-app mobile-run mobile-dev generate generate-check release-local \
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust build-ffi android-ffi-lib android-app android-run android-emulator android-emulator-stop mobile-ffi mobile-app mobile-run mobile-dev generate generate-check release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-mobile test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
@@ -87,8 +87,19 @@ test-js: ## Vitest, single run (UI browser suite + web backend suite)
 test-web: ## Browser-vault backend tests for the web build (Vitest, node)
 	$(PNPM) --filter md-web test:web
 
-test-mobile: ## jest-expo smoke test for the Expo scaffold (runs in make check)
+test-mobile: ## jest-expo smoke + ipc tests; plus the JVM glue test when the local Android toolchain is present
 	$(PNPM) --filter md-mobile test
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; \
+	  if [ -n "$${JAVA_HOME:-}" ] && [ -n "$${ANDROID_HOME:-}" ]; then \
+	    $(CARGO) build -q -p vault-ffi && \
+	    $(PNPM) --filter md-mobile exec expo prebuild --platform android --no-install && \
+	    cd apps/mobile/android && ./gradlew :vault-ffi:testDebugUnitTest -PvaultFfiJnaPath="$${CARGO_TARGET_DIR:-$(CURDIR)/target}/debug" --console=plain; \
+	  else \
+	    echo "test-mobile: skipping JVM glue test (~/Android/env.sh present but JAVA_HOME/ANDROID_HOME unset)"; \
+	  fi; \
+	else \
+	  echo "test-mobile: no ~/Android/env.sh — skipping JVM glue test (the jest run above still covers the JS adapter)"; \
+	fi
 
 test-rust: ## cargo test over the workspace
 	$(CARGO) test --workspace
@@ -222,7 +233,31 @@ android-emulator-stop: ## Stop the Android emulator gracefully (ANDROID_SERIAL=e
 	done; \
 	echo "android-emulator-stop: still shutting down — check '$$ADB devices'" >&2; exit 1
 
-mobile-app: ## Build the Expo-flavoured debug APK (prebuild + Gradle; JDK 17 + Android SDK)
+# mobile-ffi mirrors android-ffi-lib's NDK shim technique, generalized
+# over both ABIs the Expo app ships: arm64-v8a (devices) and x86_64 (the
+# Linux emulator, so dev builds need no arm64 translation). The .so
+# files land in the vault-ffi module's staging folder, which the
+# withVaultFfi config plugin copies into the app's jniLibs at prebuild.
+mobile-ffi: ## Cross-build libvault_ffi.so (arm64 + x86_64) into the vault-ffi module staging folder — needs Android SDK/NDK
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; fi; \
+	[ -n "$${NDK_HOME:-}" ] || { echo "mobile-ffi: set NDK_HOME (or create ~/Android/env.sh)" >&2; exit 1; }; \
+	TC="$$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" && \
+	SHIMS="$$HOME/.cache/md/android-shims" && mkdir -p "$$SHIMS" && \
+	for spec in "aarch64-linux-android arm64-v8a" "x86_64-linux-android x86_64"; do \
+	  set -- $$spec; triple="$$1"; abi="$$2"; suffix=$$(printf '%s' "$$triple" | tr '-' '_'); \
+	  for tool in clang clang++; do \
+	    printf '#!/bin/sh\nexec %s/%s21-%s "$$@"\n' "$$TC" "$$triple" "$$tool" > "$$SHIMS/$$triple-$$tool"; \
+	    chmod +x "$$SHIMS/$$triple-$$tool"; \
+	  done && \
+	  for tool in ar ranlib nm strip objcopy as ld; do ln -sf "$$TC/llvm-$$tool" "$$SHIMS/$$triple-$$tool"; done && \
+	  env "PATH=$$SHIMS:$$PATH" "CC_$$suffix=$$SHIMS/$$triple-clang" "AR_$$suffix=$$SHIMS/$$triple-ar" "RUSTFLAGS=-C linker=$$SHIMS/$$triple-clang" \
+	    $(CARGO) build --release -p vault-ffi --target "$$triple" && \
+	  mkdir -p "apps/mobile/modules/vault-ffi/nativeLibs/$$abi" && \
+	  cp "$${CARGO_TARGET_DIR:-target}/$$triple/release/libvault_ffi.so" "apps/mobile/modules/vault-ffi/nativeLibs/$$abi/" || exit 1; \
+	done && \
+	echo "mobile-ffi: staged libvault_ffi.so (arm64-v8a, x86_64) into apps/mobile/modules/vault-ffi/nativeLibs/"
+
+mobile-app: mobile-ffi ## Build the Expo-flavoured debug APK (engine .so + prebuild + Gradle; JDK 17 + Android SDK)
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
 	$(PNPM) --filter md-mobile exec expo prebuild --platform android --no-install && \
 	cd apps/mobile/android && ./gradlew :app:assembleDebug --console=plain
@@ -243,12 +278,12 @@ generate: ## Regenerate design tokens and UniFFI Kotlin bindings
 	$(CARGO) run -q -p md-codegen tokens
 	$(CARGO) build -q -p vault-ffi
 	$(CARGO) run -q -p vault-ffi --bin uniffi-bindgen -- generate \
-	  --library target/debug/libvault_ffi.so --language kotlin \
-	  --out-dir apps/android/generated/kotlin-bindings
+	  --library $${CARGO_TARGET_DIR:-target}/debug/libvault_ffi.so --language kotlin \
+	  --out-dir apps/mobile/generated/kotlin-bindings
 
 generate-check: ## Fail when generated outputs drift from their sources
 	$(MAKE) generate
-	@drift="$$(git status --porcelain -- apps/android/generated packages/ui/src/tokens.generated.css)"; \
+	@drift="$$(git status --porcelain -- apps/mobile/generated apps/android/generated packages/ui/src/tokens.generated.css)"; \
 	if [ -n "$$drift" ]; then echo "generated outputs drift:"; echo "$$drift"; exit 1; fi; \
 	echo "generated outputs in sync"
 

@@ -11,6 +11,8 @@ on:
     paths:
       - "core/**"
       - "apps/android/**"
+      - "apps/mobile/generated/**"
+      - "apps/mobile/modules/**"
       - "contracts/**"
       - "tools/**"
       - ".github/workflows/android-ci.yml"
@@ -21,6 +23,8 @@ on:
     paths:
       - "core/**"
       - "apps/android/**"
+      - "apps/mobile/generated/**"
+      - "apps/mobile/modules/**"
       - "contracts/**"
       - "tools/**"
       - ".github/workflows/android-ci.yml"
@@ -62,7 +66,7 @@ jobs:
       - name: Regenerate generated outputs
         run: make generate
       - name: Generated outputs are in sync
-        run: git diff --exit-code -- apps/android/generated
+        run: git diff --exit-code -- apps/mobile/generated apps/android/generated
 
   android:
     name: Android (Compose + engine .so)

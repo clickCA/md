@@ -4,12 +4,21 @@
     "strict": true,
     "jsx": "react-jsx",
     "jsxImportSource": "nativewind",
-    "types": ["jest", "nativewind/types"],
+    "types": ["jest", "node", "nativewind/types"],
     "paths": {
       "@/*": ["./*"]
     }
   },
-  "include": ["app", "__tests__", "app.config.ts", "expo-env.d.ts", ".expo/types/**/*.ts"],
+  "include": [
+    "app",
+    "src",
+    "modules",
+    "plugins",
+    "__tests__",
+    "app.config.ts",
+    "expo-env.d.ts",
+    ".expo/types/**/*.ts"
+  ],
   "exclude": [
     "node_modules",
     "babel.config.js",

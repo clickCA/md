@@ -1,6 +1,20 @@
 import TestRenderer from "react-test-renderer";
 import type { ReactTestRendererJSON } from "react-test-renderer";
 
+// The spike screen drives the vault-ffi native module on mount; in
+// Jest there is no native side, so resolve harmless promises instead.
+jest.mock("../modules/vault-ffi/src/VaultFfiModule", () => ({
+  __esModule: true,
+  default: {
+    invoke: jest.fn(async () => "[]"),
+    sessionOpen: jest.fn(async (root: string) => root),
+    sessionInvoke: jest.fn(async () => "null"),
+    sessionClose: jest.fn(async () => undefined),
+    defaultVaultDir: jest.fn(() => "/data/files/vaults/default"),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
+}));
+
 import Index from "../app/index";
 
 type JsonNode = ReactTestRendererJSON | ReactTestRendererJSON[] | string | null;

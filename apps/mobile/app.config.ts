@@ -25,5 +25,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-router",
     "expo-dev-client",
     ["expo-build-properties", { android: { minSdkVersion: 24 } }],
+    // #126: stage libvault_ffi.so into jniLibs + JNA dep at prebuild.
+    "./plugins/withVaultFfi",
   ],
 });
