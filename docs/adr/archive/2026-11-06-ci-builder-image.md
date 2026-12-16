@@ -1,5 +1,7 @@
 # ADR: Linux CI runs inside a baked builder image (no apt on the runner)
 
+> Archived 2026-12-16: superseded — see docs/adr/README.md index.
+
 Date: 2026-11-06
 Status: superseded — see `docs/adr/2026-12-13-remove-ci-builder-image.md`
 Scope: CI/build infra (docker/ci/, .github/workflows/docker-ci.yml, ci.yml, release.yml)

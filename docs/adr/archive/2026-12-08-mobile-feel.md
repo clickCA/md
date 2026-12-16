@@ -1,5 +1,7 @@
 # ADR: Mobile feel is shell polish + haptics, not a UI framework
 
+> Archived 2026-12-16: superseded — see docs/adr/README.md index. Gesture/CSS spec now in docs/ARCHITECTURE.md; haptics half superseded (#159).
+
 Date: 2026-12-08
 Status: accepted
 Scope: `legacy/tauri-app/src/index.css`, `legacy/tauri-app/src/lib/haptics.ts`,

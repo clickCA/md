@@ -4,7 +4,7 @@ Date: 2026-12-13
 Status: accepted
 Scope: CI/build infra (docker/ci/, .github/workflows/docker-ci.yml, ci.yml,
 nightly.yml, Makefile). Supersedes
-`docs/adr/2026-11-06-ci-builder-image.md`.
+`docs/adr/archive/2026-11-06-ci-builder-image.md`.
 
 ## Context
 
