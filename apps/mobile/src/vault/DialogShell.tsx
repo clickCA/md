@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
 
 import { useRegisterOverlay } from "../shell/OverlayStackProvider";
+import { useTheme } from "../theme/ThemeProvider";
 
 // Overlay registration makes system back close topmost-first.
 export function DialogShell({
@@ -26,14 +27,16 @@ export function DialogShell({
       animationType="fade"
       onRequestClose={() => onOpenChange(false)}
     >
-      <View className="flex-1 items-center justify-center bg-black/50 px-4">
+      {/* Web Modal: bg-background/50 backdrop + a popover card capped at
+          86dvh that scrolls instead of clipping. */}
+      <View className="flex-1 items-center justify-center bg-background/50 px-4">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Dismiss dialog"
           className="absolute inset-0"
           onPress={() => onOpenChange(false)}
         />
-        <View className="w-full max-w-sm rounded-xl border border-border bg-popover p-4">
+        <View className="max-h-[86%] w-full max-w-sm rounded-lg border border-border bg-popover p-4 text-popover-foreground">
           {children}
         </View>
       </View>
@@ -56,25 +59,27 @@ export function DialogActions({
   onClose: () => void;
   closeLabel?: string;
 }) {
+  const { theme } = useTheme();
   return (
     <View className="mt-4 flex-row justify-end gap-2">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={closeLabel}
         onPress={onClose}
-        className="rounded-md px-2.5 py-1"
+        className="justify-center rounded-md px-2.5 py-2"
+        style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
       >
-        <Text className="text-xs text-foreground">{closeLabel}</Text>
+        <Text className="font-ui text-xs text-foreground">{closeLabel}</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={primaryLabel}
         disabled={primaryDisabled}
         onPress={onPrimary}
-        className={`flex-row items-center gap-1 rounded-md bg-primary px-2.5 py-1 ${primaryDisabled ? "opacity-40" : ""}`}
+        className={`flex-row items-center gap-1 rounded-md bg-primary px-2.5 py-2 ${primaryDisabled ? "opacity-40" : ""}`}
       >
         {primaryIcon}
-        <Text className="text-xs font-medium text-primary-foreground">{primaryLabel}</Text>
+        <Text className="font-ui text-xs text-primary-foreground">{primaryLabel}</Text>
       </Pressable>
     </View>
   );

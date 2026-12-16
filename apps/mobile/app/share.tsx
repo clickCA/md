@@ -77,11 +77,11 @@ export default function ShareScreen() {
     <ScrollView className="flex-1 bg-background px-4 pt-12">
       <View className="flex-row items-center">
         <Share2 color={theme.primary} size={28} />
-        <Text className="ml-2 text-2xl font-semibold text-foreground">
+        <Text className="ml-2 font-ui-semibold text-lg text-foreground">
           Share-in capture (#128 spike)
         </Text>
       </View>
-      <Text className="mt-1 text-muted-foreground">
+      <Text className="mt-1 font-ui text-sm text-muted-foreground">
         {hasShareIntent
           ? (error ?? "shared text received — review, then save as a note")
           : "No share intent yet. From another app: Share → md (text/plain or text/markdown)."}
@@ -89,24 +89,25 @@ export default function ShareScreen() {
 
       {sharedText ? (
         <>
-          <Text className="mt-5 font-semibold text-foreground">Shared text</Text>
-          <Text className="mt-1 text-foreground">{sharedText}</Text>
+          <Text className="mt-5 font-ui-semibold text-sm text-foreground">Shared text</Text>
+          <Text className="mt-1 font-ui text-sm text-foreground">{sharedText}</Text>
         </>
       ) : (
         <>
-          <Text className="mt-5 font-semibold text-foreground">Text to capture</Text>
+          <Text className="mt-5 font-ui-semibold text-sm text-foreground">Text to capture</Text>
           <TextInput
             value={manualText}
             onChangeText={setManualText}
             multiline
             accessibilityLabel="Text to capture"
             placeholder="Type or paste markdown to save as a note"
-            className="mt-1 min-h-24 rounded-lg border border-border bg-background px-3 py-2 text-foreground"
+            placeholderTextColor={theme["muted-foreground"]}
+            className="mt-1 min-h-24 rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground"
           />
         </>
       )}
 
-      <Text className="mt-4 font-semibold text-foreground">Vault path</Text>
+      <Text className="mt-4 font-ui-semibold text-sm text-foreground">Vault path</Text>
       <TextInput
         value={path}
         onChangeText={setPath}
@@ -114,7 +115,8 @@ export default function ShareScreen() {
         autoCorrect={false}
         accessibilityLabel="Vault path"
         placeholder="inbox/share-….md"
-        className="mt-1 rounded-lg border border-border bg-background px-3 py-2 text-foreground"
+        placeholderTextColor={theme["muted-foreground"]}
+        className="mt-1 rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground"
       />
 
       <View className="mt-5 flex-row flex-wrap gap-2">
@@ -122,9 +124,9 @@ export default function ShareScreen() {
         <SpikeButton label="Back" disabled={busy} onPress={() => router.back()} />
       </View>
 
-      <Text className="mt-5 font-semibold text-foreground">Log</Text>
+      <Text className="mt-5 font-ui-semibold text-sm text-foreground">Log</Text>
       {lines.map((line, index) => (
-        <Text key={`${index}-${line}`} className="text-muted-foreground">
+        <Text key={`${index}-${line}`} className="font-code text-xs text-muted-foreground">
           {line}
         </Text>
       ))}
@@ -146,9 +148,9 @@ function SpikeButton({
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      className={`rounded-lg bg-primary px-3 py-2 ${disabled ? "opacity-50" : ""}`}
+      className={`h-10 flex-row items-center rounded-md bg-primary px-3 ${disabled ? "opacity-40" : ""}`}
     >
-      <Text className="font-medium text-primary-foreground">{label}</Text>
+      <Text className="font-ui-medium text-sm text-primary-foreground">{label}</Text>
     </Pressable>
   );
 }
