@@ -70,6 +70,11 @@ via `make test-mobile`.
   grouped by path with highlighted snippets; a tap opens `/note` with
   `path` + `line`, which the reader (#145) consumes as `targetLine`
   for its initial scroll chunk).
+- `app/history.tsx` + `src/history/` — history screen (#150): note and
+  vault scopes over `note_history`/`vault_history`, a revision diffed
+  against the current note with native diff rows (shared `@md/shared`
+  diff), and confirmed `note_restore`/`vault_restore` (the engine's
+  `stale` guard against unsaved edits surfaces inline — sync first).
 - `app/dev.tsx` — engine-bridge dev screen (#126) kept reachable for
   debugging the vault-ffi module and native integrations.
 - `src/shell/AppDrawer.tsx` + `drawerMath.ts` — native drawer
