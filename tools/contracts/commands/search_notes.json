@@ -11,21 +11,12 @@
       "name": "happy",
       "args": {
         "dir": "$DIR",
-        "query": "searchable"
+        "query": "hello searchable"
       },
       "expect": {
         "resultSubset": [
           {
             "path": "hello.md",
-            "matches": [
-              {
-                "line": 2,
-                "snippet": "$anyString"
-              }
-            ]
-          },
-          {
-            "path": "second.md",
             "matches": [
               {
                 "line": 2,

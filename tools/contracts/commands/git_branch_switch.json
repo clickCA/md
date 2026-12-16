@@ -8,7 +8,9 @@
     "sync": true,
     "branches": [
       "feature"
-    ]
+    ],
+    "remoteUrl": "$REMOTE",
+    "remoteNotes": {}
   },
   "cases": [
     {

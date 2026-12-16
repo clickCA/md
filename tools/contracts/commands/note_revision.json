@@ -6,7 +6,9 @@
       "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
       "second.md": "second note\nsearchable again\n"
     },
-    "sync": true
+    "sync": true,
+    "remoteUrl": "$REMOTE",
+    "remoteNotes": {}
   },
   "cases": [
     {

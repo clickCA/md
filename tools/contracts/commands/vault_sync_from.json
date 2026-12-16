@@ -2,10 +2,7 @@
   "command": "vault_sync_from",
   "description": "Happy path needs a seeded secondary bare remote; web has no git fetch, so its case is the typed vault error.",
   "setup": {
-    "notes": {
-      "hello.md": "# Corpus\nhello searchable\nsee [[ghost]]\n",
-      "second.md": "second note\nsearchable again\n"
-    },
+    "notes": {},
     "secondaryRemoteNotes": {
       "shared.md": "from secondary\n"
     },

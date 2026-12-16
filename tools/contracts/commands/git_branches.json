@@ -1,6 +1,13 @@
 {
   "command": "git_branches",
-  "setup": {},
+  "setup": {
+    "notes": {
+      "hello.md": "branches\n"
+    },
+    "remoteUrl": "$REMOTE",
+    "remoteNotes": {},
+    "sync": true
+  },
   "cases": [
     {
       "name": "happy",
