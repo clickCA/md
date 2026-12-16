@@ -24,7 +24,9 @@ use std::time::{Duration, Instant};
 
 use vault_core::Vault;
 
-use crate::dto::{ConflictDto, SearchHitDto, StatusDto, SyncDto};
+use crate::dto::{
+    CommitDto, ConflictDto, HistoryEntryDto, RevisionDto, SearchHitDto, StatusDto, SyncDto,
+};
 use crate::{ClientError, ClientResult, Credentials};
 
 /// Debounce between the last local write and an auto-sync tick
@@ -511,6 +513,48 @@ impl SessionCore {
 
     pub fn search_inner(&self, query: &str) -> ClientResult<Vec<SearchHitDto>> {
         crate::ops::search_notes(&self.root, query)
+    }
+
+    pub fn note_history_inner(
+        &self,
+        path: &str,
+        limit: Option<u32>,
+    ) -> ClientResult<Vec<HistoryEntryDto>> {
+        crate::ops::note_history(&self.root, path, limit)
+    }
+
+    pub fn vault_history_inner(&self, limit: Option<u32>) -> ClientResult<Vec<CommitDto>> {
+        crate::ops::vault_history(&self.root, limit)
+    }
+
+    pub fn note_revision_inner(
+        &self,
+        path: &str,
+        oid: &str,
+        change: &str,
+    ) -> ClientResult<RevisionDto> {
+        crate::ops::note_revision(&self.root, path, oid, change)
+    }
+
+    /// Restore one revision through the normal write path; the restore
+    /// is a new pending change, so the session goes dirty and the
+    /// watcher snapshot tracks the restored file (no false external).
+    pub fn note_restore_inner(&self, path: &str, oid: &str, change: &str) -> ClientResult<()> {
+        crate::ops::note_restore(&self.root, path, oid, change)?;
+        self.mark_dirty();
+        self.refresh_snapshot_entry(path);
+        Ok(())
+    }
+
+    /// Snapshot restore; the `ops` clean-tree guard refuses with
+    /// `stale` while unsaved edits are pending. A successful restore
+    /// writes many files: mark dirty so the next tick syncs them and
+    /// rescan the watcher snapshot so they are not seen as external.
+    pub fn vault_restore_inner(&self, oid: &str) -> ClientResult<()> {
+        crate::ops::vault_restore(&self.root, oid)?;
+        self.mark_dirty();
+        self.refresh_snapshot();
+        Ok(())
     }
 
     /// One sync cycle on the held vault handle. Emits Fetching →
