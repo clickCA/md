@@ -1,54 +1,24 @@
 /**
  * Inline AI (selection text operations) — wire types + thin invoke wrappers.
- * Contract: docs/api.md § Inline AI (text); DTOs mirror `commands/ai.rs`.
+ * Contract: docs/api.md § Inline AI (text); DTOs mirror `commands/ai.rs`
+ * and live in `@md/shared` (the injected-transport IPC contract).
  *
  * The inline surface NEVER modifies the vault: `ai_text` returns a candidate
  * replacement string and the editor decides what happens to it (diff preview
  * → accept/reject), per ADR 2026-11-06-inline-ai-surface.md.
  */
 
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { getIpc, type AiEvent, type AiTextArgs, type AiTextResult } from "@md/shared";
 import type { AgentProviderId, AgentProviderInfo } from "@/lib/agent";
 
-/** One streamed chunk from the running CLI (reply text or diagnostics). */
-export type AiEvent = { kind: "output"; stream: "stdout" | "stderr"; text: string };
-
-export interface AiTextResult {
-  status: "done" | "cancelled" | "timeout";
-  text: string;
-  durationMs: number;
-}
-
-export interface AiTextArgs {
-  dir: string;
-  provider: AgentProviderId;
-  instruction: string;
-  /** Note content fenced off as data (the selection being rewritten). */
-  context?: string;
-  /** Called per streamed stdout chunk while the run is in flight. */
-  onChunk?: (text: string) => void;
-}
+export type { AiEvent, AiTextArgs, AiTextResult };
 
 export async function runAiText(args: AiTextArgs): Promise<AiTextResult> {
-  const channel = new Channel<AiEvent>();
-  channel.onmessage = (event) => {
-    if (event.kind === "output" && event.stream === "stdout") args.onChunk?.(event.text);
-  };
-  return invoke<AiTextResult>("ai_text", {
-    dir: args.dir,
-    provider: args.provider,
-    instruction: args.instruction,
-    options: { context: args.context },
-    onEvent: channel,
-  });
+  return getIpc().runAiText(args);
 }
 
 export async function stopAi(): Promise<void> {
-  try {
-    await invoke("ai_stop");
-  } catch {
-    /* never started or already stopped */
-  }
+  return getIpc().stopAi();
 }
 
 /**

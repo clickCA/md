@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { getIpc } from "@md/shared";
 
 /* ── vault image resolution ─────────────────────────────────────────── */
 
@@ -94,7 +94,7 @@ export async function resolveImage(dir: string, src: string): Promise<string> {
   const key = `${dir}|${path}`;
   const hit = imgCache.get(key);
   if (hit) return hit;
-  const b64 = await invoke<string>("read_file_bytes", { dir, path });
+  const b64 = await getIpc().readFileBytes(dir, path);
   const url = `data:${mimeOf(path)};base64,${b64}`;
   imgCache.set(key, url);
   return url;
@@ -130,7 +130,7 @@ export function blobToBase64(blob: Blob): Promise<string> {
  */
 export async function saveImage(dir: string, file: File): Promise<string> {
   const data = await blobToBase64(file);
-  return invoke<string>("save_image", { dir, data, ext: imageExt(file) });
+  return getIpc().saveImageBytes(dir, data, imageExt(file));
 }
 
 /* ── gallery extraction ─────────────────────────────────────────────── */

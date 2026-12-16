@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@md/shared";
 import { AlertTriangle, ArrowRight, FileDiff, Trash2, Undo2 } from "lucide-react";
 import { type DiffRow, diffLines, diffStat, hunkHeader } from "@/lib/diff";
-import { errorMessage } from "@/lib/ipc";
+import { errorMessage } from "@md/shared";
 import { cn } from "@/lib/utils";
 
 interface Conflict {

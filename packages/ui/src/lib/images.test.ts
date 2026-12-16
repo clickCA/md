@@ -1,5 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { invoke } from "@tauri-apps/api/core";
+import { registerInvoke } from "@md/shared";
+
+// `resolveImage` dispatches through the `@md/shared` transport; register a
+// local mock as this suite's transport (overrides the setup.ts default).
+const invoke = vi.fn();
+registerInvoke(invoke);
 import {
   blobToBase64,
   decodeImagePath,
@@ -108,11 +113,11 @@ describe("expandImageEmbeds / extractImages", () => {
 
 describe("resolveImage", () => {
   beforeEach(() => {
-    vi.mocked(invoke).mockReset();
+    invoke.mockReset();
   });
 
   it("reads vault files through the backend as data URLs, decoding %20", async () => {
-    vi.mocked(invoke).mockResolvedValue("QUJD");
+    invoke.mockResolvedValue("QUJD");
     const url = await resolveImage("/vault", "Images/Pasted%20image%201.png");
     expect(invoke).toHaveBeenCalledWith("read_file_bytes", {
       dir: "/vault",
@@ -122,7 +127,7 @@ describe("resolveImage", () => {
   });
 
   it("caches repeated references (backend hit once)", async () => {
-    vi.mocked(invoke).mockResolvedValue("QUJD");
+    invoke.mockResolvedValue("QUJD");
     await resolveImage("/vault", "a.png");
     await resolveImage("/vault", "a.png");
     expect(invoke).toHaveBeenCalledTimes(1);
