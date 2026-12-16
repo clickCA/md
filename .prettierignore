@@ -5,6 +5,8 @@ pnpm-lock.yaml
 docs/adr/
 apps/desktop/src-tauri/
 apps/android/generated/
+apps/mobile/generated/
+apps/mobile/modules/vault-ffi/nativeLibs/
 apps/mobile/android/
 apps/mobile/ios/
 apps/mobile/.expo/
