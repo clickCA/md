@@ -7,6 +7,10 @@ packages:
 
 # supply-chain guard: hold brand-new releases back; listed packages are pinned
 # intentionally (project scaffold or an explicit dependency bump).
+# Native build scripts allowed to run (Metro's @parcel/watcher addon).
+allowBuilds:
+  '@parcel/watcher': true
+
 minimumReleaseAgeExclude:
   - '@vitest/browser-playwright@5.0.5'
   - '@vitest/browser@5.0.5'
@@ -19,3 +23,7 @@ minimumReleaseAgeExclude:
   - '@astrojs/internal-helpers@0.13.1'
   - '@astrojs/markdown-satteri@0.4.7'
   - astro@7.4.7
+  # Expo SDK 58 scaffold pins (#123): newest verified releases at scaffold
+  # time, auto-excluded by pnpm for being inside the minimumReleaseAge window.
+  - lucide-react-native@1.92.0
+  - react-native-worklets@0.14.2

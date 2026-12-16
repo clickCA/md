@@ -17,7 +17,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: "com.clickca.md",
-    edgeToEdgeEnabled: true,
+    // Edge-to-edge: SDK 58 targets Android 16 (targetSdk 36), where the
+    // platform makes edge-to-edge the default; SDK 58's config types no
+    // longer expose the earlier `edgeToEdgeEnabled` opt-in flag.
   },
   plugins: [
     "expo-router",
