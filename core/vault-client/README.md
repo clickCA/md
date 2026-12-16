@@ -12,9 +12,12 @@ shells (`src-tauri` commands and `vault-ffi` are thin delegates here).
 | `src/lib.rs` | Exports + `ClientError` classification |
 
 This crate is binding-free: no foreign-function derives or scaffolding
-live here. Desktop (Tauri) consumes ops/session in-process; Android
-goes through `core/vault-ffi` — its JSON dispatcher
-(`vault_invoke` / `JsonVaultSession`) and typed exports over these
-same ops/session methods, with generated Kotlin bindings in
-`apps/mobile/generated/kotlin-bindings/`. Rename DTO fields/codes only
+live here. Desktop (Tauri) consumes ops/session in-process; the Expo
+mobile app goes through `core/vault-ffi` via its local Expo module
+(`apps/mobile/modules/vault-ffi/`) — the JSON dispatcher
+(`vault_invoke` / `JsonVaultSession`) and typed md-syntax exports over
+these same ops/session methods, with generated Kotlin bindings in
+`apps/mobile/generated/kotlin-bindings/`. The agent/AI commands are
+the exception: they live in the Tauri shell only and never enter this
+crate or the dispatcher. Rename DTO fields/codes only
 in lockstep with `docs/api.md`.
