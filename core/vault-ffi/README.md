@@ -9,6 +9,7 @@ must invoke off the main thread).
 | --- | --- |
 | `src/lib.rs` | Stateless ops (create/probe/clone, note CRUD, search, sync) mirroring `docs/api.md` |
 | `src/uniffi_api.rs` | UniFFI-exported free functions + error mapping to `VaultClientError` |
+| `src/dispatch.rs` | JSON dispatcher: `vault_invoke(command, args_json)` + `JsonVaultSession` (`invoke`/`open`/`create`/`root`/`poll_events_json`/`sync_start`/`poll_job`/`cancel_job`) over the same `docs/api.md` shapes Tauri returns |
 | `src/bin/` | `uniffi-bindgen` binary used by the `make generate` target |
 
 Output lands in `apps/android/generated/kotlin-bindings/` (`make generate`,
