@@ -108,6 +108,23 @@ fn remote_url_and_count(v: &Vault) -> ClientResult<VaultInfoDto> {
     })
 }
 
+/// Absolute default vault dir under a shell-owned base (`<base>/vault`,
+/// created on demand) — the `default_vault_dir` Tauri shape. The base is
+/// the shell's app-data/sandbox dir; the engine never derives it.
+pub fn default_vault_dir(base: &Path) -> ClientResult<String> {
+    let dir = vault_dir_in(base, "vault");
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir.to_string_lossy().into_owned())
+}
+
+/// Absolute managed-vaults container under a shell-owned base
+/// (`<base>/vaults`, created on demand) — the `vaults_home` Tauri shape.
+pub fn vaults_home(base: &Path) -> ClientResult<String> {
+    let home = vault_dir_in(base, "vaults");
+    std::fs::create_dir_all(&home)?;
+    Ok(home.to_string_lossy().into_owned())
+}
+
 /// Every vault directly under `home`, sorted by name. Non-vault entries
 /// are skipped (same tolerance as the legacy command).
 pub fn vault_list(home: &Path) -> ClientResult<Vec<VaultInfoDto>> {
