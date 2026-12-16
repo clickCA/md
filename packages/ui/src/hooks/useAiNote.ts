@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Channel, invoke } from "@tauri-apps/api/core";
-import { errorMessage } from "../lib/ipc";
+import { Channel, invoke } from "@md/shared";
+import { errorMessage } from "@md/shared";
 import { buildNoteInstruction, notePathFromContent } from "../lib/ai-note";
 import { AGENT_PROVIDER_KEY, type AgentProviderId, type AgentProviderInfo } from "../lib/agent";
 

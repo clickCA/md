@@ -168,9 +168,15 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@md/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@md/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@tauri-apps/api':
+        specifier: ^2.13.0
+        version: 2.13.0
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.3.3
@@ -211,6 +217,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@md/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@md/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -302,6 +311,9 @@ importers:
       '@lezer/highlight':
         specifier: ^1.2.5
         version: 1.2.5
+      '@md/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0

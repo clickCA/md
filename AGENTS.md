@@ -38,7 +38,8 @@ conflict-copies.
 
 - `apps/` holds only shipping hosts: `desktop` (Tauri), `web` (PWA), `android`,
   and `landing`. `packages/` holds JS workspace libraries with a real consumer
-  (`@md/ui`); shared lint/format/tsconfig lives at the repo root.
+  (`@md/ui`, plus `@md/shared` — the DOM-free IPC contract each host registers
+  its transport into); shared lint/format/tsconfig lives at the repo root.
 - `core/` is the Rust engine. `contracts/` holds hand-maintained non-code
   sources (currently design tokens). `tools/` holds non-shipping generators and
   release tooling (`md-codegen`); `make` stays the only task entry point.

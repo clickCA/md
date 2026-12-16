@@ -32,8 +32,12 @@ classified unauthenticated **or** carries
 and the libgit2 push path maps status-401 / "authentication" failures the same
 way.
 
-The UI resolves all rejections through `src/lib/ipc.ts` (`errorMessage`, `isAuthError`),
+The UI resolves all rejections through `@md/shared` (`errorMessage`, `isAuthError`),
 which also accepts plain-string errors for transport paths outside Tauri's serializer.
+Each host registers its transport (`invoke` + optional `Channel`) with
+`registerInvoke` from `@md/shared` before mounting — desktop passes the real
+Tauri functions, web passes its browser shim; there is no module-swap alias
+for the command boundary anymore.
 
 Every command runs inside a `tracing` span named after the command; failures are logged
 at `error` level with the span context. Verbosity is controlled by `RUST_LOG` (default `info`).

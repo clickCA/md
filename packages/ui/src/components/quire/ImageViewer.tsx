@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@md/shared";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   Check,

@@ -33,6 +33,7 @@
     }
   ],
   "dependencies": {
+    "@md/shared": "workspace:*",
     "@md/ui": "workspace:*"
   },
   "devDependencies": {

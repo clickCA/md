@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@md/shared";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type {
   Branches,
@@ -12,7 +12,7 @@ import type {
   Status,
   SyncResult,
 } from "../types";
-import { errorMessage, isAuthError, isStale } from "../lib/ipc";
+import { errorMessage, isAuthError, isStale } from "@md/shared";
 import { type VaultFile, fileName } from "../lib/vault";
 
 export type SyncPhase = "idle" | "pulling" | "pushing" | "syncing";

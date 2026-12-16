@@ -21,6 +21,10 @@ keep them synchronized.
 - **`packages/ui` is `@md/ui`**, a real workspace package because the same
   React UI has two hosts. Shared JS lint/format/TypeScript config lives at
   the repo root; no extra task runner is introduced.
+- **`packages/shared` is `@md/shared`**, the DOM-free IPC contract package,
+  because it gained a second consumer when the IPC seam became an explicitly
+  injected transport each host registers (desktop Tauri, web shim, and the
+  future mobile module adapter) instead of a Vite module swap.
 - **`core/` is the shared Rust engine** and the future `md-core` extraction
   point. Its crate boundaries and dependency direction are unchanged.
 - **`contracts/` holds hand-maintained, platform-neutral non-code sources**,
