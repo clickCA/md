@@ -288,6 +288,7 @@ async function renderReader(
     onOpenSource?: (source: string, line: number, dir: string) => void;
     onBack?: () => void;
     onOpenExternal?: (url: string) => void;
+    onInsertImage?: () => Promise<string | null>;
   } = {},
 ): Promise<TestRenderer.ReactTestRenderer> {
   markdownCapture.props = null;
@@ -310,6 +311,7 @@ async function renderReader(
             onOpenImage={callbacks.onOpenImage ?? jest.fn()}
             onOpenSource={callbacks.onOpenSource ?? jest.fn()}
             onOpenExternal={callbacks.onOpenExternal ?? jest.fn()}
+            onInsertImage={callbacks.onInsertImage}
           />
         </SafeAreaProvider>
       </ThemeProvider>,
@@ -406,6 +408,29 @@ describe("NoteReader", () => {
     expect(text).toContain("Paragraph 2999.");
     const chunkText = String((markdownCapture.props?.children as string | undefined) ?? "");
     expect(chunkText.split("\n").length).toBeLessThanOrEqual(600);
+    TestRenderer.act(() => tree.unmount());
+  });
+
+  it("insert image calls the caller and shows the returned snippet", async () => {
+    const onInsertImage = jest.fn(async () => "![Shot](<assets/paste-1.png>)");
+    const tree = await renderReader(fakeDeps(), { onInsertImage });
+    await press(tree, "Insert image");
+    expect(onInsertImage).toHaveBeenCalledTimes(1);
+    expect(textOf(tree)).toContain("![Shot](<assets/paste-1.png>)");
+    const snippet = tree.root
+      .findAllByType(Text)
+      .find((node) => node.props.children === "![Shot](<assets/paste-1.png>)");
+    expect(snippet?.props.selectable).toBe(true);
+    TestRenderer.act(() => tree.unmount());
+  });
+
+  it("shows an error notice when image insertion fails", async () => {
+    const onInsertImage = jest.fn(async () => {
+      throw { code: "vault", message: "No vault is open." };
+    });
+    const tree = await renderReader(fakeDeps(), { onInsertImage });
+    await press(tree, "Insert image");
+    expect(textOf(tree)).toContain("[vault] No vault is open.");
     TestRenderer.act(() => tree.unmount());
   });
 

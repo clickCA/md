@@ -87,6 +87,25 @@ describe("vaultsHome / listVaults", () => {
   });
 });
 
+describe("searchNotes", () => {
+  it("trims the query and calls search_notes with dir + query", async () => {
+    const hits = [{ path: "a.md", matches: [{ line: 2, snippet: "kyoto" }] }];
+    const { manager, calls } = recordingManager((command) =>
+      command === "search_notes" ? hits : [],
+    );
+    await expect(manager.searchNotes("/v", "  kyoto ")).resolves.toEqual(hits);
+    expect(calls).toEqual([["search_notes", { dir: "/v", query: "kyoto" }]]);
+  });
+
+  it("returns no hits for a blank query without calling the engine", async () => {
+    const { manager, calls } = recordingManager(() => {
+      throw new Error("engine must not be called");
+    });
+    await expect(manager.searchNotes("/v", "   ")).resolves.toEqual([]);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("createVault", () => {
   it("sanitises the name, joins it under the home, and nulls a blank remote", async () => {
     const { manager, calls } = recordingManager((command) =>
