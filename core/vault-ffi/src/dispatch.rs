@@ -33,7 +33,10 @@
 //! `git_state_cmd`, `git_action`, `git_branches`, `git_branch_create`,
 //! `git_branch_switch`, `git_remotes`, `git_remote_add`,
 //! `git_remote_remove`, `git_remote_rename`,
-//! `git_remote_set_primary`.
+//! `git_remote_set_primary`, plus the vault-independent syntax query
+//! `md_parse_spans` (`{text}` → `md_syntax::SyntaxSpan` array; the
+//! editor spike #130 wired it so native shells can style text from
+//! engine spans without the typed UniFFI surface).
 //!
 //! `vault_clone` takes the FFI shape `{ dir, remoteUrl?, credentials? }`
 //! (explicit destination, like the typed `vault_clone_url` export) and
@@ -135,6 +138,13 @@ struct DirArgs {
     dir: Option<String>,
     #[serde(alias = "url", alias = "remoteUrl")]
     remote_url: Option<String>,
+}
+
+/// `{text}` — `md_parse_spans` input (vault-independent).
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct TextArgs {
+    text: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -261,6 +271,14 @@ fn clone_into_validated(
     // `ops::validate_remote_url`'s `invalid-input` classification.
     vault_core::Vault::validate_remote_url(url).map_err(|e| invalid(format!("{e:#}")))?;
     ops::clone_into(dir, url, credentials)
+}
+
+/// `md_parse_spans` shared by both dispatch tables: pure syntax over
+/// the supplied text (`md_syntax::parse_spans` — the same export the
+/// typed UniFFI surface carries), so it ignores any vault binding.
+fn md_parse_spans_json(command: &str, args: &Value) -> ClientResult<String> {
+    let a: TextArgs = parse_args(command, args)?;
+    to_json(&md_syntax::parse_spans(&a.text))
 }
 
 /// Stateless dispatch: route `command` + JSON-object args to
@@ -443,6 +461,7 @@ fn invoke_stateless(command: &str, args: &Value) -> ClientResult<String> {
             let name = require_nonblank(command, "name", &a.name)?;
             to_json(&ops::git_remote_set_primary(&dir, name)?)
         }
+        "md_parse_spans" => md_parse_spans_json(command, args),
         other => Err(internal(format!("unknown command: {other}"))),
     }
 }
@@ -601,6 +620,7 @@ fn invoke_session(session: &VaultSession, command: &str, args: &Value) -> Client
             let name = require_nonblank(command, "name", &a.name)?;
             to_json(&ops::git_remote_set_primary(&root, name)?)
         }
+        "md_parse_spans" => md_parse_spans_json(command, args),
         other => Err(internal(format!("unknown command: {other}"))),
     }
 }

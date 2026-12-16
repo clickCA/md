@@ -89,4 +89,110 @@ half; the desktop half stands) · **Plan:** `docs/NATIVE_PLAN.md`
 
 ### Shell feel
 
-### Editor feel
+### Editor feel (#130)
+
+Prototypes (dev-only route `apps/mobile/app/editor-spike.tsx`, fake
+documents, not product UI — #155 builds the real editor):
+
+- **(a) Isolated WebView:** `react-native-webview` hosting a minimal
+  CodeMirror 6 bundle (`basicSetup` + Markdown, esbuild-bundled to a
+  613,735-byte iife JS / 614,105-byte HTML string in the generated
+  `src/editor/webviewEditorHtml.ts`; regenerate with
+  `pnpm --filter md-mobile bundle:webview-editor`), wrapped in a
+  native screen with native header/toolbar,
+  `hideKeyboardAccessoryView` and
+  `keyboardDisplayRequiresUserAction={false}`. The issue's context
+  cited webview 14.0.1, but its prop types collapse to `never` under
+  RN 0.88 / TS 7; the spike uses 17.1.0.
+- **(b) Native:** multiline RN `TextInput`, plus a styled preview:
+  nested `<Text>` segments cut from engine spans. To make spans
+  reachable from JS, the vault-ffi JSON dispatcher gained a
+  vault-independent `md_parse_spans {text}` command (both dispatch
+  tables; Rust contract test in `dispatch_tests.rs`). An editable
+  styled native *view* (Android `EditText` reapplying spans per
+  change, preserving IME composition and caret) was **not** built —
+  it is the known main cost of this direction and belongs to #155,
+  not a spike.
+- Both load the same documents from `src/editor/bench.ts`: the
+  1,843-byte small note (every span kind, emoji/ZWJ/accents) and a
+  generated 10,000-line note (612,713 bytes). The screen owns the
+  state and swaps implementations mid-edit; `[editor-spike]` logcat
+  lines + the on-screen stats bar carry handler timings, change
+  counts, selection, keyboard height and span-fetch times.
+
+Measurements actually taken (host, release profiles unless noted):
+
+| Signal | Result |
+| --- | --- |
+| `md_parse_spans` over the dispatcher, 10k lines / 612,713 B / 19,980 spans, ×20, incl. JSON | **median 10.6 ms** (min 9.0, max 14.0) release; 384 ms median in a debug profile — always parse release .so off the JS thread (the Expo module already runs engine calls on its executor) |
+| JS span segmentation (`segmentText`) | small note 0.32 ms; large note 79.6 ms for 9,600 synthetic spans / 19,200 segments (real engine spans ≈2×) — debounced preview only, never per keystroke |
+| WebView editor bundle | 613,735 bytes of JS parsed on every WebView creation, before first paint of the editor |
+| Automated gates | mobile jest 38/38 (bench docs + UTF-16 segmentation incl. ZWJ emoji), vault-ffi dispatch contract test for `md_parse_spans` (stateless + session), `tsc`, oxlint green |
+
+Build-level observations (code-inspected, not device-measured): the
+spike bridge sends the **full document per keystroke** to JS in both
+implementations (WebView `postMessage`; RN controlled `TextInput`
+`onChangeText`) — O(document) per keystroke at 10k lines, so #155
+should keep the native field uncontrolled (`defaultValue` + local
+buffering, JS reads on save/toolbar actions) and a WebView variant
+would need delta messages. The native path gets IME composition,
+autocorrect, cursor handles and selection from the platform text
+view by construction; the WebView path gets rich editing (undo,
+multi-selection, Markdown syntax) from CodeMirror but re-enters the
+keyboard/back/scroll behaviour that killed the earlier WebView app
+(`2026-12-08-mobile-feel.md`) — the exact surface this spike exists
+to measure on a device.
+
+**Unverified (no emulator/device run in this spike):** typing
+latency keystroke→glyph, Gboard/AOSP autocorrect and emoji
+composition, cursor handles, scroll frame stats on the 10k note,
+time-to-open on device, system-back interplay beyond the handler
+logic, keyboard-resize behaviour, and everything on a physical
+arm64 device. The in-screen instrumentation is in place so the
+device session planned with #155 can capture these numbers without
+rebuilding the prototypes (`adb shell screenrecord` +
+`make android-log`); treat the decision below as revisitable if
+that recording contradicts it.
+
+**Decision: native (b) — `TextInput` first, styled native view
+after.** The bar for keeping an isolated WebView editor was high
+(keyboard/typing is a stated pain point), and nothing measured here
+clears it: the WebView costs a 614 KB parse per open plus a
+full-document bridge per keystroke, in exchange for editing
+features whose on-device feel is precisely what remains unverified.
+The native direction's costs are now bounded and mostly proven:
+engine spans reach JS in ~11 ms even at 10k lines, segmentation is
+a debounced-preview cost, and the remaining unknown — an editable
+styled native view — is a contained #155/#156 build inside the
+module, not a shell-wide risk. Default stands: editor v1 ships
+behind the interface below on `TextInput`; if device measurement
+under #155/#157 shows platform-text behaviour unacceptable, the
+interface lets the shell swap implementations without touching
+call sites.
+
+**Editor component interface** (implemented by both prototypes in
+`apps/mobile/src/editor/types.ts`; offsets are UTF-16 code units
+throughout — JS strings, RN selection events, CodeMirror positions
+and `md_parse_spans` all agree):
+
+```ts
+interface EditorSelection { start: number; end: number }
+
+interface EditorProps {
+  value: string;                                   // controlled document
+  onChange(text: string, selection: EditorSelection): void;
+  onSave(base: string): void;                     // host-owned affordance;
+                                                  // base = snapshot at load,
+                                                  // engine write is
+                                                  // note_write{path,content,base}
+                                                  // (`stale` = file moved)
+  selection?: EditorSelection;                     // controlled range
+  onSelectionChange?(selection: EditorSelection): void;
+  autoCorrect?: boolean;
+}
+```
+
+Hosts own saving and pass the loaded base through `onSave(base)`;
+editors never write files themselves. Span styling, when the styled
+view lands, consumes `md_parse_spans` results (`start_utf16` /
+`end_utf16`) debounced off the keystroke path.

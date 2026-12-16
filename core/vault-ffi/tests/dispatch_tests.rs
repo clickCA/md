@@ -1053,3 +1053,49 @@ fn session_dispatch_covers_git_commands() {
         .expect_err("session unknown remote must fail");
     assert_eq!(err.code(), "vault");
 }
+
+#[test]
+fn md_parse_spans_round_trip_stateless_and_session() {
+    // #130: the editor spike styles native text from engine spans over
+    // the JSON dispatcher. Offsets are UTF-16 (JS/RN string indexes).
+    let text = "# Title\n\nSome **bold** text.\n";
+    let spans =
+        call_json("md_parse_spans", json!({ "text": text })).expect("stateless md_parse_spans");
+    let spans = spans.as_array().expect("spans array");
+    assert!(
+        spans
+            .iter()
+            .any(|s| s["kind"] == json!({ "Heading": { "level": 1 } })),
+        "heading span missing: {spans:?}"
+    );
+    let bold = spans
+        .iter()
+        .find(|s| s["kind"] == "Bold")
+        .expect("bold span");
+    assert_eq!(bold["start_utf16"], text.find("**bold**").unwrap());
+    assert_eq!(bold["end_utf16"], text.find("**bold**").unwrap() + 8);
+
+    // Vault-independent: the session table answers it identically.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let remote = make_bare_remote(dir.path());
+    let vault = dir.path().join("vault");
+    call(
+        "vault_make",
+        json!({ "dir": vault.to_str().unwrap(), "remoteUrl": remote.to_str().unwrap() }),
+    )
+    .expect("vault_make");
+    let session =
+        JsonVaultSession::open(vault.to_str().unwrap().to_string()).expect("session open");
+    let raw = session
+        .invoke(
+            "md_parse_spans".to_string(),
+            json!({ "text": text }).to_string(),
+        )
+        .expect("session md_parse_spans");
+    let session_spans: Value = serde_json::from_str(&raw).expect("session spans JSON");
+    assert_eq!(session_spans.as_array().map(|v| v.len()), Some(spans.len()));
+
+    // Missing text defaults to empty (no spans), never an error.
+    let empty = call_json("md_parse_spans", json!({})).expect("empty text");
+    assert_eq!(empty.as_array().map(|v| v.len()), Some(0));
+}
