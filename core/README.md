@@ -48,7 +48,8 @@ Assembles `vault-core` into the full `docs/api.md` surface every shell
 consumes — application assembly belongs here, never in shells
 (`src-tauri` commands and `vault-ffi` are thin delegates). Binding-free:
 no FFI derives here; rename DTO fields/codes only in lockstep with
-`docs/api.md`.
+`docs/api.md`. The agent/AI commands are the exception: they live in
+the Tauri shell only and never enter this crate or the dispatcher.
 
 | Path | What |
 | --- | --- |
@@ -64,9 +65,15 @@ The mobile surface is the JSON dispatcher in `src/dispatch.rs`:
 (`invoke`/`open`/`create`/`root`/`poll_events_json`/`sync_start`/
 `poll_job`/`cancel_job`), routing only to `vault_client::ops` /
 `VaultSession` and returning the same `docs/api.md` shapes Tauri
-returns. Beside it, `src/uniffi_api.rs` carries the typed md-syntax
-exports (`md_parse_spans`, `md_extract_outline`, `md_extract_links`,
-`md_diff_lines`). Every function is synchronous and blocking (disk/Git/
+returns. It exposes the full mobile command set (36 commands; see the
+JSON-dispatcher section of `docs/api.md`). The desktop-only agent/AI
+commands (`agent_detect`, `agent_run`, `agent_stop`, `ai_text`,
+`ai_ask`, `ai_stop`) are never exported here. The Expo mobile app
+consumes this surface through its local Expo module
+(`apps/mobile/modules/vault-ffi/`). Beside it, `src/uniffi_api.rs`
+carries the typed md-syntax exports (`md_parse_spans`,
+`md_extract_outline`, `md_extract_links`, `md_diff_lines`). Every
+function is synchronous and blocking (disk/Git/
 SQLite work); native callers must invoke off the main thread. All
 foreign bindings live in this crate: `vault-client` is binding-free.
 
