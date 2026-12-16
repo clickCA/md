@@ -18,22 +18,32 @@
 //! (`dir`, `path`, `remoteUrl`, `credentials`, …; `root` is accepted as
 //! an alias for `dir`, matching the typed FFI surface). Results are the
 //! JSON serialization of the Tauri return value: DTO objects for
-//! `vault_make`/`vault_status`/`vault_probe`/`vault_sync`/`vault_clone`,
-//! arrays for `note_list`/`search_notes`/`vault_list`/`broken_links`,
-//! a JSON string for `note_read`/`vault_path`/`vaults_home`/
-//! `default_vault_dir`, and `null` for the `void` commands.
+//! `vault_make`/`vault_status`/`vault_set_sync_excluded`/`vault_probe`/
+//! `vault_sync`/`vault_sync_from`/`vault_clone`, arrays for
+//! `note_list`/`search_notes`/`vault_list`/`broken_links`, a JSON string
+//! for `note_read`/`vault_path`/`vaults_home`/`default_vault_dir`/
+//! `read_file_bytes` (base64)/`save_image` (vault-relative path), and
+//! `null` for the `void` commands.
 //!
 //! Covered commands (the ones the FFI exports today plus the
-//! vault-manager/folder/links set and the git set; the remaining
-//! `docs/api.md` surface lands in follow-up issues): `vault_make`,
-//! `vault_probe`, `vault_status`, `note_list`, `note_read`,
-//! `note_write`, `note_delete`, `note_move`, `search_notes`,
-//! `vault_sync`, `vault_clone`, `vaults_home`, `default_vault_dir`,
-//! `vault_list`, `vault_path`, `folder_create`, `broken_links`,
-//! `git_state_cmd`, `git_action`, `git_branches`, `git_branch_create`,
-//! `git_branch_switch`, `git_remotes`, `git_remote_add`,
-//! `git_remote_remove`, `git_remote_rename`,
-//! `git_remote_set_primary`.
+//! vault-manager/folder/links set, the sync-options/file-image set and
+//! the git set; the remaining `docs/api.md` surface lands in follow-up
+//! issues): `vault_make`, `vault_probe`, `vault_status`, `note_list`,
+//! `note_read`, `note_write`, `note_delete`, `note_move`,
+//! `search_notes`, `vault_sync`, `vault_clone`, `vaults_home`,
+//! `default_vault_dir`, `vault_list`, `vault_path`, `folder_create`,
+//! `broken_links`, `vault_set_sync_excluded`, `vault_sync_from`,
+//! `read_file_bytes`, `save_image`, `git_state_cmd`, `git_action`,
+//! `git_branches`, `git_branch_create`, `git_branch_switch`,
+//! `git_remotes`, `git_remote_add`, `git_remote_remove`,
+//! `git_remote_rename`, `git_remote_set_primary`.
+//!
+//! `read_file_bytes` is dispatcher-capped: a file larger than
+//! [`MAX_READ_FILE_BYTES`] (25 MiB) is refused with `invalid-input`
+//! before it is read/base64-encoded for the JSON transport (the Tauri
+//! command is uncapped). `save_image` takes `{dir, data, ext}` (base64
+//! `data`, as on Tauri) and returns the vault-relative
+//! `assets/paste-<ms>.<ext>` path, written atomically by the engine.
 //!
 //! `vault_clone` takes the FFI shape `{ dir, remoteUrl?, credentials? }`
 //! (explicit destination, like the typed `vault_clone_url` export) and
@@ -64,6 +74,40 @@ fn invalid(message: impl Into<String>) -> ClientError {
 
 fn internal(message: impl Into<String>) -> ClientError {
     ClientError::internal(message)
+}
+
+/// Size cap for `read_file_bytes` on this JSON surface: files larger
+/// than 25 MiB are refused with `invalid-input` (see module docs and
+/// `docs/api.md` 'Files & images'). Enforced from the file's metadata
+/// before the engine reads and base64-encodes it, so an oversized file
+/// is never loaded into memory for the JSON transport.
+pub const MAX_READ_FILE_BYTES: u64 = 25 * 1024 * 1024;
+
+/// Contained, capped `read_file_bytes`: `ops::vault_path` performs the
+/// vault-core containment check (`path-escape`, incl. symlink hops), then
+/// the size cap is checked from metadata, then the engine reads and
+/// base64-encodes. A post-read length guard covers a file that grows
+/// between the metadata check and the read.
+fn read_file_bytes_capped(dir: &Path, path: &str) -> ClientResult<String> {
+    let abs = ops::vault_path(dir, path)?;
+    let len = std::fs::metadata(&abs)?.len();
+    if len > MAX_READ_FILE_BYTES {
+        return Err(invalid(format!(
+            "read_file_bytes: `{path}` is {len} bytes, exceeding the \
+             {MAX_READ_FILE_BYTES}-byte (25 MiB) limit of the JSON dispatcher"
+        )));
+    }
+    let b64 = ops::read_file_bytes(dir, path)?;
+    // Base64 length for exactly MAX_READ_FILE_BYTES bytes — anything
+    // longer means the file grew past the cap after the metadata check.
+    let max_b64_len = MAX_READ_FILE_BYTES.div_ceil(3) * 4;
+    if b64.len() as u64 > max_b64_len {
+        return Err(invalid(format!(
+            "read_file_bytes: `{path}` exceeds the {MAX_READ_FILE_BYTES}-byte \
+             (25 MiB) limit of the JSON dispatcher"
+        )));
+    }
+    Ok(b64)
 }
 
 /// Parse `args_json` into a JSON object. An empty string and `null`
@@ -250,6 +294,40 @@ struct CloneArgs {
     credentials: Option<Credentials>,
 }
 
+/// `{dir, on}` — `on` is presence-checked: a missing flag must not
+/// silently default to `false` (it would turn selective sync off).
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct SyncExcludedArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    on: Option<bool>,
+}
+
+/// `{dir, remote, credentials?}` — `remote` is a remote *name* (as on
+/// Tauri), not a URL.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct SyncFromArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    remote: String,
+    credentials: Option<Credentials>,
+}
+
+/// `{dir, data, ext}` for `save_image`: `data` is the base64 payload
+/// and `ext` the image extension, exactly as the Tauri command takes
+/// them. Presence-checked (missing either is `invalid-input`); payload
+/// and extension validation itself lives in `ops::save_image`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct SaveImageArgs {
+    #[serde(alias = "root")]
+    dir: Option<String>,
+    data: Option<String>,
+    ext: Option<String>,
+}
+
 /// Validate like the typed `vault_clone_url` export does, then clone
 /// into an explicit destination directory.
 fn clone_into_validated(
@@ -383,6 +461,41 @@ fn invoke_stateless(command: &str, args: &Value) -> ClientResult<String> {
             let a: DirArgs = parse_args(command, args)?;
             let dir = require_dir(command, a.dir)?;
             to_json(&ops::broken_links(&dir)?)
+        }
+        "vault_set_sync_excluded" => {
+            let a: SyncExcludedArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let on =
+                a.on.ok_or_else(|| invalid("vault_set_sync_excluded: missing `on` argument"))?;
+            to_json(&ops::vault_set_sync_excluded(&dir, on)?)
+        }
+        "vault_sync_from" => {
+            let a: SyncFromArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            if a.remote.trim().is_empty() {
+                return Err(invalid("vault_sync_from: missing `remote` argument"));
+            }
+            to_json(&ops::vault_sync_from(
+                &dir,
+                &a.remote,
+                a.credentials.as_ref(),
+            )?)
+        }
+        "read_file_bytes" => {
+            let a: NotePathArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            to_json(&read_file_bytes_capped(&dir, &a.path)?)
+        }
+        "save_image" => {
+            let a: SaveImageArgs = parse_args(command, args)?;
+            let dir = require_dir(command, a.dir)?;
+            let data = a
+                .data
+                .ok_or_else(|| invalid("save_image: missing `data` argument"))?;
+            let ext = a
+                .ext
+                .ok_or_else(|| invalid("save_image: missing `ext` argument"))?;
+            to_json(&ops::save_image(&dir, &data, &ext)?)
         }
         "git_state_cmd" => {
             let a: DirArgs = parse_args(command, args)?;
@@ -551,6 +664,37 @@ fn invoke_session(session: &VaultSession, command: &str, args: &Value) -> Client
         "broken_links" => {
             let _a: DirArgs = parse_args(command, args)?;
             to_json(&ops::broken_links(&root)?)
+        }
+        "vault_set_sync_excluded" => {
+            let a: SyncExcludedArgs = parse_args(command, args)?;
+            let on =
+                a.on.ok_or_else(|| invalid("vault_set_sync_excluded: missing `on` argument"))?;
+            to_json(&ops::vault_set_sync_excluded(&root, on)?)
+        }
+        "vault_sync_from" => {
+            let a: SyncFromArgs = parse_args(command, args)?;
+            if a.remote.trim().is_empty() {
+                return Err(invalid("vault_sync_from: missing `remote` argument"));
+            }
+            to_json(&ops::vault_sync_from(
+                &root,
+                &a.remote,
+                a.credentials.as_ref(),
+            )?)
+        }
+        "read_file_bytes" => {
+            let a: NotePathArgs = parse_args(command, args)?;
+            to_json(&read_file_bytes_capped(&root, &a.path)?)
+        }
+        "save_image" => {
+            let a: SaveImageArgs = parse_args(command, args)?;
+            let data = a
+                .data
+                .ok_or_else(|| invalid("save_image: missing `data` argument"))?;
+            let ext = a
+                .ext
+                .ok_or_else(|| invalid("save_image: missing `ext` argument"))?;
+            to_json(&ops::save_image(&root, &data, &ext)?)
         }
         "git_state_cmd" => {
             let _a: DirArgs = parse_args(command, args)?;
