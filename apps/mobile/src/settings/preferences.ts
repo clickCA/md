@@ -130,13 +130,33 @@ export type SettingsAction =
   | { type: "setCodeSize"; size: number }
   | { type: "resetTypography" };
 
+/** Fill fields the user has not touched yet from the stored values; an
+    edit that raced the async startup read always wins per field. */
+function mergeBeforeHydrate(current: AppPreferences, stored: AppPreferences): AppPreferences {
+  const defaults = DEFAULT_PREFERENCES;
+  return {
+    theme: current.theme === defaults.theme ? stored.theme : current.theme,
+    reader: {
+      size: current.reader.size === defaults.reader.size ? stored.reader.size : current.reader.size,
+      codeSize:
+        current.reader.codeSize === defaults.reader.codeSize
+          ? stored.reader.codeSize
+          : current.reader.codeSize,
+    },
+  };
+}
+
 /** Settings reducer: the single place preference edits are clamped and
     merged, so the provider and the screen cannot disagree. */
 export function settingsReducer(state: SettingsState, action: SettingsAction): SettingsState {
   switch (action.type) {
     case "hydrate":
-      // A user edit that raced the async read wins over the stored value.
-      return state.hydrated ? state : { preferences: action.preferences, hydrated: true };
+      return state.hydrated
+        ? state
+        : {
+            preferences: mergeBeforeHydrate(state.preferences, action.preferences),
+            hydrated: true,
+          };
     case "setTheme":
       return {
         ...state,

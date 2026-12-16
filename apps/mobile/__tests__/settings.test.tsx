@@ -205,6 +205,17 @@ describe("settings reducer and persisted shape (#154)", () => {
     ).toBe("light");
   });
 
+  test("an edit made before the stored values arrive wins per field", () => {
+    const edited = settingsReducer(INITIAL_SETTINGS_STATE, { type: "setTheme", theme: "dark" });
+    const hydrated = settingsReducer(edited, {
+      type: "hydrate",
+      preferences: { theme: "light", reader: { size: 24, codeSize: 16 } },
+    });
+    expect(hydrated.hydrated).toBe(true);
+    // The quick theme tap survives; untouched typography comes from disk.
+    expect(hydrated.preferences).toEqual({ theme: "dark", reader: { size: 24, codeSize: 16 } });
+  });
+
   test("reader sizes are clamped to the typography scale limits", () => {
     const tooBig = settingsReducer(INITIAL_SETTINGS_STATE, { type: "setReaderSize", size: 200 });
     expect(tooBig.preferences.reader.size).toBe(30);
