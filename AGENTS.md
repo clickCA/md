@@ -27,6 +27,9 @@ plain files; syncing is any standard git remote; conflicts become conflict-copie
   | Build | `make build` | `vite build` + `cargo build` |
 
 - `make check` = all of the above. **A change is not done until `make check` is green.**
+- Agent issue loop: `.agents/skills/pick-up-issue/` — "pick up #N" / "pick up next ready issue"
+  implements one `ready-for-agent` issue, opens the PR, waits for CI, and stops; **the human
+  merges** (see `docs/adr/2026-12-15-agent-pick-up-issue-skill.md`).
 - JS: pnpm only, workspace filters (`pnpm --filter md-web …`). Rust: cargo directly
   (`make test-rust` etc. wrap it). Never add npm/yarn scripts.
 
