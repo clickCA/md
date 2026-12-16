@@ -4,8 +4,13 @@ React Native host for `md` on Expo SDK 58 / React Native 0.88, built with
 Continuous Native Generation: the `android/` and `ios/` folders are
 **generated, never committed** (see `.gitignore`). The product app shell
 (#141) is the home route: native drawer, system-back overlay stack,
-safe areas, system theme. Vault screens land on top of it (#143+); the
-engine-bridge spike screen stays reachable at `/dev`.
+safe areas, system theme. The vault manager (#143) sits on top of it:
+first launch shows the welcome screen (create / clone / pick), vaults
+live in the app sandbox (`vaults_home` = `<filesDir>/vaults`, via the
+vault-ffi module's `sandboxDir()`), credentials live only in
+SecureStore and are passed per engine call, and the last vault
+reopens on launch. The engine-bridge spike screen stays reachable at
+`/dev`.
 
 ## Dev-client workflow
 
@@ -39,9 +44,24 @@ via `make test-mobile`.
   safe-area provider, overlay-stack provider, router stack, themed
   status bar. Edge-to-edge is the SDK 58 default; surfaces compensate
   with `useSafeAreaInsets`.
-- `app/index.tsx` — product home (the app shell): safe-area header with
-  the drawer button, placeholder main surface (file tree is #144), and
-  the drawer with placeholder content.
+- `app/index.tsx` — product home: boots through the vault manager
+  (probe last vault → workspace, else welcome), then the #141 shell
+  (safe-area header, drawer with the vault switcher, placeholder main
+  surface — file tree is #144). Registers the `@md/shared` transport +
+  host (`src/lib/sharedHost.ts`) before mounting `useVault`.
+- `src/vault/` — vault-manager screens (#143), RN mirrors of `@md/ui`'s
+  `Welcome.tsx` / `dialogs/{VaultsDialog,AddVaultDialog,CredentialsDialog}.tsx`:
+  `Welcome`, `VaultsDialog`, `AddVaultDialog` (create/clone tabs),
+  `CredentialsDialog`, plus `useVaultManager` (boot/create/clone-auth/
+  adopt state machine) and `DialogShell` (modal sheet registered with
+  the overlay stack for system back). There is no folder-picker
+  `VaultSetupDialog` analogue on mobile — the create tab (name +
+  optional remote, `vault_make` under the sandbox) covers it.
+- `src/lib/vaultManager.ts` — dispatcher ops over the stateless
+  adapter with the mobile argument shapes (`vaults_home {baseDir}`,
+  `vault_list {home}`, `vault_clone {home,url,name?,credentials?}`,
+  `vault_make`, `vault_probe`); last-vault persistence
+  (`md.lastVault` in SecureStore) and probe-gated reopen.
 - `app/dev.tsx` — engine-bridge dev screen (#126) kept reachable for
   debugging the vault-ffi module and native integrations.
 - `src/shell/AppDrawer.tsx` + `drawerMath.ts` — native drawer
