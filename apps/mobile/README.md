@@ -119,6 +119,14 @@ Flows:
   grouped by path with highlighted snippets; a tap opens `/note` with
   `path` + `line`, which the reader (#145) consumes as `targetLine`
   for its initial scroll chunk).
+- `src/palette/` + the header command button — command palette (#147):
+  fuzzy-filtered mobile command set grouped into navigation / note
+  actions / vault actions, note results from the same debounced
+  `search_notes` hook as the drawer search, keyboard-safe bottom sheet
+  registered with the overlay stack. It only lists commands whose
+  target exists on this base (drawer search, vaults, history,
+  new/daily note, refresh, sync now); git, settings and the sync panel
+  join when their screens land (#148/#149/#154).
 - `app/history.tsx` + `src/history/` — history screen (#150): note and
   vault scopes over `note_history`/`vault_history`, a revision diffed
   against the current note with native diff rows (shared `@md/shared`
