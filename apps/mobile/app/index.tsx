@@ -151,6 +151,14 @@ export default function Index() {
         >
           <Text className="text-center text-sm font-medium text-foreground">Switch vault…</Text>
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Vault history"
+          onPress={() => router.push({ pathname: "/history", params: { dir: mgr.dir } })}
+          className="mt-3 rounded-md border border-border bg-card px-3 py-2"
+        >
+          <Text className="text-center text-sm font-medium text-foreground">Vault history</Text>
+        </Pressable>
       </View>
 
       {/* Panel pan fails on vertical pulls; the FlashList scrolls natively. */}
@@ -177,7 +185,7 @@ export default function Index() {
               onRefresh={noteList.refresh}
               onOpenNote={(path) => {
                 setDrawerOpen(false);
-                router.push({ pathname: "/note", params: { path } });
+                router.push({ pathname: "/note", params: { path, dir: mgr.dir } });
               }}
             />
           </View>

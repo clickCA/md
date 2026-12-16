@@ -8,7 +8,7 @@ import { useTheme } from "../src/theme/ThemeProvider";
 
 // Placeholder route until the reader lands (#145).
 export default function NotePlaceholder() {
-  const { path } = useLocalSearchParams<{ path: string }>();
+  const { path, dir } = useLocalSearchParams<{ path: string; dir?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
@@ -32,6 +32,22 @@ export default function NotePlaceholder() {
         {shown}
       </Text>
       <Text className="mt-2 text-sm text-muted-foreground">Note preview is not available yet.</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="View history"
+        onPress={() =>
+          router.push({
+            pathname: "/history",
+            params: {
+              path: shown,
+              ...(typeof dir === "string" && dir ? { dir } : {}),
+            },
+          })
+        }
+        className="mt-4 self-start rounded-md border border-border bg-card px-3 py-2"
+      >
+        <Text className="text-sm font-medium text-foreground">History</Text>
+      </Pressable>
     </View>
   );
 }
