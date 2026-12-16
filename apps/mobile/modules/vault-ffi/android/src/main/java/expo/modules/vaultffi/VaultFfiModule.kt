@@ -4,7 +4,7 @@ import android.util.Log
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import uniffi.vault_client.VaultClientException
+import uniffi.vault_ffi.VaultClientException
 import uniffi.vault_ffi.JsonVaultSession
 import java.io.File
 import java.util.concurrent.Executors

@@ -11,6 +11,10 @@ shells (`src-tauri` commands and `vault-ffi` are thin delegates here).
 | `src/session.rs` | `VaultSession`: events, filesystem watcher, auto-sync, sync jobs (`sync_start`/`poll_job`/`cancel_job`) |
 | `src/lib.rs` | Exports + `ClientError` classification |
 
-Desktop consumes ops/session in-process; Android via UniFFI
-(`apps/mobile/generated/kotlin-bindings/`). Rename DTO fields/codes only in
-lockstep with `docs/api.md`.
+This crate is binding-free: no foreign-function derives or scaffolding
+live here. Desktop (Tauri) consumes ops/session in-process; Android
+goes through `core/vault-ffi` — its JSON dispatcher
+(`vault_invoke` / `JsonVaultSession`) and typed exports over these
+same ops/session methods, with generated Kotlin bindings in
+`apps/mobile/generated/kotlin-bindings/`. Rename DTO fields/codes only
+in lockstep with `docs/api.md`.

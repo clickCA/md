@@ -75,7 +75,9 @@ use serde_json::Value;
 use vault_client::dto::{StatusDto, SyncDto};
 use vault_client::ops;
 use vault_client::session::{JobState, VaultEvent, VaultSession};
-use vault_client::{ClientError, ClientResult, Credentials, VaultClientError};
+use vault_client::{ClientError, ClientResult, Credentials};
+
+use crate::VaultClientError;
 
 fn invalid(message: impl Into<String>) -> ClientError {
     ClientError::invalid_input(message)
@@ -905,11 +907,6 @@ fn event_value(event: &VaultEvent) -> Value {
     }
 }
 
-/// JSON-dispatch session handle: a UniFFI object wrapping
-/// `vault_client::VaultSession`. The typed session surface stays
-/// available from `vault-client`; this wrapper is the JSON-shaped
-/// counterpart native shells drive through `invoke`, with pull-based
-/// events as a JSON array string.
 #[derive(uniffi::Object)]
 pub struct JsonVaultSession {
     inner: Arc<VaultSession>,
@@ -959,8 +956,9 @@ impl JsonVaultSession {
 
     /// Start an asynchronous sync cycle on the session worker thread;
     /// returns the job id for [`Self::poll_job`]/[`Self::cancel_job`].
-    pub fn sync_start(&self, credentials: Option<Credentials>) -> u64 {
-        self.inner.sync_start(credentials)
+    pub fn sync_start(&self, credentials: Option<crate::VaultCredentials>) -> u64 {
+        self.inner
+            .sync_start(crate::to_client_creds(credentials.as_ref()))
     }
 
     /// Poll a sync job as a JSON object string

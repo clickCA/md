@@ -60,6 +60,59 @@ impl std::error::Error for FfiError {}
 
 pub type FfiResult<T> = Result<T, FfiError>;
 
+/// One variant per `docs/api.md` code, for exhaustive foreign matches.
+#[derive(Debug, Clone, thiserror::Error, uniffi::Error)]
+pub enum VaultClientError {
+    #[error("authentication required")]
+    Auth { detail: String },
+    #[error("{detail}")]
+    Vault { detail: String },
+    #[error("{detail}")]
+    PathEscape { detail: String },
+    #[error("{detail}")]
+    InvalidInput { detail: String },
+    #[error("{detail}")]
+    Io { detail: String },
+    #[error("{detail}")]
+    Internal { detail: String },
+    #[error("{detail}")]
+    Stale { detail: String },
+}
+
+impl VaultClientError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Auth { .. } => "auth",
+            Self::Vault { .. } => "vault",
+            Self::PathEscape { .. } => "path-escape",
+            Self::InvalidInput { .. } => "invalid-input",
+            Self::Io { .. } => "io",
+            Self::Internal { .. } => "internal",
+            Self::Stale { .. } => "stale",
+        }
+    }
+}
+
+impl From<vault_client::ClientError> for VaultClientError {
+    fn from(e: vault_client::ClientError) -> Self {
+        match e.code.as_str() {
+            "auth" => Self::Auth { detail: e.message },
+            "path-escape" => Self::PathEscape { detail: e.message },
+            "invalid-input" => Self::InvalidInput { detail: e.message },
+            "io" => Self::Io { detail: e.message },
+            "internal" => Self::Internal { detail: e.message },
+            "stale" => Self::Stale { detail: e.message },
+            _ => Self::Vault { detail: e.message },
+        }
+    }
+}
+
+impl From<anyhow::Error> for VaultClientError {
+    fn from(e: anyhow::Error) -> Self {
+        vault_client::ClientError::from(e).into()
+    }
+}
+
 /// VaultCredentials for one sync/clone call. Used only for the duration of the
 /// call, never persisted or logged (same rule as `docs/api.md`).
 #[derive(Debug, Clone, serde::Deserialize, uniffi::Record)]
@@ -140,7 +193,9 @@ pub struct SearchHit {
 // containment, assembly, and classification live in core/, this crate is
 // only marshalling. No Vault::open, no fs access, no logic here.
 
-fn to_client_creds(credentials: Option<&VaultCredentials>) -> Option<vault_client::Credentials> {
+pub(crate) fn to_client_creds(
+    credentials: Option<&VaultCredentials>,
+) -> Option<vault_client::Credentials> {
     credentials.map(|c| vault_client::Credentials {
         username: c.username.clone(),
         password: c.password.clone(),

@@ -11,9 +11,6 @@ anyhow = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 base64 = "0.23"
 thiserror = "2"
-# Foreign-schema owner: DTOs/session are exported to Kotlin/Swift via
-# vault-ffi's UniFFI scaffolding (see core/vault-ffi/src/uniffi_api.rs).
-uniffi = "0.33"
 
 [dev-dependencies]
 tempfile = { workspace = true }
