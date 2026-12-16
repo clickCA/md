@@ -4,7 +4,7 @@ import "../global.css";
 // module load in the app entry — headless launches mount no components.
 import "../src/lib/backgroundSync";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { Stack, usePathname, useRouter } from "expo-router";
 import { ShareIntentProvider, useShareIntentContext } from "expo-share-intent";
@@ -12,7 +12,7 @@ import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { stagePendingShare, toShareDraft } from "../src/lib/shareCapture";
+import { shareSignature, stagePendingShare, toShareDraft } from "../src/lib/shareCapture";
 import { OverlayStackProvider } from "../src/shell/OverlayStackProvider";
 import { ThemeProvider, useTheme } from "../src/theme/ThemeProvider";
 
@@ -55,12 +55,19 @@ function ShareIntentBridge() {
   const { hasShareIntent, shareIntent } = useShareIntentContext();
   const router = useRouter();
   const pathname = usePathname();
+  const routed = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!hasShareIntent) return;
+    if (!hasShareIntent) {
+      routed.current = null;
+      return;
+    }
     const draft = toShareDraft(shareIntent);
     if (!draft) return;
     stagePendingShare(draft);
+    const signature = shareSignature(draft);
+    if (routed.current === signature) return;
+    routed.current = signature;
     if (pathname !== "/share") router.push("/share");
   }, [hasShareIntent, shareIntent, pathname, router]);
 
