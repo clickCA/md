@@ -238,9 +238,11 @@ mobile-app: mobile-ffi ## Build the Expo-flavoured debug APK (engine .so + prebu
 # Minified (R8), arm64-only release APK. Signs with the CI keystore when
 # ANDROID_KEYSTORE_FILE + the password/alias env vars are set (release.yml),
 # otherwise the template's debug-keystore signing keeps it installable.
+# --no-clean: SDK 58 prebuild defaults to wiping the native project, which
+# would delete the debug APK built just before it in the same CI job.
 mobile-app-release: mobile-ffi ## Build the Expo-flavoured release APK, arm64 only (engine .so + prebuild + Gradle; JDK 17 + Android SDK)
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
-	$(PNPM) --filter md-mobile exec expo prebuild --platform android --no-install && \
+	$(PNPM) --filter md-mobile exec expo prebuild --platform android --no-install --no-clean && \
 	cd apps/mobile/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -PmdAndroidAbis=arm64-v8a --console=plain
 
 mobile-run: mobile-app ## Build + install + launch the Expo app on a connected device/emulator
