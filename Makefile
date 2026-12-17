@@ -24,7 +24,7 @@ BENCH_WORDS ?= 120
 ANDROID_AVD    ?= mdtest35
 ANDROID_SERIAL ?= emulator-5554
 
-.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-app mobile-run mobile-dev mobile-e2e generate generate-check release-local \
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-app mobile-run mobile-dev mobile-e2e mobile-e2e-run generate generate-check release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-mobile test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
@@ -249,7 +249,9 @@ mobile-dev: ## Start the Expo dev server for the dev client (Metro, --dev-client
 
 # Dev-client debug APKs reach the shell only via a Metro server, so this
 # target owns build+install+reverse+Metro+Maestro and tears down on exit.
-mobile-e2e: mobile-app ## Build the debug APK, install it on a booted emulator/device, and run the Maestro flows (apps/mobile/e2e/) against a Metro server this target starts
+mobile-e2e: mobile-app mobile-e2e-run ## Build the debug APK, install it on a booted emulator/device, and run the Maestro flows (apps/mobile/e2e/) against a Metro server this target starts
+
+mobile-e2e-run: ## Install the already-built debug APK and run the Maestro flows (apps/mobile/e2e/) against a Metro server this target starts
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT PATH; fi; \
 	ADB="$${ANDROID_HOME:-$(HOME)/Android/Sdk}/platform-tools/adb"; \
 	[ -x "$$ADB" ] || { echo "mobile-e2e: adb not found at $$ADB — set ANDROID_HOME or create ~/Android/env.sh (see docs/RUNNING.md) " >&2; exit 1; }; \
