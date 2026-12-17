@@ -8,6 +8,7 @@ import {
   FolderClosed,
   Menu,
   NotebookText,
+  Plus,
   Settings,
 } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,6 +18,7 @@ import { toVaultError, vaultIpc } from "../src/lib/ipc";
 import { registerMobileSharedHosts } from "../src/lib/sharedHost";
 import { syncNowWithDefaults } from "../src/lib/syncNow";
 import { NoteList } from "../src/notes/NoteList";
+import { newNotePath } from "../src/notes/newNotePath";
 import { useNoteList } from "../src/notes/useNoteList";
 import { CommandPalette } from "../src/palette/CommandPalette";
 import { buildMobileCommands } from "../src/palette/mobileCommands";
@@ -63,18 +65,12 @@ export default function Index() {
     [mgr.dir, openNote, refreshNotes],
   );
 
-  const createNote = useCallback(async () => {
-    const taken = new Set(notes);
-    let n = 1;
-    while (taken.has(`Untitled ${n}.md`)) n += 1;
-    try {
-      await writeAndOpen(`Untitled ${n}.md`, `# Untitled ${n}\n\n`);
-      setActionLine(null);
-    } catch (e) {
-      const { code, message } = toVaultError(e);
-      setActionLine(`[${code}] ${message}`);
-    }
-  }, [notes, writeAndOpen]);
+  const createNote = useCallback(() => {
+    router.push({
+      pathname: "/editor",
+      params: { path: newNotePath(notes), dir: mgr.dir, new: "1" },
+    });
+  }, [mgr.dir, notes, router]);
 
   const openDailyNote = useCallback(async () => {
     const now = new Date();
@@ -216,6 +212,23 @@ export default function Index() {
         <Text className="ml-1 flex-1 font-ui-medium text-[13px] text-foreground" numberOfLines={1}>
           {vaultName || "md"}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New note"
+          onPress={() =>
+            router.push({
+              pathname: "/editor",
+              params: { path: newNotePath(noteList.notes), dir: mgr.dir, new: "1" },
+            })
+          }
+          className="p-2"
+          style={({ pressed }) => [
+            { borderRadius: 24 },
+            pressed && { backgroundColor: theme.accent },
+          ]}
+        >
+          <Plus color={theme.foreground} size={22} />
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open command palette"
