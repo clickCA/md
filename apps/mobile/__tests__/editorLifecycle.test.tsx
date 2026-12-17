@@ -73,7 +73,7 @@ function mockAppState(): AppStateControl {
   return {
     listeners,
     emit(state) {
-      for (const listener of [...listeners]) listener(state);
+      for (const listener of listeners) listener(state);
     },
   };
 }
