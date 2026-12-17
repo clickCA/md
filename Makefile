@@ -206,34 +206,44 @@ android-emulator-stop: ## Stop the Android emulator gracefully (ANDROID_SERIAL=e
 	done; \
 	echo "android-emulator-stop: still shutting down — check '$$ADB devices'" >&2; exit 1
 
-# mobile-ffi uses the NDK shim technique generalized
-# over both ABIs the Expo app ships: arm64-v8a (devices) and x86_64 (the
-# Linux emulator, so dev builds need no arm64 translation). The .so
-# files land in the vault-ffi module's staging folder, which the
-# withVaultFfi config plugin copies into the app's jniLibs at prebuild.
-mobile-ffi: ## Cross-build libvault_ffi.so (arm64 + x86_64) into the vault-ffi module staging folder — needs Android SDK/NDK
+# mobile-ffi uses the NDK shim technique generalized over the ABIs in
+# ANDROID_ABIS: arm64-v8a (devices) and x86_64 (the Linux emulator, so dev
+# builds need no arm64 translation). The release APK narrows it to
+# arm64-v8a. The .so files land in the vault-ffi module's staging folder,
+# which the withVaultFfi config plugin copies into the app's jniLibs at
+# prebuild. MOBILE_FFI_PROFILE selects the Cargo profile: `android-dev`
+# (no LTO) for the debug-signed APK, `release` for shipped builds.
+ANDROID_ABIS ?= arm64-v8a x86_64
+MOBILE_FFI_PROFILE ?= android-dev
+
+mobile-ffi: ## Cross-build libvault_ffi.so for $(ANDROID_ABIS) into the vault-ffi module staging folder — needs Android SDK/NDK
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; fi; \
 	[ -n "$${NDK_HOME:-}" ] || { echo "mobile-ffi: set NDK_HOME (or create ~/Android/env.sh)" >&2; exit 1; }; \
 	TC="$$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" && \
 	SHIMS="$$HOME/.cache/md/android-shims" && mkdir -p "$$SHIMS" && \
-	for spec in "aarch64-linux-android arm64-v8a" "x86_64-linux-android x86_64"; do \
-	  set -- $$spec; triple="$$1"; abi="$$2"; suffix=$$(printf '%s' "$$triple" | tr '-' '_'); \
+	for abi in $(ANDROID_ABIS); do \
+	  case "$$abi" in \
+	    arm64-v8a) triple=aarch64-linux-android ;; \
+	    x86_64) triple=x86_64-linux-android ;; \
+	    *) echo "mobile-ffi: unsupported ABI '$$abi' (arm64-v8a, x86_64)" >&2; exit 1 ;; \
+	  esac; \
+	  suffix=$$(printf '%s' "$$triple" | tr '-' '_'); \
 	  for tool in clang clang++; do \
 	    printf '#!/bin/sh\nexec %s/%s21-%s "$$@"\n' "$$TC" "$$triple" "$$tool" > "$$SHIMS/$$triple-$$tool"; \
 	    chmod +x "$$SHIMS/$$triple-$$tool"; \
 	  done && \
 	  for tool in ar ranlib nm strip objcopy as ld; do ln -sf "$$TC/llvm-$$tool" "$$SHIMS/$$triple-$$tool"; done && \
 	  env "PATH=$$SHIMS:$$PATH" "CC_$$suffix=$$SHIMS/$$triple-clang" "AR_$$suffix=$$SHIMS/$$triple-ar" "RUSTFLAGS=-C linker=$$SHIMS/$$triple-clang" \
-	    $(CARGO) build --release -p vault-ffi --target "$$triple" && \
+	    $(CARGO) build --profile "$(MOBILE_FFI_PROFILE)" -p vault-ffi --target "$$triple" && \
 	  mkdir -p "apps/mobile/modules/vault-ffi/nativeLibs/$$abi" && \
-	  cp "$${CARGO_TARGET_DIR:-target}/$$triple/release/libvault_ffi.so" "apps/mobile/modules/vault-ffi/nativeLibs/$$abi/" || exit 1; \
+	  cp "$${CARGO_TARGET_DIR:-target}/$$triple/$(MOBILE_FFI_PROFILE)/libvault_ffi.so" "apps/mobile/modules/vault-ffi/nativeLibs/$$abi/" || exit 1; \
 	done && \
-	echo "mobile-ffi: staged libvault_ffi.so (arm64-v8a, x86_64) into apps/mobile/modules/vault-ffi/nativeLibs/"
+	echo "mobile-ffi: staged libvault_ffi.so ($(ANDROID_ABIS), $(MOBILE_FFI_PROFILE)) into apps/mobile/modules/vault-ffi/nativeLibs/"
 
 mobile-app: mobile-ffi ## Build the Expo-flavoured debug APK (engine .so + prebuild + Gradle; JDK 17 + Android SDK)
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
 	$(PNPM) --filter md-mobile exec expo prebuild --platform android --no-install && \
-	cd apps/mobile/android && ./gradlew :app:assembleDebug --console=plain
+	cd apps/mobile/android && ./gradlew :app:assembleDebug -PreactNativeArchitectures=$$(echo $(ANDROID_ABIS) | tr ' ' ',') --console=plain
 
 mobile-run: mobile-app ## Build + install + launch the Expo app on a connected device/emulator
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export ANDROID_HOME ANDROID_SDK_ROOT; fi; \

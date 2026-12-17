@@ -40,3 +40,11 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Debug-APK engine builds (make mobile-app): the APK is debug-signed, so skip
+# the release LTO pass; shipped desktop binaries keep the release profile.
+[profile.android-dev]
+inherits = "release"
+codegen-units = 16
+lto = false
+opt-level = 2
