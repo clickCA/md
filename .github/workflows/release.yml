@@ -43,11 +43,33 @@ jobs:
             gh release create "$TAG" --prerelease --title "md $TAG" --generate-notes
           fi
 
+  frontend:
+    name: Frontend dist (desktop)
+    runs-on: ubuntu-latest
+    needs: create-release
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm --filter md-desktop build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: md-desktop-dist
+          path: apps/desktop/dist
+          retention-days: 1
+
   desktop:
     name: Desktop Tauri bundle (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     environment: release
-    needs: create-release
+    needs: [create-release, frontend]
     if: startsWith(github.ref, 'refs/tags/v')
     strategy:
       fail-fast: false
@@ -76,6 +98,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The frontend was built once in the `frontend` job (OS-independent);
+      # the tauri.release.conf.json override skips tauri's beforeBuildCommand.
+      - uses: actions/download-artifact@v4
+        with:
+          name: md-desktop-dist
+          path: apps/desktop/dist
+
       # Builds the bundle for this runner's OS and uploads it to the
       # GitHub release named by the tag (waits for create-release via needs).
       - uses: tauri-apps/tauri-action@v0
@@ -91,6 +120,7 @@ jobs:
           releaseDraft: false
           prerelease: true
           includeUpdaterJson: true
+          args: --config src-tauri/tauri.release.conf.json
 
   android:
     name: Mobile Android native (debug APK)
@@ -119,12 +149,20 @@ jobs:
         run: echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@1.99.1
         with:
-          targets: aarch64-linux-android,x86_64-linux-android
+          targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mobile/package.json', 'pnpm-lock.yaml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build native APK
-        run: make mobile-app
+        run: make mobile-app ANDROID_ABIS=arm64-v8a MOBILE_FFI_PROFILE=android-dev
       - name: Wait for the release, then upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
