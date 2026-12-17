@@ -18,6 +18,7 @@ import {
   describeBackgroundSyncStatus,
   readBackgroundSyncStatus,
   recordBackgroundSyncRun,
+  runBackgroundSyncOnce,
   setBackgroundSyncEnabled,
   type BackgroundSyncStatus,
 } from "./backgroundSync";
@@ -228,5 +229,87 @@ describe("recordBackgroundSyncRun", () => {
       elapsedMs: 5,
       outcome: { kind: "failed", code: "auth", message: "denied" },
     });
+  });
+});
+
+describe("runBackgroundSyncOnce", () => {
+  const syncOutcome = {
+    action: "pushed",
+    conflictCount: 0,
+    hadCredentials: true,
+    elapsedMs: 4,
+  };
+
+  it("syncs the reopened vault and records the outcome", async () => {
+    const record = jest.fn(async () => undefined);
+    const result = await runBackgroundSyncOnce({
+      reopenLastVault: async () => "/v",
+      hasCredentials: async () => true,
+      sync: async () => syncOutcome,
+      record,
+      now: () => AT,
+    });
+    expect(result).toEqual({
+      ok: true,
+      elapsedMs: 0,
+      outcome: { kind: "synced", action: "pushed" },
+    });
+    expect(record).toHaveBeenCalledWith({
+      at: AT,
+      elapsedMs: 0,
+      outcome: { kind: "synced", action: "pushed" },
+    });
+  });
+
+  it("records a typed failure and tells WorkManager it failed", async () => {
+    const record = jest.fn(async () => undefined);
+    const result = await runBackgroundSyncOnce({
+      reopenLastVault: async () => "/v",
+      hasCredentials: async () => true,
+      sync: async () => {
+        throw { code: "auth", message: "denied" };
+      },
+      record,
+      now: () => AT,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.outcome).toEqual({ kind: "failed", code: "auth", message: "denied" });
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: { kind: "failed", code: "auth", message: "denied" } }),
+    );
+  });
+
+  it("records a skip instead of a silent success when it cannot run", async () => {
+    const record = jest.fn(async () => undefined);
+    const noVault = await runBackgroundSyncOnce({
+      reopenLastVault: async () => null,
+      record,
+      now: () => AT,
+    });
+    expect(noVault).toMatchObject({ ok: true, outcome: { kind: "skipped", reason: "no-vault" } });
+
+    const noCredentials = await runBackgroundSyncOnce({
+      reopenLastVault: async () => "/v",
+      hasCredentials: async () => false,
+      record,
+      now: () => AT,
+    });
+    expect(noCredentials).toMatchObject({
+      ok: true,
+      outcome: { kind: "skipped", reason: "no-credentials" },
+    });
+  });
+
+  it("a failed record never turns the run itself into a failure", async () => {
+    const result = await runBackgroundSyncOnce({
+      reopenLastVault: async () => "/v",
+      hasCredentials: async () => true,
+      sync: async () => syncOutcome,
+      record: async () => {
+        throw new Error("store unavailable");
+      },
+      now: () => AT,
+    });
+    expect(result.ok).toBe(true);
   });
 });
