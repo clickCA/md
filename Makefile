@@ -24,7 +24,7 @@ BENCH_WORDS ?= 120
 ANDROID_AVD    ?= mdtest35
 ANDROID_SERIAL ?= emulator-5554
 
-.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-app mobile-run mobile-dev mobile-e2e mobile-e2e-run generate generate-check release-local stale-refs-check \
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-app mobile-app-release mobile-run mobile-dev mobile-e2e mobile-e2e-run generate generate-check release-local stale-refs-check \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-mobile test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
@@ -234,6 +234,14 @@ mobile-app: mobile-ffi ## Build the Expo-flavoured debug APK (engine .so + prebu
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
 	$(PNPM) --filter md-mobile exec expo prebuild --platform android --no-install && \
 	cd apps/mobile/android && ./gradlew :app:assembleDebug --console=plain
+
+# Minified (R8), arm64-only release APK. Signs with the CI keystore when
+# ANDROID_KEYSTORE_FILE + the password/alias env vars are set (release.yml),
+# otherwise the template's debug-keystore signing keeps it installable.
+mobile-app-release: mobile-ffi ## Build the Expo-flavoured release APK, arm64 only (engine .so + prebuild + Gradle; JDK 17 + Android SDK)
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
+	$(PNPM) --filter md-mobile exec expo prebuild --platform android --no-install && \
+	cd apps/mobile/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -PmdAndroidAbis=arm64-v8a --console=plain
 
 mobile-run: mobile-app ## Build + install + launch the Expo app on a connected device/emulator
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export ANDROID_HOME ANDROID_SDK_ROOT; fi; \

@@ -27,6 +27,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-build-properties", { android: { minSdkVersion: 24 } }],
     // #126: stage libvault_ffi.so into jniLibs + JNA dep at prebuild.
     "./plugins/withVaultFfi",
+    // Release signing from CI env (debug keystore when unset) + arm64 packaging.
+    "./plugins/withAndroidRelease",
     // #128 native integrations: WorkManager background tasks,
     // Keystore-backed credentials (the plugin also points Auto Backup
     // at its exclusion rules: fullBackupContent/dataExtractionRules),
