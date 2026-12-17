@@ -1,8 +1,15 @@
-import { useRef } from "react";
+import { useImperativeHandle, useRef, type ComponentRef, type Ref } from "react";
 import { TextInput } from "react-native";
 
 import { useTheme } from "../theme/ThemeProvider";
+import type { TextEdit } from "./format";
 import type { EditorProps } from "./types";
+
+/** Imperative seam for host toolbar/autocomplete edits (#156): the field
+ * stays uncontrolled, so hosts push a computed replacement into it. */
+export interface EditorHandle {
+  applyEdit(edit: TextEdit): void;
+}
 
 /**
  * Editor v1 (#155) behind the `EditorProps` interface: the native
@@ -23,7 +30,9 @@ export function Editor({
   autoCorrect,
   accessibilityLabel,
   monospace,
-}: EditorProps & { monospace?: boolean }) {
+  editorRef,
+}: EditorProps & { monospace?: boolean; editorRef?: Ref<EditorHandle> }) {
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   // TextInput reports selection only via onSelectionChange, which can
   // lag the text event by one keystroke; keep the last known range.
   const lastSelection = useRef(selection ?? { start: 0, end: 0 });
@@ -31,8 +40,23 @@ export function Editor({
   // real disk base and ignores this argument (see useNoteEditor).
   const baseAtMount = useRef(value);
   const { theme } = useTheme();
+
+  useImperativeHandle(
+    editorRef,
+    () => ({
+      applyEdit({ text, selection: next }) {
+        inputRef.current?.setNativeProps({ text, selection: next });
+        inputRef.current?.focus();
+        lastSelection.current = next;
+        onChange(text, next);
+      },
+    }),
+    [onChange],
+  );
+
   return (
     <TextInput
+      ref={inputRef}
       accessibilityLabel={accessibilityLabel ?? "Note editor"}
       defaultValue={value}
       onChangeText={(text) => onChange(text, lastSelection.current)}
