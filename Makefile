@@ -24,6 +24,9 @@ BENCH_WORDS ?= 120
 ANDROID_AVD    ?= mdtest35
 ANDROID_SERIAL ?= emulator-5554
 
+# Matches the Expo iOS deployment target (apps/mobile/ios Podfile default).
+IOS_DEPLOYMENT_TARGET ?= 16.4
+
 .PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-ffi-ios mobile-app mobile-run mobile-dev mobile-e2e generate generate-check release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-mobile test-property soak build build-js build-landing build-web build-rust \
@@ -230,11 +233,19 @@ mobile-ffi: ## Cross-build libvault_ffi.so (arm64 + x86_64) into the vault-ffi m
 	done && \
 	echo "mobile-ffi: staged libvault_ffi.so (arm64-v8a, x86_64) into apps/mobile/modules/vault-ffi/nativeLibs/"
 
+# iOS only consumes vault-ffi's staticlib; the crate also builds a cdylib for
+# Android/JNA, and that throwaway dylib link has symbols iOS resolves from the
+# app's compiler-rt at final link time (dynamic_lookup keeps the link honest
+# about that). The .a itself is never linked here.
 mobile-ffi-ios: ## Build the iOS vault-ffi xcframework (device + arm64 simulator) into the module staging folder — macOS + Xcode only
 	@[ "$$(uname -s)" = "Darwin" ] || { echo "mobile-ffi-ios: needs macOS with Xcode (iOS SDK + xcodebuild -create-xcframework); GitHub macOS runners are the only Mac for this repo" >&2; exit 1; }
 	@command -v xcodebuild >/dev/null 2>&1 || { echo "mobile-ffi-ios: xcodebuild not found — install Xcode" >&2; exit 1; }
-	$(CARGO) build --release -p vault-ffi --target aarch64-apple-ios
-	$(CARGO) build --release -p vault-ffi --target aarch64-apple-ios-sim
+	IPHONEOS_DEPLOYMENT_TARGET=$(IOS_DEPLOYMENT_TARGET) \
+	  RUSTFLAGS="$${RUSTFLAGS:-} -C link-arg=-Wl,-undefined,dynamic_lookup" \
+	  $(CARGO) build --release -p vault-ffi --target aarch64-apple-ios
+	IPHONEOS_DEPLOYMENT_TARGET=$(IOS_DEPLOYMENT_TARGET) \
+	  RUSTFLAGS="$${RUSTFLAGS:-} -C link-arg=-Wl,-undefined,dynamic_lookup" \
+	  $(CARGO) build --release -p vault-ffi --target aarch64-apple-ios-sim
 	rm -rf apps/mobile/modules/vault-ffi/ios/nativeFrameworks/VaultFfi.xcframework
 	mkdir -p apps/mobile/modules/vault-ffi/ios/nativeFrameworks
 	xcodebuild -create-xcframework \

@@ -28,6 +28,7 @@ Pod::Spec.new do |s|
     # Hand-written module map for the generated UniFFI C header (the
     # generated `vault_ffiFFI.modulemap` name is not discovered by clang).
     'SWIFT_INCLUDE_PATHS' => '"$(PODS_TARGET_SRCROOT)/FFI"',
+    'HEADER_SEARCH_PATHS' => '"$(PODS_TARGET_SRCROOT)/FFI"',
   }
 
   # The Rust std and engine deps (libgit2, OpenSSL, SQLite) resolve these
