@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { buildRevisionDiff } from "../history/diffRows";
 import { useTheme } from "../theme/ThemeProvider";
 import { CredentialsDialog } from "../vault/CredentialsDialog";
+import { BackgroundSyncSection } from "./BackgroundSyncSection";
 import { phaseLabel, type SyncJob } from "./syncJob";
 import { useSyncPanel, type SyncPanelDeps } from "./useSyncPanel";
 
@@ -194,6 +195,10 @@ export function SyncPanel({
         ) : null}
 
         <LastRun journal={status?.lastRun ?? null} />
+
+        <View className="mx-4 mt-4">
+          <BackgroundSyncSection />
+        </View>
       </ScrollView>
 
       <CredentialsDialog

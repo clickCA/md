@@ -1,156 +1,295 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, useColorScheme, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
-import { Share2 } from "lucide-react-native";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { useShareIntent } from "expo-share-intent";
+import { useShareIntentContext } from "expo-share-intent";
+import { Check, Share2 } from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { toVaultError } from "../src/lib/ipc";
+import { toVaultError, type VaultErrorPayload } from "../src/lib/ipc";
 import {
-  extractSharedText,
-  saveSharedTextDefault,
-  suggestedSharePath,
+  clearPendingShare,
+  draftTarget,
+  folderOptions,
+  pendingShare,
+  saveShareDraftDefault,
+  subscribePendingShare,
+  type SaveShareOptions,
+  type SavedShare,
+  type ShareDraft,
 } from "../src/lib/shareCapture";
-import { themeForScheme } from "../src/theme/theme";
+import { vaultManager } from "../src/lib/vaultManager";
+import { useTheme } from "../src/theme/ThemeProvider";
+
+export interface ShareScreenDeps {
+  save(draft: ShareDraft, options: SaveShareOptions): Promise<SavedShare>;
+  resolveVault(): Promise<string | null>;
+  listNotes(dir: string): Promise<string[]>;
+}
+
+export const defaultShareScreenDeps: ShareScreenDeps = {
+  save: saveShareDraftDefault,
+  resolveVault: () => vaultManager.reopenLastVault(),
+  listNotes: (dir) => vaultManager.listNotes(dir),
+};
+
+type CaptureStatus =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "saved"; path: string }
+  | { kind: "error"; error: VaultErrorPayload };
 
 /**
- * Share-in capture sheet (#128 spike): `ACTION_SEND` text/plain or
- * text/markdown arrives via `expo-share-intent` (`useShareIntent`
- * reads the native module the config plugin wired into
- * MainActivity). Saving writes a Markdown note through `note_write`.
- * The manual text field exists so the same save path is exercisable
- * without a sender app (and on the emulator via adb input).
+ * Share-in capture sheet (#152): the `ACTION_SEND` payload text,
+ * Markdown or images are staged in the pending store (cold start
+ * included) and this sheet writes them to the vault after the user
+ * picks a folder and note name. `expo-share-intent` is reset once the
+ * capture is saved or cancelled.
  */
-export default function ShareScreen() {
-  const theme = themeForScheme(useColorScheme());
+export function ShareScreen({ deps = defaultShareScreenDeps }: { deps?: ShareScreenDeps }) {
+  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { hasShareIntent, shareIntent, resetShareIntent, error } = useShareIntent();
-  const [manualText, setManualText] = useState("");
-  const [path, setPath] = useState("");
-  const [lines, setLines] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const { resetShareIntent, error: intentError } = useShareIntentContext();
+  const pending = useSyncExternalStore(subscribePendingShare, pendingShare, pendingShare);
+  const draft = pending?.draft ?? null;
 
-  const sharedText = useMemo(
-    () => (hasShareIntent ? extractSharedText(shareIntent) : null),
-    [hasShareIntent, shareIntent],
-  );
-  const title = shareIntent.meta?.title ?? null;
-  const effectiveText = sharedText ?? manualText;
-
-  const log = useCallback((line: string) => {
-    console.log(`[md-share] ${line}`);
-    setLines((previous) => [...previous.slice(-30), line]);
-  }, []);
+  const [dir, setDir] = useState("");
+  const [vaultResolved, setVaultResolved] = useState(false);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [folder, setFolder] = useState("");
+  const [name, setName] = useState("");
+  const [status, setStatus] = useState<CaptureStatus>({ kind: "idle" });
+  const handledSignature = useRef<string | null>(null);
 
   useEffect(() => {
-    if (hasShareIntent && sharedText) {
-      log(`received share intent (${shareIntent.type ?? "text"}, ${sharedText.length} chars)`);
-      setPath((current) => current || suggestedSharePath(sharedText, title));
-    }
-    // Log once per arrival; sharedText/title are the arrival payload.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasShareIntent]);
+    let cancelled = false;
+    void (async () => {
+      const last = await deps.resolveVault().catch(() => null);
+      if (cancelled) return;
+      setVaultResolved(true);
+      if (!last) return;
+      setDir(last);
+      const listed = await deps.listNotes(last).catch(() => [] as string[]);
+      if (!cancelled) setNotes(listed);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [deps]);
+
+  useEffect(() => {
+    if (!pending || pending.signature === handledSignature.current) return;
+    handledSignature.current = pending.signature;
+    const target = draftTarget(pending.draft);
+    setFolder(target.folder);
+    setName(target.name);
+    setStatus({ kind: "idle" });
+  }, [pending]);
+
+  const folders = folderOptions(notes);
+
+  const finish = useCallback(() => {
+    resetShareIntent();
+    clearPendingShare();
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  }, [resetShareIntent, router]);
 
   const save = useCallback(async () => {
-    const text = effectiveText.trim();
-    if (!text) {
-      log("nothing to save yet — share text to md or type some above");
-      return;
-    }
-    setBusy(true);
+    if (!draft) return;
+    setStatus({ kind: "saving" });
     try {
-      const written = await saveSharedTextDefault(text, {
-        title: sharedText ? title : null,
-        path: path.trim() || undefined,
-      });
-      log(`saved note: ${written}`);
-      if (sharedText) resetShareIntent();
-    } catch (saveError) {
-      const { code, message } = toVaultError(saveError);
-      log(`save failed [${code}] ${message}`);
-    } finally {
-      setBusy(false);
+      const saved = await deps.save(draft, { dir: dir || undefined, folder, name });
+      setStatus({ kind: "saved", path: saved.path });
+      resetShareIntent();
+      clearPendingShare();
+    } catch (error) {
+      setStatus({ kind: "error", error: toVaultError(error) });
     }
-  }, [effectiveText, log, path, resetShareIntent, sharedText, title]);
+  }, [deps, dir, draft, folder, name, resetShareIntent]);
+
+  const openSaved = useCallback(() => {
+    if (status.kind !== "saved") return;
+    router.replace({ pathname: "/note", params: { path: status.path, dir } });
+  }, [dir, router, status]);
+
+  const padding = { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 };
+
+  if (status.kind === "saved") {
+    return (
+      <View className="flex-1 justify-center bg-background px-6" style={padding}>
+        <View className="items-center">
+          <Check color={theme.primary} size={40} />
+          <Text className="mt-3 font-ui-semibold text-lg text-foreground">Saved</Text>
+          <Text className="mt-1 text-center font-ui text-sm text-muted-foreground">
+            {status.path}
+          </Text>
+        </View>
+        <View className="mt-8 flex-row justify-center gap-3">
+          <CaptureButton label="Open note" onPress={openSaved} />
+          <CaptureButton label="Done" variant="secondary" onPress={finish} />
+        </View>
+      </View>
+    );
+  }
+
+  if (!draft) {
+    return (
+      <View className="flex-1 justify-center bg-background px-6" style={padding}>
+        <View className="items-center">
+          <Share2 color={theme["muted-foreground"]} size={40} />
+          <Text className="mt-3 font-ui-semibold text-lg text-foreground">Nothing shared</Text>
+          <Text className="mt-1 text-center font-ui text-sm text-muted-foreground">
+            Share text, Markdown or an image from another app and choose md.
+          </Text>
+        </View>
+        <View className="mt-8 flex-row justify-center">
+          <CaptureButton label="Back" variant="secondary" onPress={finish} />
+        </View>
+      </View>
+    );
+  }
+
+  const busy = status.kind === "saving";
+  const canSave = vaultResolved && dir !== "" && name.trim() !== "" && !busy;
 
   return (
-    <ScrollView className="flex-1 bg-background px-4 pt-12">
+    <ScrollView className="flex-1 bg-background px-4" contentContainerStyle={padding}>
       <View className="flex-row items-center">
-        <Share2 color={theme.primary} size={28} />
-        <Text className="ml-2 font-ui-semibold text-lg text-foreground">
-          Share-in capture (#128 spike)
-        </Text>
+        <Share2 color={theme.primary} size={26} />
+        <Text className="ml-2 font-ui-semibold text-lg text-foreground">Share to md</Text>
       </View>
       <Text className="mt-1 font-ui text-sm text-muted-foreground">
-        {hasShareIntent
-          ? (error ?? "shared text received — review, then save as a note")
-          : "No share intent yet. From another app: Share → md (text/plain or text/markdown)."}
+        {intentError ?? "Review the shared content, then save it to your vault."}
       </Text>
 
-      {sharedText ? (
-        <>
-          <Text className="mt-5 font-ui-semibold text-sm text-foreground">Shared text</Text>
-          <Text className="mt-1 font-ui text-sm text-foreground">{sharedText}</Text>
-        </>
-      ) : (
-        <>
-          <Text className="mt-5 font-ui-semibold text-sm text-foreground">Text to capture</Text>
-          <TextInput
-            value={manualText}
-            onChangeText={setManualText}
-            multiline
-            accessibilityLabel="Text to capture"
-            placeholder="Type or paste markdown to save as a note"
-            placeholderTextColor={theme["muted-foreground"]}
-            className="mt-1 min-h-24 rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground"
-          />
-        </>
-      )}
+      <View className="mt-4 rounded-lg border border-border bg-muted/40 p-3">
+        {draft.text ? (
+          <Text className="font-ui text-sm text-foreground" numberOfLines={8}>
+            {draft.text}
+          </Text>
+        ) : null}
+        {draft.images.length > 0 ? (
+          <ScrollView horizontal className="mt-2" showsHorizontalScrollIndicator={false}>
+            {draft.images.map((image) => (
+              <Image
+                key={image.uri}
+                source={{ uri: image.uri }}
+                accessibilityLabel={image.fileName}
+                contentFit="cover"
+                className="mr-2 h-24 w-24 rounded-md"
+              />
+            ))}
+          </ScrollView>
+        ) : null}
+      </View>
 
-      <Text className="mt-4 font-ui-semibold text-sm text-foreground">Vault path</Text>
+      <Text className="mt-5 font-ui-semibold text-sm text-foreground">Folder</Text>
+      <ScrollView horizontal className="mt-1" showsHorizontalScrollIndicator={false}>
+        {folders.map((option) => (
+          <Pressable
+            key={option || "root"}
+            accessibilityRole="button"
+            accessibilityLabel={`Folder ${option || "vault root"}`}
+            onPress={() => setFolder(option)}
+            className={`mr-2 rounded-full border px-3 py-1 ${
+              folder === option ? "border-primary bg-primary" : "border-border bg-background"
+            }`}
+          >
+            <Text
+              className={`font-ui text-xs ${
+                folder === option ? "text-primary-foreground" : "text-foreground"
+              }`}
+            >
+              {option || "Vault root"}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      <Text className="mt-4 font-ui-semibold text-sm text-foreground">Folder path</Text>
       <TextInput
-        value={path}
-        onChangeText={setPath}
+        value={folder}
+        onChangeText={setFolder}
         autoCapitalize="none"
         autoCorrect={false}
-        accessibilityLabel="Vault path"
-        placeholder="inbox/share-….md"
+        accessibilityLabel="Folder path"
+        placeholder="inbox"
         placeholderTextColor={theme["muted-foreground"]}
         className="mt-1 rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground"
       />
 
-      <View className="mt-5 flex-row flex-wrap gap-2">
-        <SpikeButton label="Save note" disabled={busy} onPress={() => void save()} />
-        <SpikeButton label="Back" disabled={busy} onPress={() => router.back()} />
-      </View>
+      <Text className="mt-4 font-ui-semibold text-sm text-foreground">Note name</Text>
+      <TextInput
+        value={name}
+        onChangeText={setName}
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel="Note name"
+        placeholder="share-…"
+        placeholderTextColor={theme["muted-foreground"]}
+        className="mt-1 rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground"
+      />
+      <Text className="mt-1 font-ui text-xs text-muted-foreground">
+        Saved as {(folder.trim() ? `${folder.trim()}/` : "") + `${name.trim() || "…"}.md`}
+      </Text>
 
-      <Text className="mt-5 font-ui-semibold text-sm text-foreground">Log</Text>
-      {lines.map((line, index) => (
-        <Text key={`${index}-${line}`} className="font-code text-xs text-muted-foreground">
-          {line}
+      {vaultResolved && dir === "" ? (
+        <Text className="mt-4 font-ui text-xs text-muted-foreground">
+          No vault on this device yet — open md and create one first.
         </Text>
-      ))}
+      ) : null}
+
+      {status.kind === "error" ? (
+        <Text className="mt-4 font-ui text-xs text-destructive">
+          {`[${status.error.code}] ${status.error.message}`}
+        </Text>
+      ) : null}
+
+      <View className="mt-6 flex-row items-center gap-3">
+        <CaptureButton label="Save" disabled={!canSave} onPress={() => void save()} />
+        <CaptureButton label="Cancel" variant="secondary" disabled={busy} onPress={finish} />
+        {busy ? <ActivityIndicator color={theme.primary} /> : null}
+      </View>
     </ScrollView>
   );
 }
 
-function SpikeButton({
+function CaptureButton({
   label,
-  disabled,
   onPress,
+  disabled = false,
+  variant = "primary",
 }: {
   label: string;
-  disabled: boolean;
   onPress: () => void;
+  disabled?: boolean;
+  variant?: "primary" | "secondary";
 }) {
+  const primary = variant === "primary";
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      className={`h-10 flex-row items-center rounded-md bg-primary px-3 ${disabled ? "opacity-40" : ""}`}
+      className={`h-10 flex-row items-center rounded-md px-4 ${
+        primary ? "bg-primary" : "border border-border bg-background"
+      } ${disabled ? "opacity-40" : ""}`}
     >
-      <Text className="font-ui-medium text-sm text-primary-foreground">{label}</Text>
+      <Text
+        className={`font-ui-medium text-sm ${
+          primary ? "text-primary-foreground" : "text-foreground"
+        }`}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
+}
+
+export default function ShareRoute() {
+  return <ShareScreen />;
 }
