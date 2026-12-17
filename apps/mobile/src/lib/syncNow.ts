@@ -28,6 +28,8 @@ export interface SyncNowDeps {
   ipc: Pick<VaultIpc, "invoke" | "defaultVaultDir">;
   loadCredentials(): Promise<SyncCredentials | null>;
   now(): number;
+  /** Vault to sync; defaults to the module's default vault. */
+  vaultDir?: string;
 }
 
 export interface SyncResultDto {
@@ -46,7 +48,7 @@ export interface SyncNowOutcome {
 
 export async function syncNow(deps: SyncNowDeps): Promise<SyncNowOutcome> {
   const started = deps.now();
-  const dir = deps.ipc.defaultVaultDir();
+  const dir = deps.vaultDir ?? deps.ipc.defaultVaultDir();
   await deps.ipc.invoke("vault_make", { dir });
   const credentials = await deps.loadCredentials();
   const result = await deps.ipc.invoke<SyncResultDto>("vault_sync", {
@@ -63,11 +65,16 @@ export async function syncNow(deps: SyncNowDeps): Promise<SyncNowOutcome> {
 
 /** Real-deps binding used by the screens and the background task. */
 export function syncNowWithDefaults(
-  overrides: { ipc?: SyncNowDeps["ipc"]; store?: CredentialStoreLike } = {},
+  overrides: {
+    ipc?: SyncNowDeps["ipc"];
+    store?: CredentialStoreLike;
+    vaultDir?: string;
+  } = {},
 ): Promise<SyncNowOutcome> {
   return syncNow({
     ipc: overrides.ipc ?? vaultIpc,
     loadCredentials: () => loadCredentials(overrides.store),
     now: () => Date.now(),
+    vaultDir: overrides.vaultDir,
   });
 }
