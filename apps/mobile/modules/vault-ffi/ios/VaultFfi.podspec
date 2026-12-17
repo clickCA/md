@@ -30,6 +30,14 @@ Pod::Spec.new do |s|
     'HEADER_SEARCH_PATHS' => '"$(PODS_TARGET_SRCROOT)/FFI"',
   }
 
+  # The app target imports VaultFfi, whose generated Swift imports the
+  # clang FFI modules; explicit-module builds must resolve them from the
+  # consumer target too.
+  s.user_target_xcconfig = {
+    'SWIFT_INCLUDE_PATHS' => '"$(inherited) $(PODS_ROOT)/../../modules/vault-ffi/ios/FFI"',
+    'HEADER_SEARCH_PATHS' => '"$(inherited) $(PODS_ROOT)/../../modules/vault-ffi/ios/FFI"',
+  }
+
   # The Rust std and engine deps (libgit2, OpenSSL, SQLite) resolve these
   # system libraries at final link time.
   s.libraries = 'c++', 'z', 'resolv', 'iconv'
