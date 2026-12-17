@@ -2,7 +2,14 @@ import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { Link, useRouter } from "expo-router";
-import { ChevronsUpDown, Command, FolderClosed, Menu, NotebookText } from "lucide-react-native";
+import {
+  ChevronsUpDown,
+  Command,
+  FolderClosed,
+  Menu,
+  NotebookText,
+  Settings,
+} from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVault } from "@md/shared";
 
@@ -349,6 +356,19 @@ export default function Index() {
             style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
           >
             <Text className="font-ui text-[13px] text-foreground">Sync</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            onPress={() => {
+              setDrawerOpen(false);
+              router.push({ pathname: "/settings", params: { dir: mgr.dir } });
+            }}
+            className="mx-3 mt-2 h-9 flex-row items-center justify-center gap-2 rounded-md border border-border px-3"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            <Settings color={theme.foreground} size={14} />
+            <Text className="font-ui text-[13px] text-foreground">Settings</Text>
           </Pressable>
           <Link href="/dev" className="mx-3 mt-2 mb-2 font-ui text-xs text-primary">
             Engine bridge dev screen →

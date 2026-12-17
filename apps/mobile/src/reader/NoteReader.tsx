@@ -13,6 +13,7 @@ import { fileName } from "@md/shared";
 import { toVaultError } from "../lib/ipc";
 import { fontFamily, readingFontFamily } from "../theme/fonts";
 import { useTheme } from "../theme/ThemeProvider";
+import { DEFAULT_PREFERENCES, type ReaderTypography } from "../settings/preferences";
 import { LinksPanel } from "./LinksPanel";
 import {
   chunkIndexForLine,
@@ -29,16 +30,12 @@ function SelectableText(props: TextProps) {
 
 const MODIFIED_LABEL = { clean: "Clean", modified: "Modified", untracked: "Untracked" } as const;
 
-/** Preview type scale mirrors `@md/ui` NotePreview: body 17px/1.7, headings
- *  relative `em` sizes, prose in the reading serif, code in JetBrains Mono. */
-const BODY_SIZE = 17;
-const BODY_LINE = 29;
-
 export function NoteReader({
   path,
   dirParam,
   targetLine,
   deps,
+  typography = DEFAULT_PREFERENCES.reader,
   onBack,
   onOpenNote,
   onOpenImage,
@@ -51,6 +48,8 @@ export function NoteReader({
   dirParam?: string;
   targetLine?: number;
   deps?: NoteReaderDeps;
+  /** Reading/code text sizes from the settings screen (#154). */
+  typography?: ReaderTypography;
   onBack(): void;
   onOpenNote(path: string, dir: string): void;
   onOpenImage(src: string, alt: string, dir: string): void;
@@ -113,64 +112,71 @@ export function NoteReader({
 
   const styles = useMemo<MarkdownStyleMap>(() => {
     const mono = fontFamily.mono;
+    // Sizes come from settings (#154); the base scale is the web preview's
+    // 17px body, so the defaults render exactly like `@md/ui` NotePreview.
+    const { size, codeSize } = typography;
+    const scale = size / DEFAULT_PREFERENCES.reader.size;
+    const lineHeight = Math.round(size * 1.7);
+    const codeLineHeight = Math.round(codeSize * 1.65);
+    const heading = (base: number) => Math.round(base * scale);
     return {
       body: {
         color: theme.foreground,
         fontFamily: readingFontFamily,
-        fontSize: BODY_SIZE,
-        lineHeight: BODY_LINE,
+        fontSize: size,
+        lineHeight,
       },
       heading1: {
         color: theme.heading,
         fontFamily: readingFontFamily,
-        fontSize: 27,
+        fontSize: heading(27),
         fontWeight: "700",
-        lineHeight: 34,
+        lineHeight: heading(34),
         marginTop: 24,
         marginBottom: 16,
       },
       heading2: {
         color: theme.heading,
         fontFamily: readingFontFamily,
-        fontSize: 24,
+        fontSize: heading(24),
         fontWeight: "600",
-        lineHeight: 31,
+        lineHeight: heading(31),
         marginTop: 32,
         marginBottom: 12,
       },
       heading3: {
         color: theme.heading,
         fontFamily: readingFontFamily,
-        fontSize: 20,
+        fontSize: heading(20),
         fontWeight: "600",
-        lineHeight: 27,
+        lineHeight: heading(27),
         marginTop: 24,
         marginBottom: 8,
       },
       heading4: {
         color: theme.heading,
         fontFamily: readingFontFamily,
-        fontSize: 18,
+        fontSize: heading(18),
         fontWeight: "600",
-        lineHeight: 25,
+        lineHeight: heading(25),
         marginTop: 20,
         marginBottom: 8,
       },
       heading5: {
         color: theme.heading,
         fontFamily: readingFontFamily,
-        fontSize: 18,
+        fontSize: heading(18),
         fontWeight: "600",
-        lineHeight: 25,
+        lineHeight: heading(25),
         marginTop: 20,
         marginBottom: 8,
       },
       heading6: {
         color: theme.heading,
         fontFamily: readingFontFamily,
-        fontSize: 18,
+        fontSize: heading(18),
         fontWeight: "600",
-        lineHeight: 25,
+        lineHeight: heading(25),
         marginTop: 20,
         marginBottom: 8,
       },
@@ -178,8 +184,8 @@ export function NoteReader({
       text: {
         color: theme.foreground,
         fontFamily: readingFontFamily,
-        fontSize: BODY_SIZE,
-        lineHeight: BODY_LINE,
+        fontSize: size,
+        lineHeight,
       },
       textgroup: { color: theme.foreground },
       strong: { fontWeight: "600", color: theme.foreground },
@@ -204,21 +210,21 @@ export function NoteReader({
       bullet_list_icon: {
         color: theme.foreground,
         fontFamily: readingFontFamily,
-        fontSize: BODY_SIZE,
+        fontSize: size,
         marginRight: 8,
       },
       ordered_list_icon: {
         color: theme.foreground,
         fontFamily: readingFontFamily,
-        fontSize: BODY_SIZE,
+        fontSize: size,
         marginRight: 8,
       },
       bullet_list_content: { flex: 1 },
       ordered_list_content: { flex: 1 },
       code_inline: {
         fontFamily: mono,
-        fontSize: 14,
-        lineHeight: 20,
+        fontSize: codeSize,
+        lineHeight: Math.round(codeSize * 1.4),
         color: theme.primary,
         backgroundColor: theme.muted,
         borderWidth: 1,
@@ -229,8 +235,8 @@ export function NoteReader({
       },
       code_block: {
         fontFamily: mono,
-        fontSize: 14,
-        lineHeight: 23,
+        fontSize: codeSize,
+        lineHeight: codeLineHeight,
         color: theme.foreground,
         backgroundColor: theme.panel,
         padding: 16,
@@ -249,11 +255,15 @@ export function NoteReader({
         color: theme["muted-foreground"],
       },
       fence_copy_text: { fontSize: 11, color: theme["muted-foreground"] },
-      fence_code: { backgroundColor: theme.panel, paddingHorizontal: 18, paddingVertical: 16 },
+      fence_code: {
+        backgroundColor: isDark ? theme.card : theme.panel,
+        paddingHorizontal: 18,
+        paddingVertical: 16,
+      },
       fence_token: {
         fontFamily: mono,
-        fontSize: 14,
-        lineHeight: 23,
+        fontSize: codeSize,
+        lineHeight: codeLineHeight,
         color: theme.foreground,
       },
       table: {
@@ -284,7 +294,7 @@ export function NoteReader({
       hr: { backgroundColor: theme.border, height: 1, marginVertical: 8 },
       image: { borderRadius: 6 },
     };
-  }, [theme]);
+  }, [isDark, theme, typography]);
 
   const rules = useMemo<RenderRules>(
     () => ({
@@ -487,8 +497,8 @@ export function NoteReader({
                 fontFamily: readingFontFamily,
                 fontWeight: "700",
                 color: theme.heading,
-                fontSize: 31,
-                lineHeight: 38,
+                fontSize: Math.round(31 * (typography.size / DEFAULT_PREFERENCES.reader.size)),
+                lineHeight: Math.round(38 * (typography.size / DEFAULT_PREFERENCES.reader.size)),
                 letterSpacing: -0.3,
                 paddingTop: 8,
                 paddingBottom: 12,
