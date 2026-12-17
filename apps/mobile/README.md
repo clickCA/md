@@ -154,6 +154,16 @@ adb shell cmd jobscheduler run -f com.clickca.md <jobId>
   against the current note with native diff rows (shared `@md/shared`
   diff), and confirmed `note_restore`/`vault_restore` (the engine's
   `stale` guard against unsaved edits surfaces inline — sync first).
+- `app/settings.tsx` + `src/settings/` — settings screen (#154):
+  appearance (system/light/dark persisted and fed to `ThemeProvider`'s
+  `schemeOverride`), reading typography (text/code size applied to the
+  note reader immediately), and vault settings (folder, remote, and the
+  selective-sync toggle dispatched as `vault_set_sync_excluded
+{dir, on}` with the returned `Status` driving the switch).
+  `preferences.ts` holds the persisted shape (`md.settings.v1` in
+  SecureStore, healing parse) and the settings reducer;
+  `PreferencesProvider` loads once at startup and saves after every
+  edit.
 - `app/git.tsx` + `src/git/` — source-control panel (#149), the RN mirror
   of `@md/ui`'s `GitPanel` branches/remotes sections: current branch,
   head and relation from `git_state_cmd`, branch list/create/switch
@@ -176,10 +186,10 @@ adb shell cmd jobscheduler run -f com.clickca.md <jobId>
   (`useRegisterOverlay`); the provider's single `BackHandler` pops the
   topmost overlay and only lets the press leave the app when nothing
   is open. Replaces the webview-era `useBackClose` history trick.
-- `src/theme/ThemeProvider.tsx` — system light/dark from
-  `useColorScheme`, resolved synchronously on first render (NativeWind
-  vars + root background in the same frame, no flash); status-bar
-  icons follow the resolved scheme.
+- `src/theme/ThemeProvider.tsx` — light/dark from `useColorScheme` (or
+  the persisted system/light/dark override from settings, #154), resolved
+  synchronously per render (NativeWind vars + root background in the same
+  frame, no flash); status-bar icons follow the resolved scheme.
 - `app/note.tsx` + `src/reader/` — note reader (#145): `note_read` rendered
   natively with `@ronradtke/react-native-markdown-display` (light/dark from
   the theme scheme, fenced code via the library's Prism colours), tappable
