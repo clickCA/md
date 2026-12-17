@@ -6,11 +6,18 @@ env:
 - launchApp:
     clearState: true
 # The dev client does not auto-connect from a deep link, so enter the Metro URL the make target serves (adb reverse tcp:8081).
-- longPressOn: "http://"
-- tapOn: "Select All"
+- tapOn: "http://"
+- eraseText: 100
 - inputText: "${METRO_URL}"
 - tapOn: "Connect"
+# A fresh install opens the dev menu at launch (EXDevMenuShowsAtLaunch defaults true).
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
 - extendedWaitUntil:
-    visible: "No vault open yet"
+    visible: "Create new vault"
     timeout: 20000
-- assertVisible: "No vault open yet"
+- assertVisible: "Create new vault"

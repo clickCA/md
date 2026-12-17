@@ -123,8 +123,7 @@ jobs:
     name: Mobile e2e (Maestro on emulator)
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      NDK_VERSION: 27.2.12479018
+    needs: mobile
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -139,33 +138,21 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-      - name: Install the NDK and select it
-        run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "ndk;${NDK_VERSION}"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@1.99.1
-        with:
-          targets: aarch64-linux-android,x86_64-linux-android
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mobile/package.json', 'pnpm-lock.yaml') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Download the debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: md-android-native-debug
+          path: apps/mobile/android/app/build/outputs/apk/debug
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      # Same target as local runs (it installs Maestro itself).
+      # The APK comes from the mobile job, so the emulator boots only for the
+      # flows instead of idling through a ~18 min Gradle build.
       - name: Run the Maestro e2e flows on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -173,8 +160,10 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          ram-size: 4096M
           disable-animations: true
-          script: make mobile-e2e
+          disable-spellchecker: true
+          script: make mobile-e2e-run
       - name: Upload Maestro artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4
