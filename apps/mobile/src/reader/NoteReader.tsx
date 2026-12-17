@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { toVaultError } from "../lib/ipc";
 import { useTheme } from "../theme/ThemeProvider";
+import { DEFAULT_PREFERENCES, type ReaderTypography } from "../settings/preferences";
 import { LinksPanel } from "./LinksPanel";
 import {
   chunkIndexForLine,
@@ -32,6 +33,7 @@ export function NoteReader({
   dirParam,
   targetLine,
   deps,
+  typography = DEFAULT_PREFERENCES.reader,
   onBack,
   onOpenNote,
   onOpenImage,
@@ -44,6 +46,8 @@ export function NoteReader({
   dirParam?: string;
   targetLine?: number;
   deps?: NoteReaderDeps;
+  /** Reading/code text sizes from the settings screen (#154). */
+  typography?: ReaderTypography;
   onBack(): void;
   onOpenNote(path: string, dir: string): void;
   onOpenImage(src: string, alt: string, dir: string): void;
@@ -106,52 +110,57 @@ export function NoteReader({
 
   const styles = useMemo<MarkdownStyleMap>(() => {
     const mono = "monospace";
+    const { size, codeSize } = typography;
+    const scale = size / DEFAULT_PREFERENCES.reader.size;
+    const lineHeight = Math.round(size * 1.5);
+    const codeLineHeight = Math.round(codeSize * 1.45);
+    const heading = (base: number) => Math.round(base * scale);
     return {
-      body: { color: theme.foreground, fontSize: 17, lineHeight: 26 },
+      body: { color: theme.foreground, fontSize: size, lineHeight },
       heading1: {
         color: theme.heading,
-        fontSize: 27,
+        fontSize: heading(27),
         fontWeight: "700",
         marginTop: 18,
         marginBottom: 8,
       },
       heading2: {
         color: theme.heading,
-        fontSize: 23,
+        fontSize: heading(23),
         fontWeight: "700",
         marginTop: 16,
         marginBottom: 6,
       },
       heading3: {
         color: theme.heading,
-        fontSize: 20,
+        fontSize: heading(20),
         fontWeight: "600",
         marginTop: 14,
         marginBottom: 6,
       },
       heading4: {
         color: theme.heading,
-        fontSize: 18,
+        fontSize: heading(18),
         fontWeight: "600",
         marginTop: 12,
         marginBottom: 4,
       },
       heading5: {
         color: theme.heading,
-        fontSize: 17,
+        fontSize: heading(17),
         fontWeight: "600",
         marginTop: 12,
         marginBottom: 4,
       },
       heading6: {
         color: theme.heading,
-        fontSize: 15,
+        fontSize: heading(15),
         fontWeight: "600",
         marginTop: 12,
         marginBottom: 4,
       },
       paragraph: { marginTop: 5, marginBottom: 5 },
-      text: { color: theme.foreground, fontSize: 17, lineHeight: 26 },
+      text: { color: theme.foreground, fontSize: size, lineHeight },
       textgroup: { color: theme.foreground },
       strong: { fontWeight: "700", color: theme.foreground },
       em: { fontStyle: "italic" },
@@ -169,13 +178,13 @@ export function NoteReader({
       bullet_list: { marginVertical: 4 },
       ordered_list: { marginVertical: 4 },
       list_item: { marginVertical: 2 },
-      bullet_list_icon: { color: theme.foreground, fontSize: 17, marginRight: 8 },
-      ordered_list_icon: { color: theme.foreground, fontSize: 17, marginRight: 8 },
+      bullet_list_icon: { color: theme.foreground, fontSize: size, marginRight: 8 },
+      ordered_list_icon: { color: theme.foreground, fontSize: size, marginRight: 8 },
       bullet_list_content: { flex: 1 },
       ordered_list_content: { flex: 1 },
       code_inline: {
         fontFamily: mono,
-        fontSize: 14,
+        fontSize: codeSize,
         color: theme.foreground,
         backgroundColor: theme.muted,
         borderWidth: 1,
@@ -186,8 +195,8 @@ export function NoteReader({
       },
       code_block: {
         fontFamily: mono,
-        fontSize: 14,
-        lineHeight: 20,
+        fontSize: codeSize,
+        lineHeight: codeLineHeight,
         color: theme.foreground,
         backgroundColor: theme.panel,
         borderWidth: 1,
@@ -206,7 +215,12 @@ export function NoteReader({
       fence_language_label: { fontFamily: mono, fontSize: 11, color: theme["muted-foreground"] },
       fence_copy_text: { fontSize: 11, color: theme["muted-foreground"] },
       fence_code: { backgroundColor: isDark ? theme.card : theme.panel, padding: 10 },
-      fence_token: { fontFamily: mono, fontSize: 14, lineHeight: 20, color: theme.foreground },
+      fence_token: {
+        fontFamily: mono,
+        fontSize: codeSize,
+        lineHeight: codeLineHeight,
+        color: theme.foreground,
+      },
       table: { borderWidth: 1, borderColor: theme.border, borderRadius: 4, marginVertical: 8 },
       th: { flex: 1, padding: 6, backgroundColor: theme.panel },
       td: { flex: 1, padding: 6 },
@@ -214,7 +228,7 @@ export function NoteReader({
       hr: { backgroundColor: theme.border, height: 1, marginVertical: 12 },
       image: { borderRadius: 6 },
     };
-  }, [isDark, theme]);
+  }, [isDark, theme, typography]);
 
   const rules = useMemo<RenderRules>(
     () => ({
