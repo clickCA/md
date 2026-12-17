@@ -11,6 +11,6 @@ env:
 - inputText: "${METRO_URL}"
 - tapOn: "Connect"
 - extendedWaitUntil:
-    visible: "No vault open yet"
+    visible: "Create new vault"
     timeout: 20000
-- assertVisible: "No vault open yet"
+- assertVisible: "Create new vault"

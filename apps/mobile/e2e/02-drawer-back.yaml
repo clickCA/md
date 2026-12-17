@@ -9,14 +9,21 @@ env:
 - tapOn: "(?i)select all"
 - inputText: "${METRO_URL}"
 - tapOn: "Connect"
-- assertVisible: "No vault open yet"
+- assertVisible: "Create new vault"
+# The drawer only exists once a vault is open.
+- tapOn: "Create new vault"
+- tapOn: "Vault name"
+- inputText: "e2e"
+- hideKeyboard
+- tapOn: "Create vault"
+- assertVisible: "Switch vault…"
 # 1% width stays inside the 28px edge zone; ending past halfway snaps the drawer open.
 - swipe:
     start: "1%, 50%"
     end: "45%, 50%"
     duration: 600
-- assertVisible: "press system back to close"
+- assertVisible: "Sync"
 - pressKey: "back"
-# Shell still visible proves back closed the drawer instead of leaving the app.
-- assertNotVisible: "press system back to close"
-- assertVisible: "No vault open yet"
+# Drawer closed proves back closed the drawer instead of leaving the app.
+- assertNotVisible: "Sync"
+- assertVisible: "Switch vault…"
