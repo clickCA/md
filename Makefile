@@ -24,7 +24,7 @@ BENCH_WORDS ?= 120
 ANDROID_AVD    ?= mdtest35
 ANDROID_SERIAL ?= emulator-5554
 
-.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-app mobile-run mobile-dev mobile-e2e generate generate-check release-local \
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-ffi-ios mobile-app mobile-run mobile-dev mobile-e2e generate generate-check release-local \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-mobile test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
@@ -229,6 +229,19 @@ mobile-ffi: ## Cross-build libvault_ffi.so (arm64 + x86_64) into the vault-ffi m
 	  cp "$${CARGO_TARGET_DIR:-target}/$$triple/release/libvault_ffi.so" "apps/mobile/modules/vault-ffi/nativeLibs/$$abi/" || exit 1; \
 	done && \
 	echo "mobile-ffi: staged libvault_ffi.so (arm64-v8a, x86_64) into apps/mobile/modules/vault-ffi/nativeLibs/"
+
+mobile-ffi-ios: ## Build the iOS vault-ffi xcframework (device + arm64 simulator) into the module staging folder — macOS + Xcode only
+	@[ "$$(uname -s)" = "Darwin" ] || { echo "mobile-ffi-ios: needs macOS with Xcode (iOS SDK + xcodebuild -create-xcframework); GitHub macOS runners are the only Mac for this repo" >&2; exit 1; }
+	@command -v xcodebuild >/dev/null 2>&1 || { echo "mobile-ffi-ios: xcodebuild not found — install Xcode" >&2; exit 1; }
+	$(CARGO) build --release -p vault-ffi --target aarch64-apple-ios
+	$(CARGO) build --release -p vault-ffi --target aarch64-apple-ios-sim
+	rm -rf apps/mobile/modules/vault-ffi/ios/nativeFrameworks/VaultFfi.xcframework
+	mkdir -p apps/mobile/modules/vault-ffi/ios/nativeFrameworks
+	xcodebuild -create-xcframework \
+	  -library $${CARGO_TARGET_DIR:-target}/aarch64-apple-ios/release/libvault_ffi.a \
+	  -library $${CARGO_TARGET_DIR:-target}/aarch64-apple-ios-sim/release/libvault_ffi.a \
+	  -output apps/mobile/modules/vault-ffi/ios/nativeFrameworks/VaultFfi.xcframework
+	@echo "mobile-ffi-ios: staged VaultFfi.xcframework in apps/mobile/modules/vault-ffi/ios/nativeFrameworks/"
 
 mobile-app: mobile-ffi ## Build the Expo-flavoured debug APK (engine .so + prebuild + Gradle; JDK 17 + Android SDK)
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \

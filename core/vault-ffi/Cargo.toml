@@ -7,8 +7,9 @@ description = "UniFFI bindings over vault-client: JSON dispatcher for mobile she
 
 [lib]
 name = "vault_ffi"
-# cdylib for the UniFFI Kotlin bindings consumed by Android (JNI via UniFFI), rlib for tests.
-crate-type = ["cdylib", "rlib"]
+# cdylib for the UniFFI Kotlin bindings consumed by Android (JNI via UniFFI),
+# staticlib for the iOS xcframework (make mobile-ffi-ios), rlib for tests.
+crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 vault-core = { version = "0.1.0", path = "../vault-core" }
