@@ -10,6 +10,13 @@ env:
 - eraseText: 100
 - inputText: "${METRO_URL}"
 - tapOn: "Connect"
+# A fresh install opens the dev menu at launch (EXDevMenuShowsAtLaunch defaults true).
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
 - extendedWaitUntil:
     visible: "Create new vault"
     timeout: 20000

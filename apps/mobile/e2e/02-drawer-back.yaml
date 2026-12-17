@@ -9,6 +9,13 @@ env:
 - eraseText: 100
 - inputText: "${METRO_URL}"
 - tapOn: "Connect"
+# A fresh install opens the dev menu at launch (EXDevMenuShowsAtLaunch defaults true).
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
 - assertVisible: "Create new vault"
 # The drawer only exists once a vault is open.
 - tapOn: "Create new vault"
@@ -17,11 +24,7 @@ env:
 - hideKeyboard
 - tapOn: "Create vault"
 - assertVisible: "Switch vault…"
-# 1% width stays inside the 28px edge zone; ending past halfway snaps the drawer open.
-- swipe:
-    start: "1%, 50%"
-    end: "60%, 50%"
-    duration: 600
+- tapOn: "Open drawer"
 - assertVisible: "Sync"
 - pressKey: "back"
 # Drawer closed proves back closed the drawer instead of leaving the app.
