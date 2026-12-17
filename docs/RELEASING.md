@@ -44,7 +44,8 @@ the same tag push when their feature flags/secrets are configured.
    runs on the same tag push, once enabled:
 
    ```bash
-   gh variable set DISTRIBUTION_PUBLISH_ENABLED --body true   # after the secrets exist
+   gh variable set DISTRIBUTION_PUBLISH_ENABLED --body true   # landing deploy + bump PR, after the secrets exist
+   gh variable set ANDROID_RELEASE_ENABLED --body true        # wait for the APK before deploying the button
    ```
 
    Secrets:
@@ -62,6 +63,31 @@ the same tag push when their feature flags/secrets are configured.
    Manual fallback (also what to do for a one-off fix): `pnpm build:landing` +
    `wrangler pages deploy apps/landing/dist --project-name md-landing --branch main`
    for the button.
+
+## Dry run before promoting
+
+Rehearse the tag locally; never push it (a pushed `v*` tag builds and publishes):
+
+```bash
+git fetch origin
+git merge-base --is-ancestor origin/release origin/main && echo "promote fast-forwards"
+git tag -l 'v0.1.0-alpha.*' | sort -V | tail -1          # latest; the next tag is .N+1
+git tag v0.1.0-alpha.18-dryrun origin/release && git describe --tags --match 'v*' origin/release
+git tag -d v0.1.0-alpha.18-dryrun
+```
+
+A real tag cut from `release` produces the Pre-release `md <tag>` with the
+Tauri desktop bundles + `latest.json` (Windows/macOS/Linux),
+`md-web-native.tar.gz` and `md-android-arm64-native-debug.apk`. The landing
+bump is a separate, gated leg: without `DISTRIBUTION_PUBLISH_ENABLED=true`
+(and its `CLOUDFLARE_API_TOKEN`/`RELEASE_PAT` secrets) and
+`ANDROID_RELEASE_ENABLED=true` for the APK wait, the button stays on the
+previous tag.
+
+Last dry run (2026-12-17, no tag pushed): promote was a fast-forward, the
+local tag resolved to `origin/release`, and the `sed` from
+`publish-distributions.yml` matched the button URL and label (2 places).
+Neither gating variable was set in the repository.
 
 ## Access control (maintainers only)
 
@@ -108,7 +134,7 @@ carries a written disposition here.
 | Unhandled sync transitions | journal assertions in `kill_tests`                                | 0                               |        |
 | Bench regression           | `make bench-check`                                                | within `tools/bench/budget.txt` |        |
 | Secret scanning            | GitGuardian check on the release PR                               | pass                            |        |
-| Supported-platform build   | Release workflow (Tauri Win/macOS/Linux, Android, web)            | 100%                            |        |
+| Supported-platform build   | Release workflow (Tauri Win/macOS/Linux + `latest.json`, Android APK, web tarball) | 100%           |        |
 
 Dispositions (fill only when something is ❌):
 

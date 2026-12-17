@@ -14,7 +14,7 @@ and generators in `tools/`. See `docs/adr/2026-12-14-repository-layout.md`.
 
 Decisions: `docs/adr/2026-12-14-tauri-desktop-native-android.md` (desktop
 half stands) and `docs/adr/2026-12-15-expo-mobile-tauri-desktop.md` (Android
-half: `mobile/` replaces the deleted Compose shell).
+half: `mobile/` replaces the deleted native Android shell).
 iOS is deferred — when it comes it reuses the Expo host and the
 `vault-ffi` JSON dispatcher, not a separate native shell; the old
 iOS/macOS/Windows/Linux native shells were deleted in the 2026-12-14

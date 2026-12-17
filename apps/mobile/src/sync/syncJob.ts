@@ -56,6 +56,19 @@ export function syncJobReducer(job: SyncJob, action: SyncJobAction): SyncJob {
   }
 }
 
+/**
+ * Display outcome of the last journal row. A row with no outcome never
+ * finished: it is "running" only while this process has a live run,
+ * otherwise the process that wrote it died mid-sync.
+ */
+export function journalOutcomeLabel(
+  journal: { outcome: string | null; finishedAt: string | null },
+  running: boolean,
+): string {
+  if (journal.outcome) return journal.outcome;
+  return running ? "running" : "interrupted";
+}
+
 const PHASE_LABELS: Record<string, string> = {
   queued: "Starting…",
   committing: "Committing edits…",

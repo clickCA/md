@@ -27,7 +27,7 @@ ANDROID_SERIAL ?= emulator-5554
 # Matches the Expo iOS deployment target (apps/mobile/ios Podfile default).
 IOS_DEPLOYMENT_TARGET ?= 16.4
 
-.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-ffi-ios mobile-app mobile-run mobile-dev mobile-e2e generate generate-check release-local \
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-ffi-ios mobile-app mobile-run mobile-dev mobile-e2e generate generate-check release-local stale-refs-check \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-mobile test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
@@ -328,7 +328,18 @@ generate-check: ## Fail when generated outputs drift from their sources
 release-local: ## Assemble local release artifacts (desktop + web + mobile) into dist-release/
 	./tools/release-local.sh
 
-check: lint format-check typecheck test build build-landing bundle-check ## Full verification suite (mirrors CI)
+# References to things that no longer exist. Bare "compose" is not gated: live
+# code legitimately has compose_prompt and EditorComposer. docs/adr keeps the
+# history on purpose; lockfiles carry transitive package names.
+STALE_REF_PATTERN := apps/android|Tokens\.kt|(^|[^/[:alnum:]_-])contracts/(tokens\.json|commands|README\.md)|(^|[^/[:alnum:]_-])bench/(budget\.txt|README\.md)|\bandroid-(app|run|ffi-lib)\b|\bbuild-ffi\b|androidx\.compose|@Composable|[Cc]ompose shell|\b(ffi_version|vault_is_vault|vault_clone_url|ffiVersion|vaultIsVault|vaultCloneUrl)\b
+
+stale-refs-check: ## Fail on references to removed paths, make targets and FFI exports (docs/adr is exempt)
+	@hits="$$(git grep -n -I -E '$(STALE_REF_PATTERN)' -- . ':!docs/adr' ':!pnpm-lock.yaml' ':!Cargo.lock' || true)"; \
+	hits="$$(printf '%s\n' "$$hits" | grep -v -E '^Makefile:[0-9]+:STALE_REF_PATTERN :=' || true)"; \
+	if [ -n "$$hits" ]; then echo "$$hits"; echo "stale-refs-check: the references above point at removed things (fix them, or record the history in docs/adr)"; exit 1; fi; \
+	echo "stale-refs-check: no stale references"
+
+check: stale-refs-check lint format-check typecheck test build build-landing bundle-check ## Full verification suite (mirrors CI)
 
 clean: ## Remove build artifacts
 	$(CARGO) clean
