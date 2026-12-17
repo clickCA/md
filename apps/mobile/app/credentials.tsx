@@ -110,30 +110,31 @@ export default function CredentialsScreen() {
     <ScrollView className="flex-1 bg-background px-4 pt-12">
       <View className="flex-row items-center">
         <KeyRound color={theme.primary} size={28} />
-        <Text className="ml-2 text-2xl font-semibold text-foreground">
+        <Text className="ml-2 font-ui-semibold text-lg text-foreground">
           Sync credentials (#128 spike)
         </Text>
       </View>
-      <Text className="mt-1 text-muted-foreground">
+      <Text className="mt-1 font-ui text-sm text-muted-foreground">
         Stored only in SecureStore (Keystore); read per sync, never logged, never written by the
         engine to the vault.
       </Text>
-      <Text className="mt-2 text-muted-foreground">
+      <Text className="mt-2 font-ui text-sm text-muted-foreground">
         username: {presence.username ? "saved" : "missing"} · password:{" "}
         {presence.password ? "saved" : "missing"}
       </Text>
 
-      <Text className="mt-5 font-semibold text-foreground">Username</Text>
+      <Text className="mt-5 font-ui-semibold text-sm text-foreground">Username</Text>
       <TextInput
         value={username}
         onChangeText={setUsername}
         autoCapitalize="none"
         autoCorrect={false}
         placeholder="git username"
+        placeholderTextColor={theme["muted-foreground"]}
         accessibilityLabel="Username"
-        className="mt-1 rounded-lg border border-border bg-background px-3 py-2 text-foreground"
+        className="mt-1 rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground"
       />
-      <Text className="mt-4 font-semibold text-foreground">Password</Text>
+      <Text className="mt-4 font-ui-semibold text-sm text-foreground">Password</Text>
       <TextInput
         value={password}
         onChangeText={setPassword}
@@ -141,8 +142,9 @@ export default function CredentialsScreen() {
         autoCapitalize="none"
         autoCorrect={false}
         placeholder="password / token"
+        placeholderTextColor={theme["muted-foreground"]}
         accessibilityLabel="Password"
-        className="mt-1 rounded-lg border border-border bg-background px-3 py-2 text-foreground"
+        className="mt-1 rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground"
       />
 
       <View className="mt-5 flex-row flex-wrap gap-2">
@@ -152,9 +154,9 @@ export default function CredentialsScreen() {
         <SpikeButton label="Back" disabled={busy} onPress={() => router.back()} />
       </View>
 
-      <Text className="mt-5 font-semibold text-foreground">Log</Text>
+      <Text className="mt-5 font-ui-semibold text-sm text-foreground">Log</Text>
       {lines.map((line, index) => (
-        <Text key={`${index}-${line}`} className="text-muted-foreground">
+        <Text key={`${index}-${line}`} className="font-code text-xs text-muted-foreground">
           {line}
         </Text>
       ))}
@@ -176,9 +178,9 @@ function SpikeButton({
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      className={`rounded-lg bg-primary px-3 py-2 ${disabled ? "opacity-50" : ""}`}
+      className={`h-10 flex-row items-center rounded-md bg-primary px-3 ${disabled ? "opacity-40" : ""}`}
     >
-      <Text className="font-medium text-primary-foreground">{label}</Text>
+      <Text className="font-ui-medium text-sm text-primary-foreground">{label}</Text>
     </Pressable>
   );
 }

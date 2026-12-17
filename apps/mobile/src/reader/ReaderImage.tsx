@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { Image, Pressable, Text, View } from "react-native";
 
+import { useTheme } from "../theme/ThemeProvider";
+
+/**
+ * Vault image in the reader. Mirrors `@md/ui` NotePreview's PreviewImage:
+ * a bordered rounded image once it loads, and an italic alt-text stand-in
+ * (dashed border, muted or destructive) while loading or after a failure.
+ */
 export function ReaderImage({
   src,
   alt,
@@ -12,6 +19,7 @@ export function ReaderImage({
   resolveImage(src: string): Promise<string>;
   onOpen(src: string, alt: string): void;
 }) {
+  const { theme } = useTheme();
   const [state, setState] = useState<{ src: string; uri: string | null; failed: boolean }>({
     src,
     uri: null,
@@ -42,20 +50,33 @@ export function ReaderImage({
       accessibilityRole="imagebutton"
       accessibilityLabel={`Open image ${label}`}
       onPress={() => onOpen(src, alt)}
-      className="my-2 overflow-hidden rounded-md border border-border bg-card"
+      className="my-2"
     >
       {uri ? (
         <Image
           source={{ uri }}
           accessibilityLabel={label}
-          style={{ width: "100%", height: 220 }}
+          style={{
+            width: "100%",
+            height: 220,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: theme.border,
+          }}
           resizeMode="contain"
         />
       ) : (
-        <View className="px-3 py-4">
+        <View
+          className="rounded-md border border-dashed px-2 py-1"
+          style={{
+            borderColor: failed ? theme.destructive : theme.border,
+            alignSelf: "flex-start",
+          }}
+        >
           <Text
             selectable
-            className={failed ? "text-sm text-destructive" : "text-sm italic text-muted-foreground"}
+            className="font-ui text-sm italic"
+            style={{ color: failed ? theme.destructive : theme["muted-foreground"] }}
           >
             {label}
           </Text>

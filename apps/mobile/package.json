@@ -13,6 +13,8 @@
     "bundle:webview-editor": "node src/editor/bundle-webview.mjs"
   },
   "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.3",
+    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/state": "^6.7.6",
@@ -25,6 +27,7 @@
     "expo-background-task": "58.0.14",
     "expo-build-properties": "58.0.12",
     "expo-dev-client": "58.0.23",
+    "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
     "expo-image-picker": "~58.0.10",

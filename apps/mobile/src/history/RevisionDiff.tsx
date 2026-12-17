@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
-import { relTime, type HistoryEntry } from "@md/shared";
+import { fileName, relTime, type HistoryEntry } from "@md/shared";
 import { ChevronLeft, RotateCcw } from "lucide-react-native";
 
+import { fontFamily } from "../theme/fonts";
 import { useTheme } from "../theme/ThemeProvider";
 import { buildRevisionDiff, type DiffDisplayRow } from "./diffRows";
 
@@ -34,65 +35,79 @@ export function RevisionDiff({
     [revisionContent, currentContent],
   );
   const deleted = entry.change === "deleted";
+  const badgeClass = deleted
+    ? "bg-destructive/15 text-destructive"
+    : entry.change === "added"
+      ? "bg-added/15 text-added"
+      : "bg-modified/15 text-modified";
 
   return (
     <View className="flex-1">
-      <View className="flex-row items-center gap-2 px-3 py-2">
+      {/* RevisionViewer header on web: h-11, mono file name, author · time,
+          change badge, restore action. */}
+      <View className="h-11 flex-row items-center gap-2 border-b border-border px-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to history"
           onPress={onClose}
-          className="flex-row items-center gap-1 p-1"
+          className="h-9 w-9 items-center justify-center rounded-md"
+          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
         >
           <ChevronLeft color={theme.foreground} size={20} />
-          <Text className="text-sm text-foreground">History</Text>
         </Pressable>
-        <Text className="flex-1 text-right text-xs text-muted-foreground" numberOfLines={1}>
+        <Text className="min-w-0 flex-1 font-code text-[12px]" numberOfLines={1}>
+          {fileName(entry.path)}
+        </Text>
+        <Text className="shrink-0 font-code text-[11px] text-muted-foreground" numberOfLines={1}>
           {entry.author} · {relTime(String(entry.time))}
         </Text>
-      </View>
-      <Text className="px-4 text-sm font-medium text-foreground" numberOfLines={2}>
-        {entry.message || entry.path}
-      </Text>
-      <View className="mt-1 flex-row items-center gap-2 px-4">
         <Text
-          className={`rounded-sm px-1.5 py-0.5 text-[10px] font-medium uppercase ${
-            deleted
-              ? "bg-destructive/15 text-destructive"
-              : entry.change === "added"
-                ? "bg-added/15 text-added"
-                : "bg-modified/15 text-modified"
-          }`}
+          className={`shrink-0 rounded-sm px-1.5 py-0.5 font-code text-[10px] tracking-wide uppercase ${badgeClass}`}
         >
           {entry.change}
         </Text>
-        <Text className="text-xs text-muted-foreground">{entry.oid.slice(0, 7)}</Text>
+      </View>
+
+      <View className="flex-row items-center gap-2 px-4 pt-2">
+        <Text className="min-w-0 flex-1 font-ui text-[13px] text-foreground" numberOfLines={2}>
+          {entry.message || entry.path}
+        </Text>
+        <Text className="shrink-0 font-code text-[11px] text-muted-foreground">
+          {entry.oid.slice(0, 7)}
+        </Text>
         {diff && (diff.additions > 0 || diff.deletions > 0) ? (
-          <Text className="text-xs">
+          <Text className="shrink-0 font-code text-[11px]">
             <Text className="text-added">+{diff.additions}</Text>{" "}
             <Text className="text-destructive">-{diff.deletions}</Text>
           </Text>
         ) : null}
       </View>
+
       {deleted ? (
-        <Text className="mx-4 mt-2 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">
+        <Text className="mx-4 mt-2 rounded-md bg-destructive/10 px-2 py-1.5 font-ui text-xs text-destructive">
           This revision deleted the note — restoring recreates it with its previous content.
         </Text>
       ) : null}
 
       {loading || !diff ? (
-        <Text className="px-4 py-6 text-sm text-muted-foreground" accessibilityRole="text">
+        <Text
+          className="px-4 py-6 font-ui text-[13px] text-muted-foreground"
+          accessibilityRole="text"
+        >
           Loading revision…
         </Text>
       ) : diff.rows.length === 0 ? (
-        <Text className="px-4 py-6 text-sm text-muted-foreground">
+        <Text className="px-4 py-6 font-ui text-[13px] text-muted-foreground">
           No differences from the current note.
         </Text>
       ) : (
         <ScrollView className="mt-2 flex-1" contentContainerStyle={{ paddingBottom: 16 }}>
           {diff.rows.map((row) =>
             row.kind === "hunk" ? (
-              <Text key={row.key} className="bg-panel px-3 py-1 text-[11px] text-muted-foreground">
+              <Text
+                key={row.key}
+                className="bg-panel px-3 py-1 font-code text-[11px] text-muted-foreground"
+              >
                 {row.text}
               </Text>
             ) : (
@@ -117,16 +132,17 @@ export function RevisionDiff({
               if (!ok) setConfirm(false);
             })();
           }}
-          className={`flex-row items-center justify-center gap-2 rounded-md px-3 py-2.5 ${
-            confirm ? "bg-destructive" : "border border-border bg-card"
+          className={`h-9 flex-row items-center justify-center gap-2 rounded-md px-3 ${
+            confirm ? "bg-destructive" : "border border-border"
           } ${restoring || loading ? "opacity-50" : ""}`}
+          style={({ pressed }) => [pressed && !confirm && { backgroundColor: theme.accent }]}
         >
           <RotateCcw
             color={confirm ? theme["destructive-foreground"] : theme.foreground}
-            size={16}
+            size={14}
           />
           <Text
-            className={`text-sm font-medium ${
+            className={`font-ui text-xs ${
               confirm ? "text-destructive-foreground" : "text-foreground"
             }`}
           >
@@ -134,7 +150,7 @@ export function RevisionDiff({
           </Text>
         </Pressable>
         {confirm ? (
-          <Text className="mt-2 text-center text-xs text-muted-foreground">
+          <Text className="mt-2 text-center font-ui text-xs text-muted-foreground">
             This writes the revision back as a normal change.
           </Text>
         ) : null}
@@ -147,15 +163,15 @@ function DiffLineRow({ row }: { row: Extract<DiffDisplayRow, { kind: "line" }> }
   const added = row.type === "add";
   const removed = row.type === "del";
   return (
-    <View className={`flex-row px-1 ${added ? "bg-added/10" : removed ? "bg-destructive/10" : ""}`}>
-      <Text className="w-8 shrink-0 text-right text-[11px] leading-5 text-muted-foreground">
+    <View className={`flex-row ${added ? "bg-added/10" : removed ? "bg-destructive/10" : ""}`}>
+      <Text className="w-10 shrink-0 px-1 text-right font-code text-[11px] leading-5 text-muted-foreground/70">
         {row.oldNo ?? ""}
       </Text>
-      <Text className="w-8 shrink-0 text-right text-[11px] leading-5 text-muted-foreground">
+      <Text className="w-10 shrink-0 px-1 text-right font-code text-[11px] leading-5 text-muted-foreground/70">
         {row.newNo ?? ""}
       </Text>
       <Text
-        className={`w-4 shrink-0 text-center text-[11px] leading-5 ${
+        className={`w-4 shrink-0 text-center font-code text-[11px] leading-5 ${
           added ? "text-added" : removed ? "text-destructive" : "text-muted-foreground"
         }`}
         aria-hidden
@@ -163,8 +179,8 @@ function DiffLineRow({ row }: { row: Extract<DiffDisplayRow, { kind: "line" }> }
         {row.sign}
       </Text>
       <Text
-        className="flex-1 pr-2 text-[12px] leading-5 text-foreground"
-        style={{ fontFamily: "monospace" }}
+        className="min-w-0 flex-1 pr-4 font-code text-[12px] leading-5 text-foreground"
+        style={{ fontFamily: fontFamily.mono }}
       >
         {row.text || " "}
       </Text>

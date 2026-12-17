@@ -1,9 +1,9 @@
 /* oxlint-disable react/immutability, react/refs -- Reanimated shared values are mutated in gesture worklets by design. */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Image as RNImage, Pressable, Text, View } from "react-native";
 
 import { Image as ExpoImage } from "expo-image";
-import { ChevronLeft, ImageOff, Maximize, ZoomIn, ZoomOut } from "lucide-react-native";
+import { ImageOff, Maximize, X, ZoomIn, ZoomOut } from "lucide-react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -17,7 +17,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { vaultIpc } from "../lib/ipc";
 import { vaultManager } from "../lib/vaultManager";
 import { useRegisterOverlay } from "../shell/OverlayStackProvider";
-import { useTheme } from "../theme/ThemeProvider";
 import { imageLabel, isExternalImage, resolveVaultImageUri } from "./imagePaths";
 import {
   clampZoom,
@@ -50,7 +49,6 @@ export function ImageViewer({
   onClose(): void;
   deps?: ImageViewerDeps;
 }) {
-  const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   useRegisterOverlay("image-viewer", true, onClose);
 
@@ -212,38 +210,39 @@ export function ImageViewer({
 
   const showPlaceholder = failed || rnFailed || !src.trim();
 
+  /* Chrome mirrors the web ImageViewer: a near-black overlay with white
+     controls, a 48px header (label + close), the gesture stage, and a centered
+     zoom toolbar. Gallery thumbs/nav and rotate stay desktop-only. */
   return (
     <View
       accessibilityLabel="Image viewer"
-      className="flex-1 bg-background"
-      style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }}
+      className="flex-1"
+      style={{
+        backgroundColor: "rgba(0,0,0,0.85)",
+        paddingTop: insets.top,
+        paddingBottom: insets.bottom,
+      }}
     >
-      <View className="flex-row items-center gap-1 px-3 py-2">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={handleClose}
-          className="p-2"
-          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-        >
-          <ChevronLeft color={theme.foreground} size={24} />
-        </Pressable>
-        <Text className="min-w-0 flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+      <View className="h-12 shrink-0 flex-row items-center justify-between gap-3 px-4">
+        <Text className="min-w-0 flex-1 font-ui text-sm text-white/90" numberOfLines={1}>
           {label}
         </Text>
+        <ToolButton label="Back" onPress={handleClose}>
+          <X color="rgba(255,255,255,0.75)" size={16} />
+        </ToolButton>
       </View>
 
       {showPlaceholder ? (
         <View className="flex-1 items-center justify-center gap-2 px-6">
-          <ImageOff color={theme["muted-foreground"]} size={32} />
-          <Text className="text-center text-sm text-muted-foreground">
+          <ImageOff color="rgba(255,255,255,0.6)" size={32} />
+          <Text className="text-center font-ui text-sm text-white/60">
             {`Could not load ${label}`}
           </Text>
         </View>
       ) : uri ? (
         <GestureDetector gesture={gesture}>
           <Animated.View
-            className="flex-1"
+            className="flex-1 overflow-hidden"
             style={animatedStyle}
             onLayout={(event) => {
               stageWidth.value = event.nativeEvent.layout.width;
@@ -275,38 +274,47 @@ export function ImageViewer({
         </GestureDetector>
       ) : (
         <View className="flex-1 items-center justify-center gap-3">
-          <ActivityIndicator color={theme.primary} />
-          <Text className="text-sm text-muted-foreground">Loading image…</Text>
+          <ActivityIndicator color="rgba(255,255,255,0.8)" />
+          <Text className="font-ui text-sm text-white/60">Loading image…</Text>
         </View>
       )}
 
-      <View className="flex-row items-center justify-center gap-2 px-4 py-2">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Zoom out"
-          onPress={() => zoomBy(1 / 1.25)}
-          className="rounded-md border border-border bg-card p-2"
-        >
-          <ZoomOut color={theme.foreground} size={20} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Reset zoom"
-          onPress={resetZoom}
-          className="rounded-md border border-border bg-card p-2"
-        >
-          <Maximize color={theme.foreground} size={20} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Zoom in"
-          onPress={() => zoomBy(1.25)}
-          className="rounded-md border border-border bg-card p-2"
-        >
-          <ZoomIn color={theme.foreground} size={20} />
-        </Pressable>
-        <Text className="text-xs text-muted-foreground">Pinch or double-tap to zoom</Text>
+      <View className="shrink-0 items-center gap-1 py-2">
+        <View className="flex-row items-center justify-center gap-1">
+          <ToolButton label="Zoom out" onPress={() => zoomBy(1 / 1.25)}>
+            <ZoomOut color="rgba(255,255,255,0.75)" size={16} />
+          </ToolButton>
+          <ToolButton label="Zoom in" onPress={() => zoomBy(1.25)}>
+            <ZoomIn color="rgba(255,255,255,0.75)" size={16} />
+          </ToolButton>
+          <ToolButton label="Reset zoom" onPress={resetZoom}>
+            <Maximize color="rgba(255,255,255,0.75)" size={16} />
+          </ToolButton>
+        </View>
+        <Text className="font-ui text-[11px] text-white/50">Pinch or double-tap to zoom</Text>
       </View>
     </View>
+  );
+}
+
+function ToolButton({
+  label,
+  onPress,
+  children,
+}: {
+  label: string;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      className="h-8 w-8 items-center justify-center rounded-md"
+      style={({ pressed }) => [pressed && { backgroundColor: "rgba(255,255,255,0.15)" }]}
+    >
+      {children}
+    </Pressable>
   );
 }

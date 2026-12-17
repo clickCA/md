@@ -46,15 +46,25 @@ export function SearchResults({
 
   if (error) {
     return (
-      <Text className="mt-2 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">{error}</Text>
+      <Text className="mx-1 rounded-md bg-destructive/10 px-2 py-1.5 font-ui text-xs text-destructive">
+        {error}
+      </Text>
     );
   }
   if (!q) return null;
   if (loading) {
-    return <Text className="px-3 py-6 text-center text-xs text-muted-foreground">Searching…</Text>;
+    return (
+      <Text className="px-2 py-6 text-center font-ui text-[13px] text-muted-foreground">
+        Searching…
+      </Text>
+    );
   }
   if (hits.length === 0) {
-    return <Text className="px-3 py-6 text-center text-xs text-muted-foreground">No matches.</Text>;
+    return (
+      <Text className="px-2 py-6 text-center font-ui text-[13px] text-muted-foreground">
+        No matches.
+      </Text>
+    );
   }
 
   return (
@@ -62,16 +72,17 @@ export function SearchResults({
       data={hits}
       keyExtractor={(hit) => hit.path}
       getItemType={(hit) => `hit:${hit.path}`}
+      contentContainerStyle={{ paddingBottom: 16 }}
       renderItem={({ item: hit }) => (
         <View className="mb-2">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Open search result ${hit.path}`}
             onPress={() => onOpenHit(hit.path, hit.matches[0]?.line ?? 1)}
-            className="px-2 py-1"
+            className="rounded-md px-2 py-1"
             style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
           >
-            <Text className="text-[13px] font-medium text-sidebar-foreground" numberOfLines={1}>
+            <Text className="font-ui-medium text-[13px] text-sidebar-foreground" numberOfLines={1}>
               {fileName(hit.path)}
             </Text>
           </Pressable>
@@ -81,19 +92,22 @@ export function SearchResults({
               accessibilityRole="button"
               accessibilityLabel={`Open ${hit.path} at line ${match.line}`}
               onPress={() => onOpenHit(hit.path, match.line)}
-              className="flex-row gap-2 px-2 py-0.5"
+              className="flex-row gap-2 rounded-md px-2 py-0.5"
               style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
             >
-              <Text className="w-6 text-right font-mono text-[10px] leading-5 text-muted-foreground">
+              <Text className="w-5 text-right font-code text-[10px] leading-5 text-muted-foreground">
                 {match.line}
               </Text>
               <Text
-                className="min-w-0 flex-1 text-xs leading-5 text-muted-foreground"
+                className="min-w-0 flex-1 font-ui text-xs leading-5 text-muted-foreground"
                 numberOfLines={2}
               >
                 {highlightSegments(match.snippet, q).map((segment, i) =>
                   segment.highlighted ? (
-                    <Text key={i} className="bg-primary/25 font-medium text-foreground">
+                    <Text
+                      key={i}
+                      className="rounded-sm bg-primary/25 font-ui-medium text-foreground"
+                    >
                       {segment.text}
                     </Text>
                   ) : (

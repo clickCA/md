@@ -16,6 +16,7 @@ import { shareSignature, stagePendingShare, toShareDraft } from "../src/lib/shar
 import { PreferencesProvider, usePreferences } from "../src/settings/PreferencesProvider";
 import { OverlayStackProvider } from "../src/shell/OverlayStackProvider";
 import { ThemeProvider, useTheme } from "../src/theme/ThemeProvider";
+import { useAppFonts } from "../src/theme/useAppFonts";
 
 /**
  * Product app shell root: gesture-handler root (the drawer and every
@@ -31,6 +32,9 @@ import { ThemeProvider, useTheme } from "../src/theme/ThemeProvider";
  * and the status-bar icon style follows the resolved theme scheme.
  */
 export default function RootLayout() {
+  // Loading here (not gating the tree) keeps the first frame painted with the
+  // platform fallback; text re-renders in Inter the moment the files land.
+  useAppFonts();
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <PreferencesProvider>

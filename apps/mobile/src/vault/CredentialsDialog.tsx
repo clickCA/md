@@ -4,6 +4,7 @@ import { Text, TextInput, View } from "react-native";
 import { KeyRound } from "lucide-react-native";
 import type { Creds } from "@md/shared";
 
+import { useTheme } from "../theme/ThemeProvider";
 import { DialogActions, DialogShell } from "./DialogShell";
 
 interface Props {
@@ -14,9 +15,10 @@ interface Props {
 }
 
 const inputClass =
-  "mb-3 w-full rounded-md border border-input bg-muted px-2 py-1.5 text-sm text-foreground";
+  "mb-3 w-full rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground";
 
 export function CredentialsDialog({ open, onOpenChange, onSignIn, purpose = "sync" }: Props) {
+  const { theme } = useTheme();
   const [user, setUser] = useState("");
   const [pass, setPass] = useState("");
 
@@ -29,16 +31,16 @@ export function CredentialsDialog({ open, onOpenChange, onSignIn, purpose = "syn
   return (
     <DialogShell open={open} onOpenChange={onOpenChange} overlayId="credentials-dialog">
       <View className="mb-1 flex-row items-center gap-1.5">
-        <KeyRound color="#888888" size={14} />
-        <Text className="text-sm font-semibold text-foreground">
+        <KeyRound color={theme.foreground} size={14} />
+        <Text className="font-ui-semibold text-sm text-foreground">
           {purpose === "clone" ? "Sign in to clone" : "Sign in to sync"}
         </Text>
       </View>
-      <Text className="mb-3 text-xs text-muted-foreground">
+      <Text className="mb-3 font-ui text-xs text-muted-foreground">
         The remote needs credentials. For GitHub, use your username and a fine-grained personal
         access token with repository read/write access.
       </Text>
-      <Text className="mb-1 text-xs text-muted-foreground">username</Text>
+      <Text className="mb-1 font-ui text-xs text-muted-foreground">username</Text>
       <TextInput
         value={user}
         onChangeText={setUser}
@@ -47,7 +49,7 @@ export function CredentialsDialog({ open, onOpenChange, onSignIn, purpose = "syn
         autoCorrect={false}
         className={inputClass}
       />
-      <Text className="mb-1 text-xs text-muted-foreground">password / token</Text>
+      <Text className="mb-1 font-ui text-xs text-muted-foreground">password / token</Text>
       <TextInput
         value={pass}
         onChangeText={setPass}
@@ -56,7 +58,7 @@ export function CredentialsDialog({ open, onOpenChange, onSignIn, purpose = "syn
         accessibilityLabel="Password"
         autoCapitalize="none"
         autoCorrect={false}
-        className="mb-4 w-full rounded-md border border-input bg-muted px-2 py-1.5 text-sm text-foreground"
+        className="mb-4 w-full rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground"
       />
       <DialogActions
         primaryLabel={purpose === "clone" ? "Sign in & clone" : "Sign in & sync"}

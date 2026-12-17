@@ -31,25 +31,28 @@ export function HistoryScreen({
   return (
     <View
       className="flex-1 bg-background"
-      style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }}
+      style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
     >
-      <View className="flex-row items-center gap-1 px-3">
+      <View className="h-11 flex-row items-center gap-1 border-b border-border px-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
           onPress={onBack}
-          className="flex-row items-center gap-1 p-2"
+          className="h-11 w-11 items-center justify-center rounded-md"
+          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
         >
-          <ChevronLeft color={theme.foreground} size={24} />
-          <Text className="text-sm text-foreground">Back</Text>
+          <ChevronLeft color={theme.foreground} size={20} />
         </Pressable>
-        <Text className="flex-1 text-lg font-semibold text-foreground" numberOfLines={1}>
+        <Text className="shrink-0 font-ui-medium text-[13px] text-foreground" numberOfLines={1}>
           History
         </Text>
+        <Text
+          className="mr-1 min-w-0 flex-1 truncate text-right font-code text-[11px] text-muted-foreground"
+          numberOfLines={1}
+        >
+          {history.scope === "note" ? (path ?? "") : "Entire vault"}
+        </Text>
       </View>
-      <Text className="px-4 text-xs text-muted-foreground" numberOfLines={1}>
-        {history.scope === "note" ? (path ?? "") : "Entire vault"}
-      </Text>
 
       <View className="mt-2 flex-row gap-2 px-4">
         <Pressable
@@ -58,32 +61,32 @@ export function HistoryScreen({
           accessibilityState={{ selected: history.scope === "note" }}
           disabled={!path}
           onPress={() => history.setScope("note")}
-          className={`rounded-md border border-border px-3 py-1.5 ${
+          className={`h-9 items-center justify-center rounded-md border border-border px-3 ${
             history.scope === "note" ? "bg-accent" : "bg-card"
           } ${!path ? "opacity-40" : ""}`}
         >
-          <Text className="text-sm text-foreground">Note</Text>
+          <Text className="font-ui text-[13px] text-foreground">Note</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Vault history scope"
           accessibilityState={{ selected: history.scope === "vault" }}
           onPress={() => history.setScope("vault")}
-          className={`rounded-md border border-border px-3 py-1.5 ${
+          className={`h-9 items-center justify-center rounded-md border border-border px-3 ${
             history.scope === "vault" ? "bg-accent" : "bg-card"
           }`}
         >
-          <Text className="text-sm text-foreground">Vault</Text>
+          <Text className="font-ui text-[13px] text-foreground">Vault</Text>
         </Pressable>
       </View>
 
       {errorLine ? (
-        <Text className="mx-4 mt-3 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">
+        <Text className="mx-4 mt-3 rounded-md bg-destructive/10 px-2 py-1.5 font-ui text-xs text-destructive">
           {errorLine}
         </Text>
       ) : null}
       {history.notice ? (
-        <Text className="mx-4 mt-3 bg-added/10 px-2 py-1.5 text-xs text-added">
+        <Text className="mx-4 mt-3 rounded-md bg-added/10 px-2 py-1.5 font-ui text-xs text-added">
           {history.notice}
         </Text>
       ) : null}
@@ -110,7 +113,7 @@ export function HistoryScreen({
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingTop: 8 }}
           ListEmptyComponent={
-            <Text className="px-4 py-6 text-center text-sm text-muted-foreground">
+            <Text className="px-4 py-6 text-center font-ui text-[13px] text-muted-foreground">
               {history.loading ? "Loading…" : "No committed history yet."}
             </Text>
           }
@@ -118,7 +121,7 @@ export function HistoryScreen({
       ) : (
         <View className="flex-1">
           {confirmSnapshot ? (
-            <Text className="mx-4 mt-3 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">
+            <Text className="mx-4 mt-3 rounded-md bg-destructive/10 px-2 py-1.5 font-ui text-xs text-destructive">
               Restoring a vault snapshot writes every note at that revision back. Sync first —
               unsaved edits block the restore.
             </Text>
@@ -175,12 +178,16 @@ function EntryRow({ entry, onPress }: { entry: HistoryEntry; onPress(): void }) 
       onPress={onPress}
       className="flex-row items-center gap-2 px-4 py-2.5"
     >
-      <Text className={`w-4 shrink-0 text-center text-xs font-medium ${colorClass}`}>{letter}</Text>
-      <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>
+      <Text className={`w-4 shrink-0 text-center font-code text-[11px] ${colorClass}`}>
+        {letter}
+      </Text>
+      <Text className="min-w-0 flex-1 font-ui text-[13px] text-foreground" numberOfLines={1}>
         {entry.message}
       </Text>
-      <Text className="shrink-0 text-xs text-muted-foreground">{relTime(String(entry.time))}</Text>
-      <Text className="w-16 shrink-0 text-right text-xs text-muted-foreground">
+      <Text className="shrink-0 font-code text-[11px] text-muted-foreground">
+        {relTime(String(entry.time))}
+      </Text>
+      <Text className="w-14 shrink-0 text-right font-code text-[11px] text-muted-foreground">
         {entry.oid.slice(0, 7)}
       </Text>
     </Pressable>
@@ -205,13 +212,15 @@ function CommitRow({
   return (
     <View className="flex-row items-center gap-2 px-4 py-2.5">
       <GitCommitHorizontal color={theme["muted-foreground"]} size={16} />
-      <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>
+      <Text className="min-w-0 flex-1 font-ui text-[13px] text-foreground" numberOfLines={1}>
         {commit.message}
       </Text>
       {armed ? (
-        <Text className="shrink-0 text-xs font-medium text-destructive">Really restore?</Text>
+        <Text className="shrink-0 font-ui-medium text-xs text-destructive">Really restore?</Text>
       ) : null}
-      <Text className="shrink-0 text-xs text-muted-foreground">{relTime(String(commit.time))}</Text>
+      <Text className="shrink-0 font-code text-[11px] text-muted-foreground">
+        {relTime(String(commit.time))}
+      </Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
