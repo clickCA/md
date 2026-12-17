@@ -1,8 +1,9 @@
 # Release: Tauri desktop bundles (all OSes) + Android APK + web tarball
 # (docs/adr/2026-12-14-tauri-desktop-native-android.md,
-# docs/RELEASING.md). Jobs run in the `release` environment
-# (maintainer approval + v* tag policy). Desktop bundles are unsigned
-# until a signing decision; the Android artifact is a debug APK.
+# docs/RELEASING.md). The artifact jobs run in the `release` environment
+# (maintainer approval + v* tag policy); create-release stays outside it so
+# they queue together and one approval covers the run. Desktop bundles are
+# unsigned until a signing decision; the Android artifact is a debug APK.
 name: Release
 
 run-name: Release ${{ github.ref_name }}
@@ -23,7 +24,10 @@ jobs:
   create-release:
     name: Create GitHub release
     runs-on: ubuntu-latest
-    environment: release
+    # Deliberately outside the `release` environment: approval is requested
+    # per pending job, so gating this one first splits the run into two
+    # approvals. The artifact jobs below keep the environment (and its
+    # v* tag policy) and queue together for a single approval.
     # workflow_dispatch on a branch would otherwise create a release named
     # after the branch; only a v* tag has artifacts to publish.
     if: startsWith(github.ref, 'refs/tags/v')
