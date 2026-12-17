@@ -326,6 +326,9 @@ importers:
       '@babel/core':
         specifier: ^7.26.4
         version: 7.29.19(supports-color@8.1.1)
+      '@babel/plugin-transform-react-jsx':
+        specifier: ^7.29.17
+        version: 7.29.17(@babel/core@7.29.19(supports-color@8.1.1))(supports-color@8.1.1)
       '@babel/runtime':
         specifier: ^7.26.4
         version: 7.29.19
