@@ -26,6 +26,9 @@ jobs:
       - name: Install make
         run: apt-get update && apt-get install -y --no-install-recommends make
 
+      - name: Stale references
+        run: make stale-refs-check
+
       # pnpm version comes from packageManager in package.json
       - uses: pnpm/action-setup@v6
 

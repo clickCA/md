@@ -24,6 +24,9 @@ jobs:
     name: Create GitHub release
     runs-on: ubuntu-latest
     environment: release
+    # workflow_dispatch on a branch would otherwise create a release named
+    # after the branch; only a v* tag has artifacts to publish.
+    if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
     steps:
