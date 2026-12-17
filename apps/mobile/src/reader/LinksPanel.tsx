@@ -22,43 +22,69 @@ export function LinksPanel({
   const { theme } = useTheme();
   return (
     <View className="flex-1">
-      <View className="flex-row items-center justify-between px-4 py-3">
-        <Text className="text-base font-semibold text-foreground">Links</Text>
+      <View className="h-8 flex-row items-center justify-between pr-2 pl-4">
+        <Text className="font-ui-medium text-xs text-muted-foreground">Links</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Rescan links"
           disabled={loading}
           onPress={onRescan}
-          className="rounded p-2"
-          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          className="h-6 w-6 items-center justify-center rounded"
+          style={({ pressed }) => [
+            (pressed || loading) && { backgroundColor: theme.accent },
+            loading && { opacity: 0.5 },
+          ]}
         >
-          <RefreshCw color={theme["muted-foreground"]} size={16} />
+          <RefreshCw color={theme["muted-foreground"]} size={14} />
         </Pressable>
       </View>
       {error ? (
-        <Text className="mx-4 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">{error}</Text>
+        <Text className="mx-4 rounded-md bg-destructive/10 px-2 py-1.5 font-ui text-xs text-destructive">
+          {error}
+        </Text>
       ) : null}
       <FlashList
         data={report ?? []}
         keyExtractor={(link) => `${link.source}-${link.line}-${link.target}`}
+        contentContainerStyle={{ paddingHorizontal: 6, paddingBottom: 16 }}
         renderItem={({ item: link }) => (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Open source ${link.source} line ${link.line}`}
             onPress={() => onOpenSource(link.source, link.line)}
-            className="px-4 py-2"
+            className="rounded-md px-2 py-1.5"
             style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
           >
-            <Text className="text-sm text-destructive" numberOfLines={1}>
-              {link.target}
-            </Text>
-            <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-              {fileName(link.source)} · L{link.line} · {link.kind}
-            </Text>
+            <View className="flex-row items-baseline gap-2">
+              <Text
+                className={`shrink-0 rounded-sm px-1 font-code text-[9px] tracking-wide uppercase ${
+                  link.kind === "wiki" ? "bg-modified/15 text-modified" : "bg-added/15 text-added"
+                }`}
+              >
+                {link.kind}
+              </Text>
+              <Text
+                className="min-w-0 flex-1 font-ui text-[13px] leading-5 text-destructive"
+                numberOfLines={1}
+              >
+                {link.target}
+              </Text>
+            </View>
+            <View className="flex-row items-baseline gap-2 pl-0.5">
+              <Text
+                className="min-w-0 flex-1 font-ui text-[11px] leading-4 text-muted-foreground"
+                numberOfLines={1}
+              >
+                {fileName(link.source)}
+              </Text>
+              <Text className="shrink-0 font-code text-[10px] leading-4 text-muted-foreground">
+                L{link.line}
+              </Text>
+            </View>
           </Pressable>
         )}
         ListEmptyComponent={
-          <Text className="px-4 py-6 text-sm leading-relaxed text-muted-foreground">
+          <Text className="px-2 py-4 font-ui text-[13px] leading-relaxed text-muted-foreground">
             {loading
               ? "Scanning links…"
               : report === null

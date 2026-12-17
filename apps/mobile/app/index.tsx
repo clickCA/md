@@ -2,7 +2,15 @@ import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { Link, useRouter } from "expo-router";
-import { Command, Menu, NotebookText } from "lucide-react-native";
+import {
+  ChevronsUpDown,
+  Command,
+  FolderClosed,
+  Menu,
+  NotebookText,
+  Plus,
+  Settings,
+} from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVault } from "@md/shared";
 
@@ -10,6 +18,7 @@ import { toVaultError, vaultIpc } from "../src/lib/ipc";
 import { registerMobileSharedHosts } from "../src/lib/sharedHost";
 import { syncNowWithDefaults } from "../src/lib/syncNow";
 import { NoteList } from "../src/notes/NoteList";
+import { newNotePath } from "../src/notes/newNotePath";
 import { useNoteList } from "../src/notes/useNoteList";
 import { CommandPalette } from "../src/palette/CommandPalette";
 import { buildMobileCommands } from "../src/palette/mobileCommands";
@@ -56,18 +65,12 @@ export default function Index() {
     [mgr.dir, openNote, refreshNotes],
   );
 
-  const createNote = useCallback(async () => {
-    const taken = new Set(notes);
-    let n = 1;
-    while (taken.has(`Untitled ${n}.md`)) n += 1;
-    try {
-      await writeAndOpen(`Untitled ${n}.md`, `# Untitled ${n}\n\n`);
-      setActionLine(null);
-    } catch (e) {
-      const { code, message } = toVaultError(e);
-      setActionLine(`[${code}] ${message}`);
-    }
-  }, [notes, writeAndOpen]);
+  const createNote = useCallback(() => {
+    router.push({
+      pathname: "/editor",
+      params: { path: newNotePath(notes), dir: mgr.dir, new: "1" },
+    });
+  }, [mgr.dir, notes, router]);
 
   const openDailyNote = useCallback(async () => {
     const now = new Date();
@@ -170,7 +173,7 @@ export default function Index() {
     return (
       <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
         {errorLine ? (
-          <Text className="bg-destructive/10 px-4 py-1.5 text-xs text-destructive">
+          <Text className="bg-destructive/10 px-4 py-1.5 font-ui text-xs text-destructive">
             {errorLine}
           </Text>
         ) : null}
@@ -189,8 +192,9 @@ export default function Index() {
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
-      {/* Header height anchors the drawer's edge-pull strip. */}
-      <View className="flex-row items-center border-b border-border bg-panel px-3 pb-2 pt-1">
+      {/* h-11 matches the web shell headers (NoteHeader / Sidebar); the
+          drawer's edge-pull strip starts below it. */}
+      <View className="h-11 flex-row items-center gap-1 px-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open drawer"
@@ -200,14 +204,31 @@ export default function Index() {
             pressed && { backgroundColor: theme.accent },
           ]}
           onPress={() => setDrawerOpen(true)}
-          className="p-2"
+          className="h-11 w-11 items-center justify-center"
         >
-          <Menu color={theme.foreground} size={24} />
+          <Menu color={theme.foreground} size={20} />
         </Pressable>
-        <NotebookText color={theme.primary} size={22} style={{ marginLeft: 8 }} />
-        <Text className="ml-2 flex-1 text-lg font-semibold text-foreground" numberOfLines={1}>
+        <NotebookText color={theme.primary} size={16} />
+        <Text className="ml-1 flex-1 font-ui-medium text-[13px] text-foreground" numberOfLines={1}>
           {vaultName || "md"}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New note"
+          onPress={() =>
+            router.push({
+              pathname: "/editor",
+              params: { path: newNotePath(noteList.notes), dir: mgr.dir, new: "1" },
+            })
+          }
+          className="p-2"
+          style={({ pressed }) => [
+            { borderRadius: 24 },
+            pressed && { backgroundColor: theme.accent },
+          ]}
+        >
+          <Plus color={theme.foreground} size={22} />
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open command palette"
@@ -224,7 +245,9 @@ export default function Index() {
       </View>
 
       {errorLine ? (
-        <Text className="bg-destructive/10 px-4 py-1.5 text-xs text-destructive">{errorLine}</Text>
+        <Text className="bg-destructive/10 px-4 py-1.5 font-ui text-xs text-destructive">
+          {errorLine}
+        </Text>
       ) : null}
       {actionLine ? (
         <Text className="bg-accent px-4 py-1.5 text-xs text-accent-foreground" numberOfLines={2}>
@@ -232,41 +255,52 @@ export default function Index() {
         </Text>
       ) : null}
 
-      <View className="flex-1 px-6" style={{ paddingTop: 24, paddingBottom: insets.bottom + 24 }}>
-        <Text className="text-xl font-semibold text-foreground">{vaultName}</Text>
-        <Text className="mt-1 text-sm text-muted-foreground">
+      <View
+        className="flex-1 items-center justify-center gap-4 p-8"
+        style={{ paddingBottom: insets.bottom + 32 }}
+      >
+        <Text className="max-w-xs text-center font-ui text-sm leading-relaxed text-muted-foreground">
+          No note open. Every note is a plain markdown file in your vault.
+        </Text>
+        <Text className="max-w-xs text-center font-ui text-xs text-muted-foreground">
           {noteList.notes.length} note{noteList.notes.length === 1 ? "" : "s"} in this vault
         </Text>
-        <Text className="mt-1 text-xs text-muted-foreground" numberOfLines={1}>
+        <Text
+          className="max-w-xs text-center font-code text-[11px] text-muted-foreground"
+          numberOfLines={2}
+        >
           {mgr.dir}
         </Text>
-        <Text className="mt-4 text-sm text-muted-foreground">
-          Open a note from the drawer to read it.
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Switch vault"
-          onPress={() => mgr.setListOpen(true)}
-          className="mt-6 rounded-md border border-border bg-card px-3 py-2"
-        >
-          <Text className="text-center text-sm font-medium text-foreground">Switch vault…</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Vault history"
-          onPress={() => router.push({ pathname: "/history", params: { dir: mgr.dir } })}
-          className="mt-3 rounded-md border border-border bg-card px-3 py-2"
-        >
-          <Text className="text-center text-sm font-medium text-foreground">Vault history</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Source control"
-          onPress={() => router.push({ pathname: "/git", params: { dir: mgr.dir } })}
-          className="mt-3 rounded-md border border-border bg-card px-3 py-2"
-        >
-          <Text className="text-center text-sm font-medium text-foreground">Source control</Text>
-        </Pressable>
+        <View className="mt-2 w-full max-w-xs gap-2">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Switch vault"
+            onPress={() => mgr.setListOpen(true)}
+            className="h-11 flex-row items-center justify-center gap-2 rounded-md border border-border px-3"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            <FolderClosed color={theme.foreground} size={14} />
+            <Text className="font-ui text-[13px] text-foreground">Switch vault…</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Vault history"
+            onPress={() => router.push({ pathname: "/history", params: { dir: mgr.dir } })}
+            className="h-11 flex-row items-center justify-center gap-2 rounded-md border border-border px-3"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            <Text className="font-ui text-[13px] text-foreground">Vault history</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Source control"
+            onPress={() => router.push({ pathname: "/git", params: { dir: mgr.dir } })}
+            className="h-11 flex-row items-center justify-center gap-2 rounded-md border border-border px-3"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            <Text className="font-ui text-[13px] text-foreground">Source control</Text>
+          </Pressable>
+        </View>
       </View>
 
       {/* Panel pan fails on vertical pulls; the FlashList scrolls natively. */}
@@ -274,16 +308,35 @@ export default function Index() {
         <View
           className="flex-1 bg-sidebar"
           style={{
-            paddingTop: insets.top + 16,
+            paddingTop: insets.top,
             paddingBottom: insets.bottom + 8,
-            paddingHorizontal: 16,
           }}
         >
-          <Text className="text-lg font-semibold text-sidebar-foreground">{vaultName}</Text>
-          <Text className="mt-1 text-xs text-muted-foreground" numberOfLines={2}>
-            {mgr.dir}
-          </Text>
-          <View className="mt-3 flex-1">
+          {/* Sidebar-style header: vault switcher. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Switch vault"
+            onPress={() => {
+              setDrawerOpen(false);
+              mgr.setListOpen(true);
+            }}
+            className="mx-2 h-11 flex-row items-center gap-1.5 rounded-md px-2"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            <FolderClosed color={theme["muted-foreground"]} size={14} />
+            <Text
+              className="min-w-0 flex-1 font-ui-medium text-[13px] text-sidebar-foreground"
+              numberOfLines={1}
+            >
+              {vaultName}
+            </Text>
+            <ChevronsUpDown color={theme["muted-foreground"]} size={12} />
+          </Pressable>
+
+          <View className="mt-1 flex-1 px-1.5">
+            <View className="h-8 flex-row items-center pl-2">
+              <Text className="font-ui-medium text-xs text-muted-foreground">Vault</Text>
+            </View>
             <NoteList
               key={mgr.dir}
               dir={mgr.dir}
@@ -312,22 +365,25 @@ export default function Index() {
               setDrawerOpen(false);
               router.push({ pathname: "/sync", params: { dir: mgr.dir } });
             }}
-            className="mt-3 rounded-md border border-border bg-card px-3 py-2"
+            className="mx-3 mt-2 h-9 flex-row items-center justify-center gap-2 rounded-md border border-border px-3"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
           >
-            <Text className="text-center text-sm font-medium text-foreground">Sync</Text>
+            <Text className="font-ui text-[13px] text-foreground">Sync</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Switch vault"
+            accessibilityLabel="Settings"
             onPress={() => {
               setDrawerOpen(false);
-              mgr.setListOpen(true);
+              router.push({ pathname: "/settings", params: { dir: mgr.dir } });
             }}
-            className="mt-3 rounded-md border border-border bg-card px-3 py-2"
+            className="mx-3 mt-2 h-9 flex-row items-center justify-center gap-2 rounded-md border border-border px-3"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
           >
-            <Text className="text-center text-sm font-medium text-foreground">Switch vault…</Text>
+            <Settings color={theme.foreground} size={14} />
+            <Text className="font-ui text-[13px] text-foreground">Settings</Text>
           </Pressable>
-          <Link href="/dev" className="mt-4 text-primary">
+          <Link href="/dev" className="mx-3 mt-2 mb-2 font-ui text-xs text-primary">
             Engine bridge dev screen →
           </Link>
         </View>

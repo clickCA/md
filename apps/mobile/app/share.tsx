@@ -122,8 +122,10 @@ export function ShareScreen({ deps = defaultShareScreenDeps }: { deps?: ShareScr
       <View className="flex-1 justify-center bg-background px-6" style={padding}>
         <View className="items-center">
           <Check color={theme.primary} size={40} />
-          <Text className="mt-3 text-xl font-semibold text-foreground">Saved</Text>
-          <Text className="mt-1 text-center text-muted-foreground">{status.path}</Text>
+          <Text className="mt-3 font-ui-semibold text-lg text-foreground">Saved</Text>
+          <Text className="mt-1 text-center font-ui text-sm text-muted-foreground">
+            {status.path}
+          </Text>
         </View>
         <View className="mt-8 flex-row justify-center gap-3">
           <CaptureButton label="Open note" onPress={openSaved} />
@@ -138,8 +140,8 @@ export function ShareScreen({ deps = defaultShareScreenDeps }: { deps?: ShareScr
       <View className="flex-1 justify-center bg-background px-6" style={padding}>
         <View className="items-center">
           <Share2 color={theme["muted-foreground"]} size={40} />
-          <Text className="mt-3 text-xl font-semibold text-foreground">Nothing shared</Text>
-          <Text className="mt-1 text-center text-muted-foreground">
+          <Text className="mt-3 font-ui-semibold text-lg text-foreground">Nothing shared</Text>
+          <Text className="mt-1 text-center font-ui text-sm text-muted-foreground">
             Share text, Markdown or an image from another app and choose md.
           </Text>
         </View>
@@ -157,15 +159,15 @@ export function ShareScreen({ deps = defaultShareScreenDeps }: { deps?: ShareScr
     <ScrollView className="flex-1 bg-background px-4" contentContainerStyle={padding}>
       <View className="flex-row items-center">
         <Share2 color={theme.primary} size={26} />
-        <Text className="ml-2 text-2xl font-semibold text-foreground">Share to md</Text>
+        <Text className="ml-2 font-ui-semibold text-lg text-foreground">Share to md</Text>
       </View>
-      <Text className="mt-1 text-muted-foreground">
+      <Text className="mt-1 font-ui text-sm text-muted-foreground">
         {intentError ?? "Review the shared content, then save it to your vault."}
       </Text>
 
-      <View className="mt-4 rounded-xl border border-border bg-muted/40 p-3">
+      <View className="mt-4 rounded-lg border border-border bg-muted/40 p-3">
         {draft.text ? (
-          <Text className="text-foreground" numberOfLines={8}>
+          <Text className="font-ui text-sm text-foreground" numberOfLines={8}>
             {draft.text}
           </Text>
         ) : null}
@@ -177,14 +179,14 @@ export function ShareScreen({ deps = defaultShareScreenDeps }: { deps?: ShareScr
                 source={{ uri: image.uri }}
                 accessibilityLabel={image.fileName}
                 contentFit="cover"
-                className="mr-2 h-24 w-24 rounded-lg"
+                className="mr-2 h-24 w-24 rounded-md"
               />
             ))}
           </ScrollView>
         ) : null}
       </View>
 
-      <Text className="mt-5 font-semibold text-foreground">Folder</Text>
+      <Text className="mt-5 font-ui-semibold text-sm text-foreground">Folder</Text>
       <ScrollView horizontal className="mt-1" showsHorizontalScrollIndicator={false}>
         {folders.map((option) => (
           <Pressable
@@ -197,7 +199,7 @@ export function ShareScreen({ deps = defaultShareScreenDeps }: { deps?: ShareScr
             }`}
           >
             <Text
-              className={`text-xs ${
+              className={`font-ui text-xs ${
                 folder === option ? "text-primary-foreground" : "text-foreground"
               }`}
             >
@@ -207,7 +209,7 @@ export function ShareScreen({ deps = defaultShareScreenDeps }: { deps?: ShareScr
         ))}
       </ScrollView>
 
-      <Text className="mt-4 font-semibold text-foreground">Folder path</Text>
+      <Text className="mt-4 font-ui-semibold text-sm text-foreground">Folder path</Text>
       <TextInput
         value={folder}
         onChangeText={setFolder}
@@ -215,10 +217,11 @@ export function ShareScreen({ deps = defaultShareScreenDeps }: { deps?: ShareScr
         autoCorrect={false}
         accessibilityLabel="Folder path"
         placeholder="inbox"
-        className="mt-1 rounded-lg border border-border bg-background px-3 py-2 text-foreground"
+        placeholderTextColor={theme["muted-foreground"]}
+        className="mt-1 rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground"
       />
 
-      <Text className="mt-4 font-semibold text-foreground">Note name</Text>
+      <Text className="mt-4 font-ui-semibold text-sm text-foreground">Note name</Text>
       <TextInput
         value={name}
         onChangeText={setName}
@@ -226,20 +229,21 @@ export function ShareScreen({ deps = defaultShareScreenDeps }: { deps?: ShareScr
         autoCorrect={false}
         accessibilityLabel="Note name"
         placeholder="share-…"
-        className="mt-1 rounded-lg border border-border bg-background px-3 py-2 text-foreground"
+        placeholderTextColor={theme["muted-foreground"]}
+        className="mt-1 rounded-md border border-input bg-muted px-2 py-2 font-ui text-sm text-foreground"
       />
-      <Text className="mt-1 text-xs text-muted-foreground">
+      <Text className="mt-1 font-ui text-xs text-muted-foreground">
         Saved as {(folder.trim() ? `${folder.trim()}/` : "") + `${name.trim() || "…"}.md`}
       </Text>
 
       {vaultResolved && dir === "" ? (
-        <Text className="mt-4 text-xs text-muted-foreground">
+        <Text className="mt-4 font-ui text-xs text-muted-foreground">
           No vault on this device yet — open md and create one first.
         </Text>
       ) : null}
 
       {status.kind === "error" ? (
-        <Text className="mt-4 text-xs text-destructive">
+        <Text className="mt-4 font-ui text-xs text-destructive">
           {`[${status.error.code}] ${status.error.message}`}
         </Text>
       ) : null}
@@ -271,9 +275,15 @@ function CaptureButton({
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      className={`rounded-lg px-4 py-2 ${primary ? "bg-primary" : "border border-border bg-background"} ${disabled ? "opacity-40" : ""}`}
+      className={`h-10 flex-row items-center rounded-md px-4 ${
+        primary ? "bg-primary" : "border border-border bg-background"
+      } ${disabled ? "opacity-40" : ""}`}
     >
-      <Text className={`font-medium ${primary ? "text-primary-foreground" : "text-foreground"}`}>
+      <Text
+        className={`font-ui-medium text-sm ${
+          primary ? "text-primary-foreground" : "text-foreground"
+        }`}
+      >
         {label}
       </Text>
     </Pressable>

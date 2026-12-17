@@ -289,6 +289,7 @@ async function renderReader(
     onBack?: () => void;
     onOpenExternal?: (url: string) => void;
     onInsertImage?: () => Promise<string | null>;
+    onEdit?: (path: string, dir: string) => void;
   } = {},
 ): Promise<TestRenderer.ReactTestRenderer> {
   markdownCapture.props = null;
@@ -312,6 +313,7 @@ async function renderReader(
             onOpenSource={callbacks.onOpenSource ?? jest.fn()}
             onOpenExternal={callbacks.onOpenExternal ?? jest.fn()}
             onInsertImage={callbacks.onInsertImage}
+            onEdit={callbacks.onEdit}
           />
         </SafeAreaProvider>
       </ThemeProvider>,
@@ -333,6 +335,14 @@ describe("NoteReader", () => {
     expect(markdownCapture.props).not.toBeNull();
     await press(tree, "Back");
     expect(onBack).toHaveBeenCalledTimes(1);
+    TestRenderer.act(() => tree.unmount());
+  });
+
+  it("the edit entry point hands the note and vault dir to the editor route", async () => {
+    const onEdit = jest.fn();
+    const tree = await renderReader(fakeDeps(), { onEdit });
+    await press(tree, "Edit note");
+    expect(onEdit).toHaveBeenCalledWith("index.md", "/vault");
     TestRenderer.act(() => tree.unmount());
   });
 

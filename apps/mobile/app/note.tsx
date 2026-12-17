@@ -5,12 +5,14 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { defaultInsertImageDeps, insertImageFromPicker } from "../src/image/insertImage";
 import { NoteReader } from "../src/reader/NoteReader";
 import { registerMobileSharedHosts } from "../src/lib/sharedHost";
+import { usePreferences } from "../src/settings/PreferencesProvider";
 
 registerMobileSharedHosts();
 
 export default function NoteRoute() {
   const params = useLocalSearchParams<{ path: string; dir?: string; line?: string }>();
   const router = useRouter();
+  const { preferences } = usePreferences();
   const path = typeof params.path === "string" ? params.path : "";
   const dirParam = typeof params.dir === "string" && params.dir ? params.dir : undefined;
   const line = typeof params.line === "string" ? Number(params.line) : undefined;
@@ -43,6 +45,12 @@ export default function NoteRoute() {
     },
     [router],
   );
+  const onEdit = useCallback(
+    (target: string, dir: string) => {
+      router.push({ pathname: "/editor", params: dir ? { path: target, dir } : { path: target } });
+    },
+    [router],
+  );
 
   const onInsertImage = useCallback(async (): Promise<string | null> => {
     const inserted = await insertImageFromPicker(defaultInsertImageDeps, { dir: dirParam });
@@ -54,12 +62,14 @@ export default function NoteRoute() {
       path={path}
       dirParam={dirParam}
       targetLine={line !== undefined && Number.isFinite(line) && line > 0 ? line : undefined}
+      typography={preferences.reader}
       onBack={onBack}
       onOpenNote={onOpenNote}
       onOpenImage={onOpenImage}
       onOpenSource={onOpenSource}
       onInsertImage={onInsertImage}
       onOpenHistory={onOpenHistory}
+      onEdit={onEdit}
     />
   );
 }
