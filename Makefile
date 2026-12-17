@@ -252,7 +252,10 @@ mobile-ffi-ios: ## Build the iOS vault-ffi xcframework (device + arm64 simulator
 	  -library $${CARGO_TARGET_DIR:-target}/aarch64-apple-ios/release/libvault_ffi.a \
 	  -library $${CARGO_TARGET_DIR:-target}/aarch64-apple-ios-sim/release/libvault_ffi.a \
 	  -output apps/mobile/modules/vault-ffi/ios/nativeFrameworks/VaultFfi.xcframework
-	@echo "mobile-ffi-ios: staged VaultFfi.xcframework in apps/mobile/modules/vault-ffi/ios/nativeFrameworks/"
+	rm -rf apps/mobile/modules/vault-ffi/ios/generated-swift
+	mkdir -p apps/mobile/modules/vault-ffi/ios/generated-swift
+	cp apps/mobile/generated/swift-bindings/*.swift apps/mobile/modules/vault-ffi/ios/generated-swift/
+	@echo "mobile-ffi-ios: staged VaultFfi.xcframework and the Swift bindings in apps/mobile/modules/vault-ffi/ios/"
 
 mobile-app: mobile-ffi ## Build the Expo-flavoured debug APK (engine .so + prebuild + Gradle; JDK 17 + Android SDK)
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \

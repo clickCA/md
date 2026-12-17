@@ -14,8 +14,7 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
 
   s.source_files = 'VaultFfiModule.swift', 'VaultFfiGlue.swift',
-                   '../../../generated/swift-bindings/*.swift'
-  s.preserve_paths = '../../../generated/swift-bindings/*'
+                   'generated-swift/*.swift'
 
   # Static Rust library with one slice per iOS device/simulator arch.
   # Built by `make mobile-ffi-ios` on macOS before `pod install`; never

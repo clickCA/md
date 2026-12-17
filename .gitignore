@@ -21,7 +21,8 @@ apps/mobile/.expo/
 apps/mobile/dist/
 # Gradle output of the vault-ffi module (make test-mobile / mobile-app)
 apps/mobile/modules/vault-ffi/android/build/
-# iOS xcframework staged by make mobile-ffi-ios (macOS only)
+# iOS xcframework + staged Swift bindings (make mobile-ffi-ios, macOS only)
 apps/mobile/modules/vault-ffi/ios/nativeFrameworks/
+apps/mobile/modules/vault-ffi/ios/generated-swift/
 
 packages/ui/src/components/quire/vaultCorpus.generated.ts
