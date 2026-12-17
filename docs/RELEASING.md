@@ -33,7 +33,10 @@ the same tag push when their feature flags/secrets are configured.
    Expo app (`make mobile-app`: engine `.so` via the NDK shims,
    `expo prebuild`, Gradle) and attaches it as
    `md-android-arm64-native-debug.apk` (debug-signed, sideloadable). The
-   job installs SDK platform 36, build-tools 36.0.0 and NDK 27.2.12479018.
+   job installs SDK platform 36, build-tools 36.0.0 and NDK 27.2.12479018,
+   builds only the arm64-v8a ABI (`ANDROID_ABIS`; x86_64 stays the default
+   for the emulator) with the `android-dev` Cargo profile (no LTO, since the
+   APK is debug-signed), and restores the Gradle cache.
    A signed **release** APK is future work: it needs Gradle signing config
    fed by the classic keystore secrets (`ANDROID_KEYSTORE_BASE64`,
    `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
@@ -101,8 +104,11 @@ real release permission. Keep it maintainer-only.
   what actually stops a non-maintainer from publishing, and it also prevents
   re-pointing a tag while its release is in flight.
 - `release` environment: required reviewer approval, deployments restricted to
-  `v*` tags. `release.yml` and `publish-distributions.yml` reference it, so an
-  unapproved tag push builds and publishes nothing.
+  `v*` tags. Every artifact job in `release.yml` and `publish-distributions.yml`
+  references it, so an unapproved tag push builds and publishes nothing.
+  Approvals are requested per pending job: `create-release` runs outside the
+  environment so the artifact jobs queue together and one approval covers a
+  release run.
 - `main`: PR required, required CI checks (Frontend, Landing, Rust), force-push
   and deletion blocked.
 - `release`: force-push and deletion blocked.
