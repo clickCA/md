@@ -6,7 +6,7 @@ env:
 - launchApp:
     clearState: true
 - longPressOn: "http://"
-- tapOn: "Select All"
+- tapOn: "(?i)select all"
 - inputText: "${METRO_URL}"
 - tapOn: "Connect"
 - assertVisible: "No vault open yet"
