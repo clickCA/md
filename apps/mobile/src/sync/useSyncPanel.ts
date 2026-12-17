@@ -57,6 +57,7 @@ export function useSyncPanel(dir: string, deps: SyncPanelDeps = defaultDeps): Us
   const [status, setStatus] = useState<Status | null>(null);
   const [gitState, setGitState] = useState<GitState | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [statusError, setStatusError] = useState<VaultErrorPayload | null>(null);
   const [job, dispatch] = useReducer(syncJobReducer, initialSyncJob);
@@ -113,7 +114,7 @@ export function useSyncPanel(dir: string, deps: SyncPanelDeps = defaultDeps): Us
       runRef.current = null;
       void deps.closeSession().catch(() => undefined);
     };
-  }, [deps, dir, loadStatus]);
+  }, [deps, dir, loadStatus, sessionAttempt]);
 
   const syncNow = useCallback(() => {
     // One run at a time; the session is required for progress events.
@@ -191,8 +192,14 @@ export function useSyncPanel(dir: string, deps: SyncPanelDeps = defaultDeps): Us
   );
 
   const refresh = useCallback(() => {
+    // A failed (or dead) session is reopened on refresh instead of leaving
+    // the panel wedged until the screen remounts.
+    if (!sessionReady) {
+      setSessionAttempt((attempt) => attempt + 1);
+      return;
+    }
     void loadStatus();
-  }, [loadStatus]);
+  }, [loadStatus, sessionReady]);
 
   const toggleDiff = useCallback(
     (conflict: Conflict) => {

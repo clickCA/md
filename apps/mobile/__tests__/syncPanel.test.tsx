@@ -402,3 +402,72 @@ describe("Selective sync toggle (#148)", () => {
     TestRenderer.act(() => tree.unmount());
   });
 });
+
+describe("Process death recovery (#157)", () => {
+  const unfinishedJournal = {
+    id: 7,
+    startedAt: String(Math.floor(Date.now() / 1000) - 120),
+    finishedAt: null,
+    outcome: null,
+    events: [["fetching", String(Math.floor(Date.now() / 1000) - 119)]] as [string, string][],
+  };
+
+  test("an unfinished journal row reads as interrupted, and the next sync converges", async () => {
+    const deps = makeDeps({
+      sessionInvoke: jest.fn(async (command: string) => {
+        if (command === "vault_status") return { ...STATUS, lastRun: unfinishedJournal };
+        if (command === "vault_sync") return SYNC_OK;
+        throw { code: "internal", message: command };
+      }),
+    });
+    const { tree } = await renderPanel(deps);
+    const text = textOf(tree);
+    expect(text).toContain("interrupted");
+    expect(text).not.toContain("running");
+
+    await press(tree, "Sync now");
+    expect(textOf(tree)).toContain("Sync finished");
+    TestRenderer.act(() => tree.unmount());
+  });
+
+  test("a failed session open is recovered by Refresh", async () => {
+    const deps = makeDeps({
+      openSession: jest
+        .fn()
+        .mockRejectedValueOnce({ code: "vault", message: "session is stale" })
+        .mockResolvedValueOnce("/v"),
+    });
+    const { tree } = await renderPanel(deps);
+    expect(textOf(tree)).toContain("[vault] session is stale");
+
+    await press(tree, "Refresh status");
+    const text = textOf(tree);
+    expect(text).toContain("main aaaaaaa");
+    expect(text).not.toContain("session is stale");
+    expect(deps.openSession).toHaveBeenCalledTimes(2);
+    TestRenderer.act(() => tree.unmount());
+  });
+
+  test("a run cut off by process death never reports success", async () => {
+    const gate = deferred<SyncResult>();
+    const deps = makeDeps({
+      sessionInvoke: jest.fn(async (command: string) => {
+        if (command === "vault_status") return STATUS;
+        if (command === "vault_sync") return gate.promise;
+        throw { code: "internal", message: command };
+      }),
+    });
+    const { tree } = await renderPanel(deps);
+    await press(tree, "Sync now");
+    expect(textOf(tree)).toContain("Starting…");
+
+    TestRenderer.act(() => tree.unmount());
+    await TestRenderer.act(async () => {
+      gate.resolve(SYNC_OK);
+    });
+
+    const relaunched = await renderPanel(makeDeps());
+    expect(textOf(relaunched.tree)).not.toContain("Sync finished");
+    TestRenderer.act(() => relaunched.tree.unmount());
+  });
+});
