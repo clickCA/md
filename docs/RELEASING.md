@@ -29,17 +29,22 @@ the same tag push when their feature flags/secrets are configured.
    `ubuntu-latest` and apt-installs the WebKitGTK dev libraries (see
    `release.yml`); there is no builder-image rebuild step (the former
    `md-ci` image was removed — see ADR 2026-12-13).
-5. **Android APK** — the Release workflow's native Android job builds the
-   Expo app (`make mobile-app`: engine `.so` via the NDK shims,
-   `expo prebuild`, Gradle) and attaches it as
-   `md-android-arm64-native-debug.apk` (debug-signed, sideloadable). The
-   job installs SDK platform 36, build-tools 36.0.0 and NDK 27.2.12479018.
-   A signed **release** APK is future work: it needs Gradle signing config
-   fed by the classic keystore secrets (`ANDROID_KEYSTORE_BASE64`,
-   `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
-   — keep them ready) and an `assembleRelease` wiring change; until then do
-   not ship the debug APK as if it were a store build. Keep the job's
-   `NDK_VERSION` in sync with `~/Android/env.sh`.
+5. **Android APKs** — the Release workflow's native Android job builds the
+   Expo app (`make mobile-app` for debug, `make mobile-app-release` for the
+   release variant: engine `.so` via the NDK shims, `expo prebuild`, Gradle)
+   and attaches two artifacts to the same release:
+   - `md-android-arm64-native-debug.apk` — the dev-menu debug build
+     (debug-signed, for development; the name is kept for compatibility).
+   - `md-android-arm64-release.apk` — the minified (R8) release build,
+     arm64 only, sideloadable. It is signed with the release keystore only
+     when `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+     `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` are set: the workflow
+     decodes the keystore to a temporary file and Gradle reads the path and
+     credentials from the environment (nothing is committed). Without them
+     the Expo/RN template default applies and the APK is signed with the
+     debug keystore — installable, but not a store build.
+   The job installs SDK platform 36, build-tools 36.0.0 and NDK 27.2.12479018.
+   Keep the job's `NDK_VERSION` in sync with `~/Android/env.sh`.
 6. **Distribution surfaces publish themselves** — `publish-distributions.yml`
    runs on the same tag push, once enabled:
 
@@ -78,7 +83,8 @@ git tag -d v0.1.0-alpha.18-dryrun
 
 A real tag cut from `release` produces the Pre-release `md <tag>` with the
 Tauri desktop bundles + `latest.json` (Windows/macOS/Linux),
-`md-web-native.tar.gz` and `md-android-arm64-native-debug.apk`. The landing
+`md-web-native.tar.gz`, `md-android-arm64-native-debug.apk` and
+`md-android-arm64-release.apk`. The landing
 bump is a separate, gated leg: without `DISTRIBUTION_PUBLISH_ENABLED=true`
 (and its `CLOUDFLARE_API_TOKEN`/`RELEASE_PAT` secrets) and
 `ANDROID_RELEASE_ENABLED=true` for the APK wait, the button stays on the
