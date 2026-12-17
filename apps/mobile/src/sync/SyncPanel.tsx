@@ -16,7 +16,7 @@ import { buildRevisionDiff } from "../history/diffRows";
 import { useTheme } from "../theme/ThemeProvider";
 import { CredentialsDialog } from "../vault/CredentialsDialog";
 import { BackgroundSyncSection } from "./BackgroundSyncSection";
-import { phaseLabel, type SyncJob } from "./syncJob";
+import { phaseLabel, journalOutcomeLabel, type SyncJob } from "./syncJob";
 import { useSyncPanel, type SyncPanelDeps } from "./useSyncPanel";
 
 const RELATION_LABELS: Record<string, string> = {
@@ -108,7 +108,8 @@ export function SyncPanel({
             </Text>
             {status?.lastRun ? (
               <Text className="text-[11px] text-muted-foreground">
-                last sync {relTime(status.lastRun.finishedAt ?? status.lastRun.startedAt)}
+                last sync {journalOutcomeLabel(status.lastRun, running)} ·{" "}
+                {relTime(status.lastRun.finishedAt ?? status.lastRun.startedAt)}
               </Text>
             ) : null}
           </View>
@@ -194,7 +195,7 @@ export function SyncPanel({
           </View>
         ) : null}
 
-        <LastRun journal={status?.lastRun ?? null} />
+        <LastRun journal={status?.lastRun ?? null} running={running} />
 
         <View className="mx-4 mt-4">
           <BackgroundSyncSection />
@@ -383,13 +384,14 @@ function CardButton({
   );
 }
 
-function LastRun({ journal }: { journal: Journal | null }) {
+function LastRun({ journal, running }: { journal: Journal | null; running: boolean }) {
   const { theme } = useTheme();
   if (!journal) return null;
+  const label = journalOutcomeLabel(journal, running);
   const outcomeClass =
     journal.outcome === "error"
       ? "text-destructive"
-      : journal.outcome === "conflicts"
+      : journal.outcome === "conflicts" || (!journal.outcome && label === "interrupted")
         ? "text-modified"
         : "text-muted-foreground";
 
@@ -400,7 +402,7 @@ function LastRun({ journal }: { journal: Journal | null }) {
           Recent sync
         </Text>
         <Text className={`font-mono text-[11px] ${outcomeClass}`}>
-          {journal.outcome ?? "running"} · {relTime(journal.finishedAt ?? journal.startedAt)}
+          {label} · {relTime(journal.finishedAt ?? journal.startedAt)}
         </Text>
       </View>
       {journal.events.map(([state, at], index) => (
