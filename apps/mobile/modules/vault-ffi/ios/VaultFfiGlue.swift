@@ -8,7 +8,7 @@ import ExpoModulesCore
  Tauri and web adapters. Arguments are never carried here — call
  args may hold credentials and must never be logged.
  */
-final class EngineException: Exception {
+final class EngineException: Exception, @unchecked Sendable {
   init(code: String, message: String) {
     super.init(name: "EngineException", description: message, code: code)
   }
