@@ -3,9 +3,10 @@ import { NativeModule, requireNativeModule } from "expo";
 import type { VaultFfiModuleEvents } from "./VaultFfi.types";
 
 /**
- * Native surface of the vault-ffi Expo module (Android/Kotlin):
- * blocking engine calls settle promises from a background executor,
- * so these are all async except the cheap `defaultVaultDir` lookup.
+ * Native surface of the vault-ffi Expo module (Kotlin on Android,
+ * Swift on iOS): blocking engine calls settle promises from a
+ * background queue, so these are all async except the cheap
+ * `defaultVaultDir` lookup.
  * Rejections carry a `code` in the `docs/api.md` vocabulary; the app
  * adapter (`src/lib/ipc.ts`) normalizes them to `{ code, message }`.
  */

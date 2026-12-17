@@ -249,6 +249,16 @@ adb shell cmd jobscheduler run -f com.clickca.md <jobId>
 - NativeWind 4 (Tailwind 3) for styling; versions are pinned to the Expo
   SDK 58 set verified for #123.
 
+## iOS (CI-only)
+
+There is no local Mac: iOS is built on GitHub's macOS runners (epic
+#121). `ios/` is generated like `android/` (`expo prebuild -p ios`).
+The vault-ffi Swift module in `modules/vault-ffi/ios/` mirrors the
+Kotlin one: its podspec consumes the generated Swift bindings and the
+`VaultFfi.xcframework` staged by `make mobile-ffi-ios` (macOS + Xcode
+only). The `ios` job in `.github/workflows/mobile-ci.yml` builds the
+simulator app; it runs on `workflow_dispatch` for now.
+
 ## Generated UniFFI bindings
 
 `generated/kotlin-bindings/` holds UniFFI-generated Kotlin

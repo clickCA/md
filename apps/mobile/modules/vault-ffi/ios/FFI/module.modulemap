@@ -1,0 +1,15 @@
+module vault_ffiFFI {
+    header "../../../../generated/swift-bindings/vault_ffiFFI.h"
+    export *
+    use "Darwin"
+    use "_Builtin_stdbool"
+    use "_Builtin_stdint"
+}
+
+module md_syntaxFFI {
+    header "../../../../generated/swift-bindings/md_syntaxFFI.h"
+    export *
+    use "Darwin"
+    use "_Builtin_stdbool"
+    use "_Builtin_stdint"
+}
