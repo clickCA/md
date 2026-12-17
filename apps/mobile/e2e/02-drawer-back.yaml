@@ -5,8 +5,8 @@ env:
 # pressKey back is KEYCODE_BACK (adb shell input keyevent 4); flows cannot shell out to adb.
 - launchApp:
     clearState: true
-- longPressOn: "http://"
-- tapOn: "(?i)select all"
+- tapOn: "http://"
+- eraseText: 100
 - inputText: "${METRO_URL}"
 - tapOn: "Connect"
 - assertVisible: "Create new vault"
@@ -20,7 +20,7 @@ env:
 # 1% width stays inside the 28px edge zone; ending past halfway snaps the drawer open.
 - swipe:
     start: "1%, 50%"
-    end: "45%, 50%"
+    end: "60%, 50%"
     duration: 600
 - assertVisible: "Sync"
 - pressKey: "back"

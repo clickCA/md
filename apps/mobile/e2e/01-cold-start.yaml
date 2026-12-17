@@ -6,8 +6,8 @@ env:
 - launchApp:
     clearState: true
 # The dev client does not auto-connect from a deep link, so enter the Metro URL the make target serves (adb reverse tcp:8081).
-- longPressOn: "http://"
-- tapOn: "(?i)select all"
+- tapOn: "http://"
+- eraseText: 100
 - inputText: "${METRO_URL}"
 - tapOn: "Connect"
 - extendedWaitUntil:
