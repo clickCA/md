@@ -3,6 +3,7 @@ import type { SyncResult } from "@md/shared";
 import {
   initialSyncJob,
   isSyncRunning,
+  journalOutcomeLabel,
   phaseLabel,
   syncJobReducer,
   type SyncJob,
@@ -90,5 +91,12 @@ describe("syncJobReducer", () => {
     expect(phaseLabel("fetching")).toBe("Fetching remote…");
     expect(phaseLabel("custom")).toBe("custom…");
     expect(phaseLabel("")).toBe("Syncing…");
+  });
+
+  it("reads an unfinished journal row as interrupted after process death", () => {
+    const unfinished = { outcome: null, finishedAt: null };
+    expect(journalOutcomeLabel(unfinished, false)).toBe("interrupted");
+    expect(journalOutcomeLabel(unfinished, true)).toBe("running");
+    expect(journalOutcomeLabel({ outcome: "ok", finishedAt: "1" }, false)).toBe("ok");
   });
 });
