@@ -1,13 +1,18 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { ActivityIndicator, BackHandler, Pressable, Text, View } from "react-native";
 
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Check, ChevronLeft, Eye } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Editor } from "../src/editor/Editor";
+import { Editor, type EditorHandle } from "../src/editor/Editor";
+import { EditorToolbar } from "../src/editor/EditorToolbar";
+import type { TextEdit } from "../src/editor/format";
+import { useEditorComposer } from "../src/editor/useEditorComposer";
 import { useNoteEditor } from "../src/editor/useNoteEditor";
+import { WikilinkSuggestions } from "../src/editor/WikilinkSuggestions";
 import { registerMobileSharedHosts } from "../src/lib/sharedHost";
+import { useNoteList } from "../src/notes/useNoteList";
 import { useTheme } from "../src/theme/ThemeProvider";
 
 registerMobileSharedHosts();
@@ -44,10 +49,29 @@ function EditorScreen({
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const editor = useNoteEditor({ path, dirParam, isNew });
+  const { notes } = useNoteList(editor.dir);
+  const editorRef = useRef<EditorHandle | null>(null);
+  const onEdit = useCallback((edit: TextEdit) => {
+    editorRef.current?.applyEdit(edit);
+  }, []);
+  const composer = useEditorComposer({
+    document: editor.doc ?? "",
+    notes,
+    onChangeText: editor.onChange,
+    onEdit,
+  });
   const { confirmLeave } = editor;
+  const { dismiss } = composer;
+  const hasSuggestions = composer.suggestions.length > 0;
 
   const leave = useCallback(() => router.back(), [router]);
-  const onBack = useCallback(() => confirmLeave(leave), [confirmLeave, leave]);
+  const onBack = useCallback(() => {
+    if (hasSuggestions) {
+      dismiss();
+      return;
+    }
+    confirmLeave(leave);
+  }, [confirmLeave, dismiss, hasSuggestions, leave]);
 
   // System back runs the same unsaved-state guard as the header button.
   useEffect(() => {
@@ -144,12 +168,22 @@ function EditorScreen({
           <Text className="text-center text-sm text-destructive">{editor.loadError}</Text>
         </View>
       ) : editor.doc !== null ? (
-        <Editor
-          key={editor.docKey}
-          value={editor.doc}
-          onChange={editor.onChange}
-          onSave={editor.onSave}
-        />
+        <>
+          <Editor
+            key={editor.docKey}
+            editorRef={editorRef}
+            value={editor.doc}
+            onChange={composer.onChange}
+            onSelectionChange={composer.onSelectionChange}
+            onSave={editor.onSave}
+          />
+          <WikilinkSuggestions
+            suggestions={composer.suggestions}
+            activeIndex={composer.activeIndex}
+            onSelect={composer.accept}
+          />
+          <EditorToolbar onAction={composer.format} />
+        </>
       ) : null}
     </View>
   );
