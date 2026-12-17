@@ -2,7 +2,8 @@
 # (docs/adr/2026-12-14-tauri-desktop-native-android.md,
 # docs/RELEASING.md). Jobs run in the `release` environment
 # (maintainer approval + v* tag policy). Desktop bundles are unsigned
-# until a signing decision; the Android artifact is a debug APK.
+# until a signing decision; the Android artifacts are a debug APK and a
+# minified release APK (signed only when the keystore secrets are set).
 name: Release
 
 run-name: Release ${{ github.ref_name }}
@@ -93,7 +94,7 @@ jobs:
           includeUpdaterJson: true
 
   android:
-    name: Mobile Android native (debug APK)
+    name: Mobile Android native (debug + release APKs)
     runs-on: ubuntu-latest
     environment: release
     needs: create-release
@@ -123,18 +124,49 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build native APK
-        run: make mobile-app
+      - name: Decode the release keystore when configured
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/android-release.keystore"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/android-release.keystore" >> "$GITHUB_ENV"
+          else
+            echo "ANDROID_KEYSTORE_BASE64 not set — the release APK stays debug-signed"
+          fi
+      - name: Build native APKs
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          make mobile-app
+          make mobile-app-release
+      - name: Verify the release APK (arm64 only, stripped engine)
+        run: |
+          APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          ABIS=$(unzip -Z1 "$APK" 'lib/*/*.so' | cut -d/ -f2 | sort -u)
+          [ "$ABIS" = "arm64-v8a" ] || { echo "release APK packages unexpected ABIs: $ABIS" >&2; exit 1; }
+          rm -rf /tmp/apk-so && unzip -q "$APK" 'lib/arm64-v8a/libvault_ffi.so' -d /tmp/apk-so
+          READELF="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          if "$READELF" -S /tmp/apk-so/lib/arm64-v8a/libvault_ffi.so | grep -Eq '\.(symtab|debug_)'; then
+            echo "engine .so still carries symbols" >&2
+            exit 1
+          fi
       - name: Wait for the release, then upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          APK=apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
-          test -f "$APK"
-          cp "$APK" md-android-arm64-native-debug.apk
+          DEBUG_APK=apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          RELEASE_APK=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          test -f "$DEBUG_APK"
+          test -f "$RELEASE_APK"
+          cp "$DEBUG_APK" md-android-arm64-native-debug.apk
+          cp "$RELEASE_APK" md-android-arm64-release.apk
           for _ in $(seq 1 60); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 10; done
           gh release view "$TAG" >/dev/null
-          gh release upload "$TAG" md-android-arm64-native-debug.apk --clobber
+          gh release upload "$TAG" md-android-arm64-native-debug.apk md-android-arm64-release.apk --clobber
 
   web:
     name: Web (PWA tarball)
