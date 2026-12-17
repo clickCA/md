@@ -136,24 +136,71 @@ describe("syncNow", () => {
 });
 
 describe("runBackgroundSyncOnce", () => {
-  it("maps a syncNow success to ok:true with timings", async () => {
-    const result = await runBackgroundSyncOnce(async () => ({
+  function fakeDeps(overrides: Partial<Parameters<typeof runBackgroundSyncOnce>[0]> = {}) {
+    return {
+      reopenLastVault: async () => "/vaults/notes",
+      hasCredentials: async () => true,
+      sync: async () => ({
+        elapsedMs: 42,
+        action: "fetched",
+        conflictCount: 0,
+        hadCredentials: true,
+      }),
+      record: jest.fn(async () => undefined),
+      now: () => 0,
+      ...overrides,
+    };
+  }
+
+  it("reopens the last vault, syncs it and records ok with timings", async () => {
+    const sync = jest.fn(async () => ({
       elapsedMs: 42,
       action: "fetched",
-      hadCredentials: false,
+      conflictCount: 0,
+      hadCredentials: true,
     }));
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.action).toBe("fetched");
-      expect(result.hadCredentials).toBe(false);
-    }
+    const record = jest.fn(async () => undefined);
+    const result = await runBackgroundSyncOnce(fakeDeps({ sync, record }));
+    expect(sync).toHaveBeenCalledWith("/vaults/notes");
+    expect(result).toMatchObject({ ok: true, outcome: { kind: "synced", action: "fetched" } });
+    expect(record).toHaveBeenCalledWith({
+      at: 0,
+      elapsedMs: 0,
+      outcome: { kind: "synced", action: "fetched" },
+    });
+  });
+
+  it("skips without a vault or without credentials, recording why", async () => {
+    const sync = jest.fn();
+    const record = jest.fn(async () => undefined);
+    const noVault = await runBackgroundSyncOnce(
+      fakeDeps({ reopenLastVault: async () => null, sync, record }),
+    );
+    expect(noVault).toMatchObject({ ok: true, outcome: { kind: "skipped", reason: "no-vault" } });
+
+    const noCredentials = await runBackgroundSyncOnce(
+      fakeDeps({ hasCredentials: async () => false, sync, record }),
+    );
+    expect(noCredentials).toMatchObject({
+      ok: true,
+      outcome: { kind: "skipped", reason: "no-credentials" },
+    });
+    expect(sync).not.toHaveBeenCalled();
+    expect(record).toHaveBeenCalledTimes(2);
   });
 
   it("maps a syncNow failure to ok:false carrying code+message (REL-10)", async () => {
-    const result = await runBackgroundSyncOnce(async () => {
-      throw { code: "vault", message: "no remote" };
+    const result = await runBackgroundSyncOnce(
+      fakeDeps({
+        sync: async () => {
+          throw { code: "auth", message: "bad token" };
+        },
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      outcome: { kind: "failed", code: "auth", message: "bad token" },
     });
-    expect(result).toMatchObject({ ok: false, code: "vault", message: "no remote" });
   });
 });
 

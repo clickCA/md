@@ -44,7 +44,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-share-intent",
       {
-        androidIntentFilters: ["text/plain", "text/markdown"],
+        androidIntentFilters: ["text/plain", "text/markdown", "image/*"],
       },
     ],
   ],

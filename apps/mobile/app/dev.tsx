@@ -5,6 +5,7 @@ import { Link, useRouter } from "expo-router";
 import { NotebookText } from "lucide-react-native";
 
 import {
+  backgroundSyncOutcomeLabel,
   registerBackgroundSync,
   runBackgroundSyncOnce,
   triggerBackgroundSyncForTesting,
@@ -119,9 +120,7 @@ export default function Index() {
     try {
       const result = await runBackgroundSyncOnce();
       log(
-        result.ok
-          ? `background sync once: ok action=${result.action ?? "?"} in ${result.elapsedMs}ms`
-          : `background sync once: FAILED [${result.code}] ${result.message}`,
+        `background sync once: ${backgroundSyncOutcomeLabel(result.outcome)} in ${result.elapsedMs}ms`,
       );
     } catch (error) {
       log(errorLine(error));
