@@ -285,12 +285,15 @@ mobile-e2e: mobile-app ## Build the debug APK, install it on a booted emulator/d
 	echo "mobile-e2e: running Maestro flows on $$SERIAL (artifacts: ~/.maestro/tests)"; \
 	"$$MAESTRO" test apps/mobile/e2e && echo "mobile-e2e: all flows passed on $$SERIAL"
 
-generate: ## Regenerate design tokens and UniFFI Kotlin bindings
+generate: ## Regenerate design tokens and UniFFI Kotlin + Swift bindings
 	$(CARGO) run -q -p md-codegen tokens
 	$(CARGO) build -q -p vault-ffi
 	$(CARGO) run -q -p vault-ffi --bin uniffi-bindgen -- generate \
 	  --library $${CARGO_TARGET_DIR:-target}/debug/libvault_ffi.so --language kotlin \
 	  --out-dir apps/mobile/generated/kotlin-bindings
+	$(CARGO) run -q -p vault-ffi --bin uniffi-bindgen -- generate --no-format \
+	  --library $${CARGO_TARGET_DIR:-target}/debug/libvault_ffi.so --language swift \
+	  --out-dir apps/mobile/generated/swift-bindings
 
 generate-check: ## Fail when generated outputs drift from their sources
 	$(MAKE) generate

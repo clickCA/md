@@ -22,7 +22,7 @@ md/
 │   │   ├── app/                 ← expo-router routes
 │   │   ├── src/                 ← shell, theme, vault manager, JS adapters
 │   │   ├── modules/vault-ffi/   ← local Expo module over vault-ffi
-│   │   ├── generated/           ← Kotlin bindings (make generate)
+│   │   ├── generated/           ← UniFFI Kotlin + Swift bindings (make generate)
 │   │   └── __tests__/           ← jest-expo tests
 │   └── landing/                 ← Astro site
 ├── packages/

@@ -3,7 +3,7 @@
 Rust replacement for the former JavaScript/shell generators.
 
 ```bash
-make generate        # tokens + UniFFI Kotlin bindings
+make generate        # tokens + UniFFI Kotlin and Swift bindings
 cargo run -p md-codegen corpus [vault-dir]
 ```
 

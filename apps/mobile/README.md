@@ -249,11 +249,13 @@ adb shell cmd jobscheduler run -f com.clickca.md <jobId>
 - NativeWind 4 (Tailwind 3) for styling; versions are pinned to the Expo
   SDK 58 set verified for #123.
 
-## Generated Kotlin bindings
+## Generated UniFFI bindings
 
 `generated/kotlin-bindings/` holds UniFFI-generated Kotlin
 (`uniffi.vault_ffi`, `uniffi.md_syntax`), consumed by the Expo module in
-`modules/vault-ffi` as a Gradle source dir. **Never hand-edit** (the
-generated headers say so too) — regenerate with `make generate`; CI
-drift-checks the result. This directory has no README of its own by
-design: everything in it is generated output.
+`modules/vault-ffi` as a Gradle source dir. `generated/swift-bindings/`
+holds the Swift bindings for the same namespaces (plus the C FFI headers
+and modulemaps), consumed by the module's iOS podspec. **Never
+hand-edit** (the generated headers say so too) — regenerate with
+`make generate`; CI drift-checks the result. These directories have no
+README of their own by design: everything in them is generated output.
