@@ -50,7 +50,7 @@ export function ReaderImage({
       accessibilityRole="imagebutton"
       accessibilityLabel={`Open image ${label}`}
       onPress={() => onOpen(src, alt)}
-      className="my-2"
+      className="my-2 w-full"
     >
       {uri ? (
         <Image
@@ -64,6 +64,9 @@ export function ReaderImage({
             borderColor: theme.border,
           }}
           resizeMode="contain"
+          onError={() =>
+            setState((prev) => (prev.src === src ? { ...prev, uri: null, failed: true } : prev))
+          }
         />
       ) : (
         <View
