@@ -84,8 +84,9 @@ foreign bindings live in this crate: `vault-client` is binding-free.
 | `vault-ffi/src/uniffi_api.rs` | Typed md-syntax exports |
 | `vault-ffi/src/bin/` | `uniffi-bindgen` binary used by `make generate` |
 
-Output lands in `apps/mobile/generated/kotlin-bindings/` (`make generate`,
-CI drift-checks).
+Output lands in `apps/mobile/generated/kotlin-bindings/` and
+`apps/mobile/generated/swift-bindings/` (`make generate`, CI
+drift-checks).
 
 ### `md-syntax` — pure Markdown primitives
 
