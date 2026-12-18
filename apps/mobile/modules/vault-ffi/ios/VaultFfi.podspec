@@ -34,7 +34,7 @@ Pod::Spec.new do |s|
   # clang FFI modules; explicit-module builds resolve clang deps from
   # -fmodule-map-file flags, not header search paths.
   s.user_target_xcconfig = {
-    'OTHER_SWIFT_FLAGS' => '"$(inherited) -Xcc -fmodule-map-file=$(PODS_ROOT)/../../modules/vault-ffi/ios/FFI/module.modulemap"',
+    'OTHER_SWIFT_FLAGS' => '$(inherited) -Xcc -fmodule-map-file="$(PODS_ROOT)/../../modules/vault-ffi/ios/FFI/module.modulemap"',
   }
 
   # The Rust std and engine deps (libgit2, OpenSSL, SQLite) resolve these
