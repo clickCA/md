@@ -36,7 +36,6 @@ import TestRenderer from "react-test-renderer";
 import type { ReactTestRendererJSON } from "react-test-renderer";
 import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import type { BrokenLink } from "@md/shared";
 
 import { classifyHref, handleLinkPress, resolveNoteTarget } from "../src/reader/links";
 import {
@@ -207,9 +206,6 @@ function fakeDeps(overrides: Partial<NoteReaderDeps> = {}): NoteReaderDeps {
       async () => "# Heading\n\nBody [[docs]] [web](https://example.com) ![pic](assets/p.png)\n",
     ),
     listNotes: jest.fn(async () => [...NOTES]),
-    brokenLinks: jest.fn(async (): Promise<BrokenLink[]> => [
-      { source: "index.md", target: "Gone", line: 2, kind: "wiki", text: "Gone" },
-    ]),
     readFileBytes: jest.fn(async () => "aGk="),
     resolveDir: jest.fn(async () => "/vault"),
     onVaultEvent: jest.fn(() => ({ remove: jest.fn() })),
@@ -227,7 +223,6 @@ function Probe({ deps }: { deps: NoteReaderDeps }) {
         reader.modified ?? "null",
         reader.dir,
         note.type === "note" ? note.path : note.type,
-        reader.brokenLinks ? `links:${reader.brokenLinks.length}` : "links:null",
       ].join("|")}
     </Text>
   );
@@ -285,7 +280,6 @@ async function renderReader(
   callbacks: {
     onOpenNote?: (path: string, dir: string) => void;
     onOpenImage?: (src: string, alt: string, dir: string) => void;
-    onOpenSource?: (source: string, line: number, dir: string) => void;
     onBack?: () => void;
     onOpenExternal?: (url: string) => void;
     onInsertImage?: () => Promise<string | null>;
@@ -310,7 +304,6 @@ async function renderReader(
             onBack={callbacks.onBack ?? jest.fn()}
             onOpenNote={callbacks.onOpenNote ?? jest.fn()}
             onOpenImage={callbacks.onOpenImage ?? jest.fn()}
-            onOpenSource={callbacks.onOpenSource ?? jest.fn()}
             onOpenExternal={callbacks.onOpenExternal ?? jest.fn()}
             onInsertImage={callbacks.onInsertImage}
             onEdit={callbacks.onEdit}
@@ -392,17 +385,9 @@ describe("NoteReader", () => {
     TestRenderer.act(() => tree.unmount());
   });
 
-  it("links panel lists broken_links and tapping one opens the source", async () => {
-    const onOpenSource = jest.fn();
-    const deps = fakeDeps();
-    const tree = await renderReader(deps, { onOpenSource });
-    await press(tree, "Links panel");
-    await flush();
-    expect(deps.brokenLinks).toHaveBeenCalledWith("/vault");
-    expect(textOf(tree)).toContain("Gone");
-    expect(deps.brokenLinks).toHaveBeenCalledTimes(1);
-    await press(tree, "Open source index.md line 2");
-    expect(onOpenSource).toHaveBeenCalledWith("index.md", 2, "/vault");
+  it("has no links panel entry in the reader header", async () => {
+    const tree = await renderReader(fakeDeps());
+    expect(tree.root.findAllByProps({ accessibilityLabel: "Links panel" })).toHaveLength(0);
     TestRenderer.act(() => tree.unmount());
   });
 

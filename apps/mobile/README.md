@@ -204,9 +204,9 @@ adb shell cmd jobscheduler run -f com.clickca.md <jobId>
   OS, vault images resolved via `read_file_bytes` and tapped through to the
   image viewer (#151, below). Note text is selectable
   (`textcomponent`); header/panel chrome is not (2026-12-08 rules). The header
-  shows the path plus clean/modified/untracked state from `note_base`. The
-  links panel lists `broken_links` on demand; tapping a row reopens its
-  source note at the chunk containing the line. Long notes are split into
+  shows the path plus clean/modified/untracked state from `note_base`.
+  Unresolved links surface as an inline dismissible notice above the note;
+  there is no separate links panel. Long notes are split into
   ≤250-line chunks at blank-line/fence boundaries and virtualized with
   FlashList, so a 10k-line note never renders as one Markdown tree at once.
 - `app/image.tsx` + `src/image/` — image viewer (#151): `expo-image` fed by
