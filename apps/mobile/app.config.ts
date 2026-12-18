@@ -24,9 +24,26 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     "expo-router",
     "expo-dev-client",
-    ["expo-build-properties", { android: { minSdkVersion: 24 } }],
+    [
+      "expo-build-properties",
+      {
+        android: {
+          minSdkVersion: 24,
+          // WorkManager's Room database is created reflectively; R8 full mode
+          // strips the generated constructor without these keeps and the app
+          // dies at startup in InitializationProvider (release builds only).
+          extraProguardRules: [
+            "-keep class * extends androidx.room.RoomDatabase { <init>(); }",
+            "-keep @androidx.room.Entity class *",
+            "-dontwarn androidx.room.paging.**",
+          ].join("\n"),
+        },
+      },
+    ],
     // #126: stage libvault_ffi.so into jniLibs + JNA dep at prebuild.
     "./plugins/withVaultFfi",
+    // Release signing from CI env (debug keystore when unset) + arm64 packaging.
+    "./plugins/withAndroidRelease",
     // #128 native integrations: WorkManager background tasks,
     // Keystore-backed credentials (the plugin also points Auto Backup
     // at its exclusion rules: fullBackupContent/dataExtractionRules),

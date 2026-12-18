@@ -12,11 +12,14 @@ export interface ImageTransform {
 }
 
 export function clampZoom(scale: number): number {
+  "worklet";
   if (!Number.isFinite(scale) || scale <= 0) return 1;
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale));
 }
 
 export function isAtFitScale(scale: number): boolean {
+  "worklet";
+  "worklet";
   return Math.abs(scale - 1) <= FIT_EPSILON;
 }
 
@@ -30,6 +33,7 @@ export function zoomAroundFocal(
   focalX: number,
   focalY: number,
 ): ImageTransform {
+  "worklet";
   const scale = clampZoom(targetScale);
   const ratio = scale / transform.scale;
   return {
@@ -40,6 +44,7 @@ export function zoomAroundFocal(
 }
 
 export function doubleTapTargetScale(scale: number): number {
+  "worklet";
   return isAtFitScale(scale) ? DOUBLE_TAP_ZOOM : 1;
 }
 

@@ -11,6 +11,8 @@ android {
   defaultConfig {
     versionCode 1
     versionName "0.1.0"
+    // R8 keep rules for the JNA-loaded UniFFI bindings (release APK).
+    consumerProguardFiles "consumer-rules.pro"
   }
   lintOptions {
     abortOnError false

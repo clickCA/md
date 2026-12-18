@@ -9,6 +9,20 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Monotonic suffix so concurrent writers never share a temp name.
 static WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
 
+/// Runaway-inclusion guard for sync: a vault with no usable ignore rules can
+/// pick up a build tree or dependency directory wholesale. This is a sanity
+/// ceiling, not a capacity claim — the 10k-note soak target syncs below it.
+const MAX_SYNC_FILES: usize = 50_000;
+
+fn check_sync_file_count(count: usize) -> Result<()> {
+    if count > MAX_SYNC_FILES {
+        return Err(anyhow!(
+            "vault has {count} eligible files (limit {MAX_SYNC_FILES}) — add a .gitignore for build output and dependencies first"
+        ));
+    }
+    Ok(())
+}
+
 /// Typed refusal for [`Vault::write_note_checked`]: the note on disk no
 /// longer matches the content the caller last saw, so the caller's buffer
 /// is stale and writing would clobber newer external changes.
@@ -653,12 +667,7 @@ impl Vault {
         if fs_blobs == head_blobs {
             return Ok(None);
         }
-        if fs_blobs.len() > 5000 {
-            return Err(anyhow!(
-                "vault has {} eligible files (limit 5000) — add a .gitignore for build output and dependencies first",
-                fs_blobs.len()
-            ));
-        }
+        check_sync_file_count(fs_blobs.len())?;
         let parent = self.git.head_oid()?;
         let commit =
             self.git
@@ -890,5 +899,17 @@ impl Vault {
     /// pushes here; other remotes are fetch/merge sources.
     pub fn set_primary_remote(&mut self, name: &str) -> Result<()> {
         self.git.set_primary_remote(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sync_file_guard_keeps_the_soak_workspace_and_still_rejects_runaway_trees() {
+        assert!(check_sync_file_count(10_001).is_ok(), "10k soak must sync");
+        assert!(check_sync_file_count(MAX_SYNC_FILES).is_ok());
+        assert!(check_sync_file_count(MAX_SYNC_FILES + 1).is_err());
     }
 }

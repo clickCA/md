@@ -113,10 +113,17 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build engine .so + Expo APK
         run: make mobile-app
+      - name: Build the release APK (arm64, minified)
+        run: make mobile-app-release
       - uses: actions/upload-artifact@v4
         with:
           name: md-android-native-debug
           path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: md-android-native-release
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
   e2e:
