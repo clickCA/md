@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { withAppBuildGradle, withDangerousMod, type ConfigPlugin } from "expo/config-plugins";
@@ -20,7 +20,9 @@ import { withAppBuildGradle, withDangerousMod, type ConfigPlugin } from "expo/co
  * without the staged `.so` fails loudly at first engine load.
  */
 const JNA_DEPENDENCY = 'implementation("net.java.dev.jna:jna:5.14.0@aar")';
-const ABIS = ["arm64-v8a", "x86_64"] as const;
+// What `make mobile-ffi` stages by default; ANDROID_ABIS can narrow it
+// (release APKs are arm64-v8a only).
+const DEFAULT_ABIS = ["arm64-v8a", "x86_64"] as const;
 
 export const withVaultFfi: ConfigPlugin = (config) => {
   config = withAppBuildGradle(config, (config) => {
@@ -38,15 +40,10 @@ export const withVaultFfi: ConfigPlugin = (config) => {
     "android",
     async (config) => {
       const { platformProjectRoot, projectRoot } = config.modRequest;
-      for (const abi of ABIS) {
-        const staged = join(
-          projectRoot,
-          "modules",
-          "vault-ffi",
-          "nativeLibs",
-          abi,
-          "libvault_ffi.so",
-        );
+      const nativeLibs = join(projectRoot, "modules", "vault-ffi", "nativeLibs");
+      const abis = existsSync(nativeLibs) ? readdirSync(nativeLibs) : DEFAULT_ABIS;
+      for (const abi of abis) {
+        const staged = join(nativeLibs, abi, "libvault_ffi.so");
         const destination = join(
           platformProjectRoot,
           "app",

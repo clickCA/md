@@ -44,7 +44,10 @@ the same tag push when their feature flags/secrets are configured.
      the Expo/RN template default applies and the APK is signed with the
      debug keystore — installable, but not a store build.
    The job installs SDK platform 36, build-tools 36.0.0 and NDK 27.2.12479018.
-   Keep the job's `NDK_VERSION` in sync with `~/Android/env.sh`.
+   It builds only the arm64-v8a ABI (`ANDROID_ABIS`; x86_64 stays the default
+   for the emulator), restores the Gradle cache, and uses the `android-dev`
+   Cargo profile (no LTO) for the debug APK while the release APK keeps the
+   `release` profile. Keep the job's `NDK_VERSION` in sync with `~/Android/env.sh`.
 6. **Distribution surfaces publish themselves** — `publish-distributions.yml`
    runs on the same tag push, once enabled:
 
@@ -107,8 +110,11 @@ real release permission. Keep it maintainer-only.
   what actually stops a non-maintainer from publishing, and it also prevents
   re-pointing a tag while its release is in flight.
 - `release` environment: required reviewer approval, deployments restricted to
-  `v*` tags. `release.yml` and `publish-distributions.yml` reference it, so an
-  unapproved tag push builds and publishes nothing.
+  `v*` tags. Every artifact job in `release.yml` and `publish-distributions.yml`
+  references it, so an unapproved tag push builds and publishes nothing.
+  Approvals are requested per pending job: `create-release` runs outside the
+  environment so the artifact jobs queue together and one approval covers a
+  release run.
 - `main`: PR required, required CI checks (Frontend, Landing, Rust), force-push
   and deletion blocked.
 - `release`: force-push and deletion blocked.
