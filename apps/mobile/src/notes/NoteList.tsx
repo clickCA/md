@@ -118,6 +118,12 @@ export function NoteList({
           placeholder="Search notes"
           placeholderTextColor={theme["muted-foreground"]}
           returnKeyType="search"
+          autoCapitalize="none"
+          autoCorrect={false}
+          underlineColorAndroid="transparent"
+          // Android's EditText padding + font padding overflow the fixed row
+          // and clip the placeholder against its top edge.
+          style={{ paddingVertical: 0, textAlignVertical: "center", includeFontPadding: false }}
           className="h-8 flex-1 font-ui text-[13px] text-foreground"
         />
       </View>
