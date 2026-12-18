@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { BrokenLink } from "@md/shared";
-
 import { resolveVaultImageUri } from "../image/imagePaths";
 import { toVaultError, vaultIpc, type VaultEvent } from "../lib/ipc";
 import { vaultManager } from "../lib/vaultManager";
@@ -15,7 +13,6 @@ export interface NoteReaderDeps {
   readNote(dir: string, path: string): Promise<string>;
   readBase(dir: string, path: string): Promise<string | null>;
   listNotes(dir: string): Promise<string[]>;
-  brokenLinks(dir: string): Promise<BrokenLink[]>;
   readFileBytes(dir: string, path: string): Promise<string>;
   resolveDir(): Promise<string | null>;
   onVaultEvent(listener: (event: VaultEvent) => void): { remove(): void };
@@ -25,7 +22,6 @@ export const defaultNoteReaderDeps: NoteReaderDeps = {
   readNote: (dir, path) => vaultIpc.invoke<string>("note_read", { dir, path }),
   readBase: (dir, path) => vaultIpc.invoke<string | null>("note_base", { dir, path }),
   listNotes: (dir) => vaultIpc.invoke<string[]>("note_list", { dir }),
-  brokenLinks: (dir) => vaultIpc.invoke<BrokenLink[]>("broken_links", { dir }),
   readFileBytes: (dir, path) => vaultIpc.invoke<string>("read_file_bytes", { dir, path }),
   resolveDir: () => vaultManager.reopenLastVault(),
   onVaultEvent: (listener) => vaultIpc.onVaultEvent(listener),
@@ -46,12 +42,7 @@ export interface UseNoteReader {
   error: string | null;
   modified: ModifiedState | null;
   notes: string[];
-  brokenLinks: BrokenLink[] | null;
-  linksLoading: boolean;
-  linksError: string | null;
-  linksAttempted: boolean;
   retry(): void;
-  loadBrokenLinks(force?: boolean): void;
   resolveHref(href: string): LinkAction;
   resolveImage(src: string): Promise<string>;
 }
@@ -69,10 +60,6 @@ export function useNoteReader(
   );
   const [modified, setModified] = useState<ModifiedState | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
-  const [brokenLinks, setBrokenLinks] = useState<BrokenLink[] | null>(null);
-  const [linksLoading, setLinksLoading] = useState(false);
-  const [linksError, setLinksError] = useState<string | null>(null);
-  const [linksAttempted, setLinksAttempted] = useState(false);
   const [retrySeq, setRetrySeq] = useState(0);
   const genRef = useRef(0);
 
@@ -86,9 +73,6 @@ export function useNoteReader(
     setLoading(path !== "");
     setModified(null);
     setNotes([]);
-    setBrokenLinks(null);
-    setLinksError(null);
-    setLinksAttempted(false);
   }
 
   const load = useCallback(async () => {
@@ -149,8 +133,6 @@ export function useNoteReader(
   useEffect(() => {
     const subscription = deps.onVaultEvent((event) => {
       if (event.type === "externalChanges" || event.type === "noteStale") {
-        setBrokenLinks(null);
-        setLinksAttempted(false);
         void load();
       }
     });
@@ -159,27 +141,6 @@ export function useNoteReader(
       subscription.remove();
     };
   }, [deps, load]);
-
-  const loadBrokenLinks = useCallback(
-    (force = false) => {
-      if (!dir || linksLoading || (linksAttempted && !force)) return;
-      setLinksAttempted(true);
-      setLinksLoading(true);
-      setLinksError(null);
-      void (async () => {
-        try {
-          setBrokenLinks(await deps.brokenLinks(dir));
-        } catch (e) {
-          const { code, message } = toVaultError(e);
-          setLinksError(`[${code}] ${message}`);
-          setBrokenLinks(null);
-        } finally {
-          setLinksLoading(false);
-        }
-      })();
-    },
-    [deps, dir, linksLoading, linksAttempted],
-  );
 
   const resolveHref = useCallback(
     (href: string): LinkAction => classifyHref(href, path, notes),
@@ -204,12 +165,7 @@ export function useNoteReader(
     error,
     modified,
     notes,
-    brokenLinks,
-    linksLoading,
-    linksError,
-    linksAttempted,
     retry,
-    loadBrokenLinks,
     resolveHref,
     resolveImage,
   };

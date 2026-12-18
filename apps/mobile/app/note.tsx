@@ -30,15 +30,6 @@ export default function NoteRoute() {
     },
     [router],
   );
-  const onOpenSource = useCallback(
-    (source: string, sourceLine: number, dir: string) => {
-      router.push({
-        pathname: "/note",
-        params: { path: source, dir, line: String(sourceLine) },
-      });
-    },
-    [router],
-  );
   const onOpenHistory = useCallback(
     (target: string, dir: string) => {
       router.push({ pathname: "/history", params: { path: target, dir } });
@@ -66,7 +57,6 @@ export default function NoteRoute() {
       onBack={onBack}
       onOpenNote={onOpenNote}
       onOpenImage={onOpenImage}
-      onOpenSource={onOpenSource}
       onInsertImage={onInsertImage}
       onOpenHistory={onOpenHistory}
       onEdit={onEdit}

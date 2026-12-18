@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, TextProps, View } from "react-native";
 
 import { FlashList } from "@shopify/flash-list";
@@ -6,7 +6,7 @@ import Markdown, {
   type MarkdownStyleMap,
   type RenderRules,
 } from "@ronradtke/react-native-markdown-display";
-import { ChevronLeft, History, ImagePlus, Link2, Pencil, X } from "lucide-react-native";
+import { ChevronLeft, History, ImagePlus, Pencil, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fileName } from "@md/shared";
 
@@ -14,7 +14,6 @@ import { toVaultError } from "../lib/ipc";
 import { fontFamily, readingFontFamily } from "../theme/fonts";
 import { useTheme } from "../theme/ThemeProvider";
 import { DEFAULT_PREFERENCES, type ReaderTypography } from "../settings/preferences";
-import { LinksPanel } from "./LinksPanel";
 import {
   chunkIndexForLine,
   chunkReaderContent,
@@ -39,7 +38,6 @@ export function NoteReader({
   onBack,
   onOpenNote,
   onOpenImage,
-  onOpenSource,
   onOpenExternal,
   onInsertImage,
   onOpenHistory,
@@ -54,7 +52,6 @@ export function NoteReader({
   onBack(): void;
   onOpenNote(path: string, dir: string): void;
   onOpenImage(src: string, alt: string, dir: string): void;
-  onOpenSource(source: string, line: number, dir: string): void;
   onOpenExternal?(url: string): void;
   onInsertImage?(): Promise<string | null>;
   onOpenHistory?(path: string, dir: string): void;
@@ -63,7 +60,6 @@ export function NoteReader({
   const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const reader = useNoteReader(path, dirParam, deps);
-  const [panelOpen, setPanelOpen] = useState(false);
   const [unresolved, setUnresolved] = useState<string | null>(null);
   const [insertedSnippet, setInsertedSnippet] = useState<string | null>(null);
   const [insertError, setInsertError] = useState<string | null>(null);
@@ -84,11 +80,6 @@ export function NoteReader({
       setInserting(false);
     }
   }, [inserting, onInsertImage]);
-
-  const { linksAttempted, loadBrokenLinks } = reader;
-  useEffect(() => {
-    if (panelOpen && !linksAttempted) loadBrokenLinks();
-  }, [panelOpen, linksAttempted, loadBrokenLinks]);
 
   const openExternal = useCallback(
     (url: string) => {
@@ -385,16 +376,6 @@ export function NoteReader({
             <Pencil color={theme.foreground} size={20} />
           </Pressable>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Links panel"
-          accessibilityState={{ expanded: panelOpen }}
-          onPress={() => setPanelOpen((open) => !open)}
-          className="h-11 w-11 items-center justify-center rounded-md"
-          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-        >
-          <Link2 color={theme["muted-foreground"]} size={16} />
-        </Pressable>
         {onInsertImage ? (
           <Pressable
             accessibilityRole="button"
@@ -467,15 +448,7 @@ export function NoteReader({
         </View>
       ) : null}
 
-      {panelOpen ? (
-        <LinksPanel
-          report={reader.brokenLinks}
-          loading={reader.linksLoading}
-          error={reader.linksError}
-          onRescan={() => reader.loadBrokenLinks(true)}
-          onOpenSource={(source, line) => onOpenSource(source, line, reader.dir)}
-        />
-      ) : reader.loading ? (
+      {reader.loading ? (
         <View className="flex-1 items-center justify-center gap-3">
           <ActivityIndicator color={theme.primary} />
           <Text className="font-ui text-[13px] text-muted-foreground">Loading note…</Text>

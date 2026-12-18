@@ -237,6 +237,16 @@ describe("NoteList rendering", () => {
     expect(text).toContain("top");
     const search = tree.root.findAllByProps({ accessibilityLabel: "Search notes" });
     expect(search.some((n) => n.props.placeholder === "Search notes")).toBe(true);
+    const input = search.find((n) => typeof n.props.onChangeText === "function");
+    // The drawer field must own its vertical alignment: Android's EditText
+    // padding clips the text against the top edge of the fixed row otherwise.
+    expect(input?.props.style).toMatchObject({
+      paddingVertical: 0,
+      textAlignVertical: "center",
+      includeFontPadding: false,
+    });
+    expect(input?.props.underlineColorAndroid).toBe("transparent");
+    expect(input?.props.autoCapitalize).toBe("none");
     TestRenderer.act(() => tree.unmount());
   });
 
