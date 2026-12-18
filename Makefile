@@ -24,7 +24,7 @@ BENCH_WORDS ?= 120
 ANDROID_AVD    ?= mdtest35
 ANDROID_SERIAL ?= emulator-5554
 
-.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-app mobile-run mobile-dev mobile-e2e mobile-e2e-run generate generate-check release-local stale-refs-check \
+.PHONY: help setup dev dev-landing dev-web desktop desktop-build lint lint-js lint-rust android-emulator android-emulator-stop mobile-ffi mobile-app mobile-app-release mobile-run mobile-dev mobile-e2e mobile-e2e-run generate generate-check release-local stale-refs-check \
         format format-js format-rust format-check format-check-js format-check-rust \
         typecheck test test-js test-rust test-ffi test-web test-mobile test-property soak build build-js build-landing build-web build-rust \
         bundle-check supply-chain deploy-web web-smoke android-log bench bench-check check clean
@@ -153,8 +153,8 @@ soak: ## Long-duration reliability targets (release; SOAK-gated, not part of mak
 	SOAK=1 $(CARGO) test --release -p vault-core --test soak_tests -- --nocapture --test-threads=1
 
 bench-check: ## Nightly perf gate: every bench phase must stay within tools/bench/budget.txt
-	$(MAKE) bench | tee $(BENCH_DIR)/bench.txt
-	@awk 'BEGIN { while ((getline l < "tools/bench/budget.txt") > 0) { sub(/#.*/, "", l); if (l !~ /[^ ]/) continue; split(l, p, "="); budget[p[1]] = p[2] + 0 } } /^BENCH / { split($$2, kv, "="); k = kv[1]; ms = kv[2] + 0; if (!(k in budget)) { printf "missing budget for %s (%d ms)\n", k, ms; bad = 1 } else if (ms > budget[k]) { printf "REGRESSION %s: %d ms > %d ms budget\n", k, ms, budget[k]; bad = 1 } else printf "ok  %-14s %5d ms  (budget %d ms)\n", k, ms, budget[k] } END { if (bad) { print "bench gate failed"; exit 1 } }' $(BENCH_DIR)/bench.txt
+	$(MAKE) bench | tee $(BENCH_DIR).txt
+	@awk 'BEGIN { while ((getline l < "tools/bench/budget.txt") > 0) { sub(/#.*/, "", l); if (l !~ /[^ ]/) continue; split(l, p, "="); budget[p[1]] = p[2] + 0 } } /^BENCH / { split($$2, kv, "="); k = kv[1]; ms = kv[2] + 0; if (!(k in budget)) { printf "missing budget for %s (%d ms)\n", k, ms; bad = 1 } else if (ms > budget[k]) { printf "REGRESSION %s: %d ms > %d ms budget\n", k, ms, budget[k]; bad = 1 } else printf "ok  %-14s %5d ms  (budget %d ms)\n", k, ms, budget[k] } END { if (bad) { print "bench gate failed"; exit 1 } }' $(BENCH_DIR).txt
 
 android-log: ## Follow the app's logcat output for a connected device
 	$(HOME)/Android/Sdk/platform-tools/adb logcat --pid=$$($(HOME)/Android/Sdk/platform-tools/adb shell pidof -s com.clickca.md)
@@ -244,6 +244,19 @@ mobile-app: mobile-ffi ## Build the Expo-flavoured debug APK (engine .so + prebu
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
 	$(PNPM) --filter md-mobile exec expo prebuild --platform android --no-install && \
 	cd apps/mobile/android && ./gradlew :app:assembleDebug -PreactNativeArchitectures=$$(echo $(ANDROID_ABIS) | tr ' ' ',') --console=plain
+
+# Minified (R8), arm64-only release APK. Signs with the CI keystore when
+# ANDROID_KEYSTORE_FILE + the password/alias env vars are set (release.yml),
+# otherwise the template's debug-keystore signing keeps it installable.
+# --no-clean: SDK 58 prebuild defaults to wiping the native project, which
+# would delete the debug APK built just before it in the same CI job.
+# The shipped variant keeps the full release engine profile, arm64 only.
+mobile-app-release: ANDROID_ABIS = arm64-v8a
+mobile-app-release: MOBILE_FFI_PROFILE = release
+mobile-app-release: mobile-ffi ## Build the Expo-flavoured release APK, arm64 only (engine .so + prebuild + Gradle; JDK 17 + Android SDK)
+	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export JAVA_HOME ANDROID_HOME ANDROID_SDK_ROOT; fi; \
+	$(PNPM) --filter md-mobile exec expo prebuild --platform android --no-install --no-clean && \
+	cd apps/mobile/android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -PmdAndroidAbis=arm64-v8a --console=plain
 
 mobile-run: mobile-app ## Build + install + launch the Expo app on a connected device/emulator
 	@if [ -f "$(HOME)/Android/env.sh" ]; then . "$(HOME)/Android/env.sh"; export ANDROID_HOME ANDROID_SDK_ROOT; fi; \

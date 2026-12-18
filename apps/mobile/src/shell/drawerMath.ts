@@ -51,15 +51,20 @@ export function overshootPercent(spring: SpringParams): number {
   return Math.exp((-Math.PI * zeta) / Math.sqrt(1 - zeta * zeta)) * 100;
 }
 
-const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
+const clamp = (value: number, lo: number, hi: number) => {
+  "worklet";
+  return Math.min(hi, Math.max(lo, value));
+};
 
 /** Overscroll resistance past the settled edges (stiff, capped asymptote). */
 export function rubberBand(pull: number): number {
+  "worklet";
   return MAX_OVERSHOOT_PX * (1 - 1 / (pull / MAX_OVERSHOOT_PX + 1));
 }
 
 /** Fold a raw gesture offset into [-width, 0] with resistance past both edges. */
 export function resist(raw: number, width: number): number {
+  "worklet";
   if (raw < -width) return -width - rubberBand(-(raw + width));
   if (raw > 0) return rubberBand(raw);
   return raw;
@@ -71,6 +76,7 @@ export function resist(raw: number, width: number): number {
  * toward closed closes, otherwise opens).
  */
 export function snapTargetX(position: number, velocityX: number, width: number): number {
+  "worklet";
   if (velocityX > SNAP_VELOCITY_PX_PER_S) return 0;
   if (velocityX < -SNAP_VELOCITY_PX_PER_S) return -width;
   return position < -width / 2 ? -width : 0;
@@ -81,6 +87,7 @@ export function springConfigFor(
   targetX: number,
   velocityX: number,
 ): SpringParams & { velocity: number } {
+  "worklet";
   const spring = targetX < 0 ? CLOSE_SPRING : OPEN_SPRING;
   return { ...spring, velocity: clamp(velocityX, -MAX_VEL_PX_PER_S, MAX_VEL_PX_PER_S) };
 }
