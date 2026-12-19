@@ -2,29 +2,7 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "jsx": "react-jsx",
-    "jsxImportSource": "nativewind",
-    "types": ["jest", "node", "nativewind/types"],
-    "paths": {
-      "@/*": ["./*"]
-    }
+    "types": ["react", "react-native"]
   },
-  "include": [
-    "app",
-    "src",
-    "modules",
-    "plugins",
-    "__tests__",
-    "app.config.ts",
-    "expo-env.d.ts",
-    ".expo/types/**/*.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "babel.config.js",
-    "metro.config.js",
-    "jest.config.js",
-    "android",
-    "ios"
-  ]
+  "include": ["index.ts", "App.tsx", "src"]
 }

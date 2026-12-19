@@ -1,13 +1,11 @@
 [package]
-name = "md-desktop"
+name = "git-notes-desktop"
 version = "0.1.0"
-description = "Personal Markdown vault with Git sync"
-authors = ["clickCA"]
-edition = "2024"
-license.workspace = true
+description = "git-notes desktop shell"
+edition = "2021"
 
 [lib]
-name = "md_desktop_lib"
+name = "git_notes_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -15,20 +13,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
-tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-vault-core = { version = "0.1.0", path = "../../../core/vault-core" }
-vault-client = { version = "0.1.0", path = "../../../core/vault-client" }
-anyhow = "1"
-base64 = "0.23"
-thiserror = "2"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-tauri-plugin-clipboard-manager = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
-
-[dev-dependencies]
-tempfile = { workspace = true }
+git2 = "0.20"

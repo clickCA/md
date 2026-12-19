@@ -1,11 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["vite/client"],
-    "paths": {
-      "@md/shared": ["../../packages/shared/src/index.ts"],
-      "@/*": ["../../packages/ui/src/*"]
-    }
+    "types": ["vite/client"]
   },
   "include": ["src"]
 }

@@ -1,0 +1,272 @@
+package expo.modules.nativegit
+
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import org.eclipse.jgit.api.CreateBranchCommand
+import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.api.RebaseCommand
+import org.eclipse.jgit.api.ResetCommand
+import org.eclipse.jgit.lib.BranchTrackingStatus
+import org.eclipse.jgit.lib.PersonIdent
+import org.eclipse.jgit.lib.Repository
+import org.eclipse.jgit.lib.RepositoryState
+import org.eclipse.jgit.transport.RefSpec
+import org.eclipse.jgit.transport.URIish
+import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
+import java.io.File
+
+class NativeGitModule : Module() {
+  override fun definition() = ModuleDefinition {
+    Name("NativeGit")
+
+    AsyncFunction("getRepoState") { vaultPath: String ->
+      withGit(vaultPath) { git -> repoState(git) }
+    }
+
+    AsyncFunction("fetch") { vaultPath: String, token: String ->
+      withGit(vaultPath) { git ->
+        git.fetch()
+          .setRemote("origin")
+          .setCredentialsProvider(credentials(token))
+          .call()
+        repoState(git)
+      }
+    }
+
+    AsyncFunction("pullRebase") { vaultPath: String, token: String ->
+      withGit(vaultPath) { git ->
+        git.pull()
+          .setRemote("origin")
+          .setRebase(true)
+          .setCredentialsProvider(credentials(token))
+          .call()
+        // A stopped rebase leaves conflict markers on disk; repoState reports
+        // them, and the shared conflict resolver takes over.
+        repoState(git)
+      }
+    }
+
+    AsyncFunction("commitAndPush") { vaultPath: String, message: String, token: String ->
+      withGit(vaultPath) { git ->
+        git.add().addFilepattern(".").call()
+        git.add().setUpdate(true).addFilepattern(".").call()
+
+        if (git.status().call().hasUncommittedChanges()) {
+          commit(git, message.ifBlank { "Update notes" })
+        }
+
+        // Local-only vaults have no origin yet; pushing would just fail.
+        if (git.repository.config.getString("remote", "origin", "url") != null) {
+          val branch = git.repository.branch ?: "main"
+          git.push()
+            .setRemote("origin")
+            .setRefSpecs(RefSpec("refs/heads/$branch:refs/heads/$branch"))
+            .setCredentialsProvider(credentials(token))
+            .call()
+        }
+
+        repoState(git)
+      }
+    }
+
+    AsyncFunction("checkoutBranch") { vaultPath: String, branch: String, autoStash: Boolean ->
+      withGit(vaultPath) { git ->
+        if (autoStash && !git.status().call().isClean) {
+          git.stashCreate().setIncludeUntracked(true).call()
+        }
+
+        val localExists = git.branchList().call().any { it.name == "refs/heads/$branch" }
+        if (localExists) {
+          git.checkout().setName(branch).call()
+        } else {
+          git.checkout()
+            .setCreateBranch(true)
+            .setName(branch)
+            .setUpstreamMode(CreateBranchCommand.SetupUpstreamMode.TRACK)
+            .setStartPoint("origin/$branch")
+            .call()
+        }
+        repoState(git)
+      }
+    }
+
+    AsyncFunction("createBranch") { vaultPath: String, branch: String ->
+      withGit(vaultPath) { git ->
+        git.checkout().setCreateBranch(true).setName(branch).call()
+        repoState(git)
+      }
+    }
+
+    AsyncFunction("markResolved") { vaultPath: String, relPath: String, content: String ->
+      val file = File(vaultPath, relPath)
+      file.parentFile?.mkdirs()
+      file.writeText(content)
+
+      withGit(vaultPath) { git ->
+        git.add().addFilepattern(relPath).call()
+        null
+      }
+    }
+
+    AsyncFunction("continueRebaseOrMerge") { vaultPath: String ->
+      withGit(vaultPath) { git ->
+        val state = git.repository.repositoryState
+        when {
+          state.isRebasing() ->
+            git.rebase().setOperation(RebaseCommand.Operation.CONTINUE).call()
+          state == RepositoryState.MERGING || state == RepositoryState.MERGING_RESOLVED ->
+            commit(git, "Resolve merge conflicts")
+        }
+        repoState(git)
+      }
+    }
+
+    AsyncFunction("abortRebaseOrMerge") { vaultPath: String ->
+      withGit(vaultPath) { git ->
+        val state = git.repository.repositoryState
+        when {
+          state.isRebasing() ->
+            git.rebase().setOperation(RebaseCommand.Operation.ABORT).call()
+          state == RepositoryState.MERGING || state == RepositoryState.MERGING_RESOLVED ->
+            git.reset().setMode(ResetCommand.ResetType.HARD).call()
+        }
+        repoState(git)
+      }
+    }
+
+    AsyncFunction("getRemoteUrl") { vaultPath: String ->
+      withGit(vaultPath) { git ->
+        git.repository.config.getString("remote", "origin", "url")
+      }
+    }
+
+    AsyncFunction("setRemoteUrl") { vaultPath: String, remoteUrl: String, token: String, initialPush: Boolean ->
+      withGit(vaultPath) { git ->
+        val repo = git.repository
+        val remoteExists = git.remoteList().call().any { it.name == "origin" }
+        if (remoteExists) {
+          git.remoteSetUrl().setRemoteName("origin").setRemoteUri(URIish(remoteUrl)).call()
+        } else {
+          git.remoteAdd().setName("origin").setUri(URIish(remoteUrl)).call()
+        }
+
+        if (initialPush) {
+          if (repo.resolve("HEAD") == null) {
+            git.add().addFilepattern(".").call()
+            commit(git, "Initial vault commit")
+          }
+
+          val branch = repo.branch ?: "main"
+          git.push()
+            .setRemote("origin")
+            .setRefSpecs(RefSpec("refs/heads/$branch:refs/heads/$branch"))
+            .setCredentialsProvider(credentials(token))
+            .call()
+
+          // Track origin/<branch> so ahead/behind works immediately.
+          val config = repo.config
+          config.setString("branch", branch, "remote", "origin")
+          config.setString("branch", branch, "merge", "refs/heads/$branch")
+          config.save()
+        }
+
+        repoState(git)
+      }
+    }
+
+    AsyncFunction("cloneRepo") { url: String, targetPath: String, token: String ->
+      val target = File(targetPath)
+      if (File(target, ".git").exists()) {
+        withGit(targetPath) { git -> repoState(git) }
+      } else {
+        target.mkdirs()
+        require(target.list()?.isEmpty() != false) {
+          "Target folder is not empty: $targetPath"
+        }
+        Git.cloneRepository()
+          .setURI(url)
+          .setDirectory(target)
+          .setCredentialsProvider(credentials(token))
+          .call()
+          .use { git -> repoState(git) }
+      }
+    }
+
+    AsyncFunction("initLocalRepo") { targetPath: String ->
+      val target = File(targetPath)
+      target.mkdirs()
+      if (File(target, ".git").exists()) {
+        withGit(targetPath) { git -> repoState(git) }
+      } else {
+        Git.init()
+          .setDirectory(target)
+          .setInitialBranch("main")
+          .call()
+          .use { git -> repoState(git) }
+      }
+    }
+  }
+
+  private fun credentials(token: String): UsernamePasswordCredentialsProvider? =
+    if (token.isBlank()) null else UsernamePasswordCredentialsProvider("git", token)
+
+  private fun identity() = PersonIdent("git-notes", "notes@local")
+
+  private fun commit(git: Git, message: String) {
+    val ident = identity()
+    git.commit()
+      .setMessage(message)
+      .setAuthor(ident)
+      .setCommitter(ident)
+      .call()
+  }
+
+  private fun <T> withGit(vaultPath: String, block: (Git) -> T): T =
+    Git.open(File(vaultPath)).use(block)
+
+  private fun RepositoryState.isRebasing(): Boolean = name.startsWith("REBASING")
+
+  private fun repoState(git: Git): Map<String, Any> {
+    val repo = git.repository
+    val branch = repo.branch ?: "main"
+    val branches = git.branchList().call().map { Repository.shortenRefName(it.name) }
+    val status = git.status().call()
+
+    val seen = linkedMapOf<String, String>()
+    fun record(path: String, code: String) {
+      if (path.startsWith(".app-cache")) return
+      val previous = seen[path]
+      seen[path] = when {
+        previous == "C" || code == "C" -> "C"
+        previous == "U" || code == "U" -> "U"
+        else -> "M"
+      }
+    }
+
+    status.conflicting.forEach { record(it, "C") }
+    status.untracked.forEach { record(it, "U") }
+    status.added.forEach { record(it, "U") }
+    status.modified.forEach { record(it, "M") }
+    status.changed.forEach { record(it, "M") }
+    status.removed.forEach { record(it, "M") }
+    status.missing.forEach { record(it, "M") }
+
+    val changes = seen.map { (path, code) -> mapOf("path" to path, "status" to code) }
+    val tracking = BranchTrackingStatus.of(repo, branch)
+    val state = repo.repositoryState
+
+    return mapOf(
+      "branch" to branch,
+      "branches" to branches,
+      "ahead" to (tracking?.aheadCount ?: 0),
+      "behind" to (tracking?.behindCount ?: 0),
+      "changes" to changes,
+      "hasConflicts" to (
+        status.conflicting.isNotEmpty() ||
+          state.isRebasing() ||
+          state == RepositoryState.MERGING ||
+          state == RepositoryState.MERGING_RESOLVED
+        )
+    )
+  }
+}

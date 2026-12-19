@@ -1,6 +1,0 @@
-# Release-critical surfaces: a maintainer reviews changes before merge.
-
-/.github/workflows/                  @clickCA
-/.github/CODEOWNERS                 @clickCA
-/docs/RELEASING.md                 @clickCA
-/apps/desktop/src-tauri/tauri.conf.json   @clickCA

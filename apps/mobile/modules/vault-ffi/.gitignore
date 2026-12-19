@@ -1,4 +1,0 @@
-# Engine binaries staged by `make mobile-ffi` (cross-built release
-# libvault_ffi.so per ABI); the withVaultFfi config plugin copies them
-# into the app's jniLibs at prebuild time. Never committed.
-nativeLibs/

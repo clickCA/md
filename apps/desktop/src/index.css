@@ -1,0 +1,180 @@
+@import "tailwindcss";
+/* Original @md/ui design system: generated tokens + Tailwind mappings. */
+@import "./design/theme.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    @apply bg-background font-sans text-foreground;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+/* Note typography, matching the old md desktop app: sans editor, serif
+   reading view, mono code. */
+:root {
+  --editor-font-family:
+    "Avenir Next", "Segoe UI Variable Text", "Adwaita Sans", "Noto Sans",
+    "Helvetica Neue", sans-serif;
+  --preview-font-family:
+    "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Charter,
+    "Sitka Text", Georgia, "Noto Serif", serif;
+  --code-font-family:
+    "JetBrains Mono", "GeistMono Nerd Font Mono", "FiraCode Nerd Font Mono",
+    "Cascadia Code", "SFMono-Regular", Menlo, Consolas, "Noto Sans Mono",
+    monospace;
+}
+
+.note-editor {
+  font-family: var(--editor-font-family);
+}
+
+/* Markdown reading view, expressed in the design-system tokens so it follows
+   dark/light automatically. */
+.markdown-preview {
+  font-family: var(--preview-font-family);
+  font-size: 17px;
+  line-height: 1.7;
+  font-kerning: normal;
+  font-optical-sizing: auto;
+  color: var(--foreground);
+  text-rendering: optimizeLegibility;
+}
+.markdown-preview > :first-child {
+  margin-top: 0;
+}
+.markdown-preview h1 {
+  margin: 1.6rem 0 0.8rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--heading);
+}
+.markdown-preview h2 {
+  margin: 1.4rem 0 0.6rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--heading);
+}
+.markdown-preview h3 {
+  margin: 1.2rem 0 0.5rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--heading);
+}
+.markdown-preview h4 {
+  margin: 1rem 0 0.4rem;
+  font-weight: 600;
+  color: var(--heading);
+}
+.markdown-preview p {
+  margin: 0.75rem 0;
+}
+.markdown-preview ul,
+.markdown-preview ol {
+  margin: 0.75rem 0;
+  padding-left: 1.5rem;
+}
+.markdown-preview ul {
+  list-style: disc;
+}
+.markdown-preview ol {
+  list-style: decimal;
+}
+.markdown-preview li {
+  margin: 0.25rem 0;
+}
+.markdown-preview li > p {
+  margin: 0.25rem 0;
+}
+.markdown-preview blockquote {
+  margin: 1rem 0;
+  border-left: 3px solid var(--border);
+  padding-left: 1rem;
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+.markdown-preview code {
+  font-family: var(--code-font-family);
+  font-size: 0.85em;
+  font-variant-ligatures: contextual;
+  line-height: 1;
+  padding: 0.14em 0.36em;
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: 0.32rem;
+  background: color-mix(in oklab, var(--muted) 62%, transparent);
+  color: var(--primary);
+  white-space: break-spaces;
+}
+.markdown-preview pre {
+  margin: 1.25rem 0;
+  padding: 1rem 1.15rem;
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  border-radius: 0.55rem;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--panel) 92%, var(--foreground) 3%),
+    color-mix(in oklab, var(--panel) 98%, var(--background))
+  );
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 5%, transparent);
+  overflow-x: auto;
+}
+.markdown-preview pre code {
+  display: block;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: color-mix(in oklab, var(--foreground) 88%, transparent);
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre;
+}
+.markdown-preview hr {
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.markdown-preview table {
+  margin: 1rem 0;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.markdown-preview th,
+.markdown-preview td {
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.6rem;
+}
+.markdown-preview th {
+  background: var(--panel);
+  font-weight: 600;
+}
+.markdown-preview img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+.markdown-preview a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.markdown-preview input[type='checkbox'] {
+  margin-right: 0.4rem;
+}
+
+.wikilink {
+  color: var(--primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--primary) 40%, transparent);
+  cursor: pointer;
+}
+.wikilink-new {
+  color: color-mix(in oklab, var(--primary) 60%, var(--muted-foreground));
+  text-decoration-style: dashed;
+}

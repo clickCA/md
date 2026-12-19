@@ -1,21 +1,13 @@
 {
-  "name": "md",
+  "name": "git-notes",
   "private": true,
-  "version": "0.1.0",
-  "description": "Local-first Markdown vault with real Git sync (monorepo root)",
+  "packageManager": "pnpm@10.26.1",
   "scripts": {
-    "dev": "pnpm --filter md-web dev",
-    "dev:landing": "pnpm --filter md-landing dev",
-    "build": "pnpm --filter md-web build",
-    "build:landing": "pnpm --filter md-landing build",
-    "test": "pnpm --filter @md/ui --filter @md/shared --filter md-web test",
-    "lint": "pnpm --filter @md/ui --filter @md/shared --filter md-web --filter md-desktop --filter md-mobile lint",
-    "format": "pnpm --filter @md/ui --filter @md/shared --filter md-web --filter md-desktop --filter md-mobile format",
-    "format:check": "pnpm --filter @md/ui --filter @md/shared --filter md-web --filter md-desktop --filter md-mobile format:check",
-    "typecheck": "pnpm --filter @md/ui --filter @md/shared --filter md-web --filter md-desktop --filter md-mobile typecheck"
-  },
-  "packageManager": "pnpm@12.9.1",
-  "engines": {
-    "node": ">=26"
+    "dev": "pnpm dev:desktop",
+    "dev:desktop": "pnpm --filter @git-notes/desktop dev",
+    "dev:mobile": "pnpm --filter @git-notes/mobile start",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
   }
 }
