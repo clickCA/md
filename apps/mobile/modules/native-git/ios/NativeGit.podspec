@@ -8,9 +8,23 @@ Pod::Spec.new do |s|
   s.source         = { :git => '' }
   s.platforms      = { :ios => '15.1' }
   s.source_files   = '**/*.{h,m,swift}'
+  s.exclude_files  = 'SwiftGit2/**'
 
   s.dependency 'ExpoModulesCore'
-  # SwiftGit2 is a thin Swift wrapper over libgit2. Pin the tag you vendor;
-  # 0.8.0 does not expose rebase, so pullRebase falls back to fetch+merge there.
-  s.dependency 'SwiftGit2', '~> 0.8.0'
+
+  # SwiftGit2 has no CocoaPod and no upstream Swift package manifest, so it is
+  # vendored as the local Swift package in ./SwiftGit2 (libgit2 comes from the
+  # pinned static-libgit2 xcframework). React Native supplies spm_dependency.
+  unless defined?(spm_dependency)
+    require File.join(
+      File.dirname(`node --print "require.resolve('react-native/package.json')"`.strip),
+      'scripts/react_native_pods'
+    )
+  end
+  spm_dependency(
+    s,
+    url: File.expand_path('SwiftGit2', __dir__),
+    requirement: { kind: 'upToNextMajorVersion', minimumVersion: '0.6.0' },
+    products: ['SwiftGit2']
+  )
 end
