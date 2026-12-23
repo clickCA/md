@@ -1,8 +1,9 @@
 use std::path::Path;
 
 use git2::{
-    build::{CheckoutBuilder, RepoBuilder}, BranchType, Cred, FetchOptions, IndexAddOption,
-    PushOptions, RemoteCallbacks, Repository, Signature, StatusOptions,
+    build::{CheckoutBuilder, RepoBuilder},
+    BranchType, Cred, FetchOptions, IndexAddOption, PushOptions, RemoteCallbacks, Repository,
+    Signature, StatusOptions,
 };
 use serde::Serialize;
 
@@ -42,9 +43,7 @@ fn current_branch(repo: &Repository) -> Result<String, String> {
 
 fn make_callbacks<'a>(token: &'a str) -> RemoteCallbacks<'a> {
     let mut callbacks = RemoteCallbacks::new();
-    callbacks.credentials(move |_url, _username, _allowed| {
-        Cred::userpass_plaintext("git", token)
-    });
+    callbacks.credentials(move |_url, _username, _allowed| Cred::userpass_plaintext("git", token));
     callbacks
 }
 
@@ -54,10 +53,7 @@ pub(crate) fn repo_state(repo: &Repository) -> Result<RepoStateDto, String> {
     let branch = current_branch(repo)?;
 
     let mut branches = Vec::new();
-    for entry in repo
-        .branches(Some(BranchType::Local))
-        .map_err(str_err)?
-    {
+    for entry in repo.branches(Some(BranchType::Local)).map_err(str_err)? {
         let (branch_ref, _) = entry.map_err(str_err)?;
         if let Some(name) = branch_ref.name().map_err(str_err)? {
             branches.push(name.to_string());
@@ -208,9 +204,7 @@ pub fn pull_rebase(vault_path: String, token: String) -> Result<RepoStateDto, St
     let fetch_commit = repo
         .reference_to_annotated_commit(&fetch_head)
         .map_err(str_err)?;
-    let (analysis, _) = repo
-        .merge_analysis(&[&fetch_commit])
-        .map_err(str_err)?;
+    let (analysis, _) = repo.merge_analysis(&[&fetch_commit]).map_err(str_err)?;
 
     if analysis.is_up_to_date() {
         return repo_state(&repo);
@@ -285,7 +279,11 @@ pub fn commit_and_push(
     let parent = repo.head().ok().and_then(|head| head.peel_to_commit().ok());
 
     let message = message.trim();
-    let message = if message.is_empty() { "Update notes" } else { message };
+    let message = if message.is_empty() {
+        "Update notes"
+    } else {
+        message
+    };
 
     let nothing_to_commit = parent
         .as_ref()
@@ -354,11 +352,7 @@ pub fn create_branch(vault_path: String, name: String) -> Result<RepoStateDto, S
 }
 
 #[tauri::command]
-pub fn mark_resolved(
-    vault_path: String,
-    rel_path: String,
-    content: String,
-) -> Result<(), String> {
+pub fn mark_resolved(vault_path: String, rel_path: String, content: String) -> Result<(), String> {
     let full_path = crate::fs::safe_join(Path::new(&vault_path), &rel_path)?;
     if let Some(parent) = full_path.parent() {
         std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
@@ -445,10 +439,12 @@ pub fn abort_rebase_or_merge(vault_path: String) -> Result<RepoStateDto, String>
 #[tauri::command]
 pub fn get_remote_url(vault_path: String) -> Result<Option<String>, String> {
     let repo = Repository::open(&vault_path).map_err(str_err)?;
-    match repo.find_remote("origin") {
-        Ok(remote) => Ok(remote.url().map(|url| url.to_string())),
-        Err(_) => Ok(None),
-    }
+    // Bind the Remote before returning so its borrow of `repo` ends first.
+    let remote = match repo.find_remote("origin") {
+        Ok(remote) => remote,
+        Err(_) => return Ok(None),
+    };
+    Ok(remote.url().map(|url| url.to_string()))
 }
 
 /// Attaches or updates `origin` for a local-only vault and optionally pushes
@@ -486,8 +482,7 @@ pub fn set_remote_url(
         }
 
         let branch = current_branch(&repo)?;
-        push_branch(&repo, &branch, &token)
-            .map_err(|err| format!("Initial push failed: {err}"))?;
+        push_branch(&repo, &branch, &token).map_err(|err| format!("Initial push failed: {err}"))?;
 
         let mut local_branch = repo
             .find_branch(&branch, BranchType::Local)
