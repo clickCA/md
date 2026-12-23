@@ -130,11 +130,11 @@ public class NativeGitModule: Module {
       let repo = try Repository.at(URL(fileURLWithPath: vaultPath)).get()
 
       if let localBranch = try? repo.localBranch(named: branch).get() {
-        try repo.checkout(localBranch).get()
+        try repo.checkout(localBranch, strategy: .Safe).get()
       } else if let remoteBranch = try? repo.remoteBranch(named: "origin/\(branch)").get() {
         let headCommit = try repo.commit(remoteBranch.oid).get()
         let created = try repo.createBranch(named: branch, oid: headCommit.oid).get()
-        try repo.checkout(created).get()
+        try repo.checkout(created, strategy: .Safe).get()
       }
       return self.repoState(repo)
     }

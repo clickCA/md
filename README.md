@@ -71,7 +71,8 @@ in the OS keychain and select the vault through a native dialog.
   quick search, branch/sync sheet
 - `src/lib/expoGit.ts` - `NativeGitPort` over expo-file-system + `NativeGit`
 - `src/lib/mobileCredentials.ts` - token in the OS keychain (SecureStore)
-- `modules/native-git` - JGit (Android) / SwiftGit2 (iOS)
+- `modules/native-git` - JGit (Android) / SwiftGit2 (iOS, vendored Swift
+  package; see its README)
 
 Because the module contains native code, **Expo Go cannot load it**. Build a
 development client instead:
