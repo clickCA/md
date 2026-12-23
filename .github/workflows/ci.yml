@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -66,3 +67,40 @@ jobs:
           name: android-debug-apk
           path: apps/mobile/android/app/build/outputs/apk/debug/*.apk
           retention-days: 7
+
+  # Compiles the Expo app and the NativeGit SwiftGit2 module on the only
+  # platform that can build iOS. workflow_dispatch first (like epic #121's
+  # plan): path-filtered/nightly once the job is proven.
+  ios-build:
+    name: iOS simulator build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Expo prebuild (iOS)
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Install CocoaPods dependencies
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      - name: Build simulator app
+        working-directory: apps/mobile/ios
+        run: |
+          xcodebuild -workspace gitnotes.xcworkspace \
+            -scheme gitnotes -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build
