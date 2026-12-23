@@ -32,7 +32,7 @@ Every host implements the same `NativeGitPort`:
 
 | Host | Filesystem | Git | Transport |
 | --- | --- | --- | --- |
-| Desktop | `src-tauri/src/fs.rs` | `src-tauri/src/git.rs` (git2) | Tauri IPC |
+| Desktop | `src-tauri/src/fs.rs` | `src-tauri/src/git.rs` (git2), with fetch-triggered pack consolidation in `odb-maintenance` | Tauri IPC |
 | Mobile | Expo file APIs | JGit (Android), SwiftGit2 (iOS) | Expo Modules |
 | Browser demo | `mockGit.ts` (in memory) | same mock | none |
 

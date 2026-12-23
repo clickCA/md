@@ -138,6 +138,9 @@ fn fetch_origin(repo: &Repository, branch: &str, token: &str) -> Result<(), Stri
     remote
         .fetch(&[branch], Some(&mut options), None)
         .map_err(str_err)?;
+    // Every fetch writes a pack and libgit2 has no maintenance API: repack
+    // once the odb crosses the limits. Never fail the fetch for maintenance.
+    let _ = odb_maintenance::consolidate_if_needed(repo);
     Ok(())
 }
 
