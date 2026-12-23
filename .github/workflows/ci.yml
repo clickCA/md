@@ -104,3 +104,28 @@ jobs:
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO build
+
+  # The Rust pack-consolidation crate builds without the Tauri GUI stack, so
+  # its crash-barrier tests can run on a plain runner.
+  rust:
+    name: Rust (fmt · clippy · test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/odb-maintenance
+
+      - name: Format check
+        run: cargo fmt --manifest-path apps/desktop/odb-maintenance/Cargo.toml --check
+
+      - name: Clippy (warnings are errors)
+        run: cargo clippy --manifest-path apps/desktop/odb-maintenance/Cargo.toml --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --manifest-path apps/desktop/odb-maintenance/Cargo.toml

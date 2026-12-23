@@ -1,0 +1,11 @@
+[package]
+name = "odb-maintenance"
+version = "0.1.0"
+description = "Crash-safe git object-database pack consolidation"
+edition = "2021"
+
+[dependencies]
+git2 = "0.20"
+
+[dev-dependencies]
+tempfile = "3"
