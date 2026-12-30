@@ -1144,8 +1144,8 @@ export function MobileWorkspace({
           ) : null}
 
           <View className="flex-1 px-3.5">
-            {/* New note is a labelled primary pill so it never reads as the
-                same icon as the folder-plus "New folder" button next to it. */}
+            {/* New note is a labelled primary pill with a file-plus icon,
+                paired with the icon-only folder-plus "New folder" button. */}
             <View className="h-8 flex-row items-center gap-0.5 pl-2.5">
               <Text className="flex-1 font-ui-semibold text-[11px] uppercase tracking-wider text-muted-foreground">
                 Files
@@ -1159,7 +1159,7 @@ export function MobileWorkspace({
                 <AddFolderIcon color={theme["muted-foreground"]} size={18} />
               </IconButton>
               <Button label="Note" accessibilityLabel="New note" pill pressed="dim"
-                icon={<AddIcon color={theme["action-foreground"]} size={14} />}
+                icon={<FilePlusIcon color={theme["action-foreground"]} size={15} />}
                 onPress={() => {
                   setDrawerOpen(false);
                   void createNote();

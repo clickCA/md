@@ -300,7 +300,7 @@ alpha.3/alpha.4 or is unit-tested only).
 - [ ] B3 Empty state (no note open): copy, `<N> files in this vault` (visible notes only; `1 file` on a fresh vault), `New note` action.
 - [ ] B4 Switch notes from drawer; title, mode and content update.
 - [ ] B5 Drawer layout: monochrome notebook tile, `Open settings` gear, search, Tags section (`Tags`, `Toggle tags list`, `Filter by tag #<tag>` chips), Files
-      header (`New folder`, `+ Note` pill, `Collapse folders`), tree rows with `More actions for <path>`, footer vault name and `Sync: …`; no Theme color block.
+      header (`New folder`, `Note` pill with file-plus icon, `Collapse folders`), tree rows with `More actions for <path>`, footer vault name and `Sync: …`; no Theme color block.
 
 ### C. Notes: create, edit, persist
 
@@ -473,7 +473,7 @@ alpha.3/alpha.4 or is unit-tested only).
 - [ ] J4 Icon artwork per accent: launcher/app-drawer icon shows the note-sheet "md" character in the selected accent on the dark tile; legacy/round, adaptive
       and Android 13 monochrome themed icon are all present.
 - [ ] J5 Dark mode: Settings, drawer and workspace use the light-on-dark accent and white ink buttons; legible contrast, selected swatch ring visible.
-- [ ] J6 Monochrome shell: onboarding buttons, dialog primaries, `+ Note` pill and Source control buttons are black/white while links and selections use the
+- [ ] J6 Monochrome shell: onboarding buttons, dialog primaries, `Note` pill and Source control buttons are black/white while links and selections use the
       accent; onboarding hero shows the app icon; drawer brand is a monochrome notebook tile.
 - [ ] J7 Launcher icon switch failure (unsupported platform or disabled alias target): accent still saves and recolours, hint shows "Theme saved, but the
       launcher icon didn't update. Pick it again to retry."; logcat has `[md] could not switch the launcher icon` warning, no crash.
