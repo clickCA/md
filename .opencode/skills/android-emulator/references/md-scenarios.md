@@ -2,12 +2,27 @@
 
 Product-specific facts for testing **md** on the Android emulator. General method: `testing-playbook.md`. Helpers: `../scripts/android-emulator.ps1`.
 
-Target build: `v0.1.0-alpha.4` (app icon configured in `app.json`; labels unchanged from alpha.3). Last full release baseline: `eada437` / `v0.1.0-alpha.3` on
-2026-12-30 (alpha.4 adds the cartoon note-sheet app icon — legacy, adaptive foreground on `#101010` and monochrome themed icon — plus the matching desktop icon;
-source is `main` at the alpha.4 tag). Alpha.4 device pass (2026-12-30, pipeline release APK, `Medium_Phone_API_36` 1080×2400, dedicated emulator) verified:
-- launcher icon (legacy/round + adaptive circle) shows the friendly note-sheet "md" character with the orange pencil clear of the wordmark, and the
-  Android 13 themed monochrome icon renders on the wallpaper palette;
-- fresh install onboarding → create vault → Welcome `Source control: 1 unsynced` → drawer → Source control → Diff → back → no crash log.
+Target build: `v0.1.0-alpha.4` (`e4fe7a4`, tag `v0.1.0-alpha.4`; labels read from source and re-checked with `Show-Ui` on `Pixel_9` 1080×2424). Last full
+release baseline: `eada437` / `v0.1.0-alpha.3` on 2026-12-30. Alpha.4 adds the cartoon note-sheet app icon (legacy, adaptive foreground on `#101010`,
+monochrome), eight accent swatches in a new Settings screen that recolour the app and switch the Android launcher icon, the guided Connect GitHub account flow +
+Source control Create & push helper, tag chips on search results, and a black-and-white shell (ink buttons, onboarding app-icon hero, monochrome drawer tile).
+
+Alpha.4 device pass (2026-12-30, pipeline release APK `md-0.1.0-alpha.4-android.apk` — compare with the published `.sha256` — on `Pixel_9` 1080×2424,
+Android 16/API 36, plus a local release build of the same commit on that AVD) verified:
+- onboarding: app-icon hero, ink buttons `Create new vault` / `Connect GitHub account` / `Clone from URL`; GitHub dialog opens with token field, orange
+  `Open GitHub to create a token` link, Google footnote, disabled `Connect GitHub`; real 401 for `ghp_invalidtoken123` shows the friendly "GitHub didn’t accept
+  that token…" message; Cancel closes; the guide explains `Connect GitHub account` and that Google accounts don’t host Git.
+- create vault → Welcome open, `Source control: 1 unsynced`, orange accent; drawer has the monochrome notebook tile + `Open settings` gear, Tags + Files
+  (`New folder`, `+ Note` pill), and no Theme color block.
+- Settings: `Current: Orange`, 8 swatches; tap Violet → app recolours and Android returns to the launcher, alias resolves `com.clickca.md/.IconViolet`,
+  relaunch shows the violet workspace and `Current: Violet`; tap Orange → `.IconOrange`, relaunch orange; the app drawer shows the orange note-sheet icon;
+  dark mode drawer + Settings are legible (local build).
+- Search: typing `Welcome` shows the hit with `#ideas` and `#project/alpha` chips and the Tags filter still visible above.
+- Source control: remote form shows the `Create a GitHub token` link and "No repository on GitHub yet?" box (`md-notes`, `Create & push`); invalid token +
+  `Create & push` shows `Working…` then the friendly 401 inline, Cancel closes; `View changes in Welcome.md` → Diff (`New`, `+8 added`, `−0 removed`) →
+  back → close; `Get-CrashLog` empty.
+Not exercised on device in alpha.4: real GitHub writes (repo create/push/clone, device flow — no real token or OAuth client id), every E/G/A/F row, font
+scale, conflict resolver.
 
 Alpha.3 device pass (2026-12-30, release APK, `Medium_Phone_API_36` 1080×2400, dedicated emulator; labels same as Pixel_9) verified:
 GitHelp accordion sections; friendly clone error for a missing `git://` repo (no Java class names); fresh vault `Source control: 1 unsynced` with `#ideas`
@@ -265,7 +280,7 @@ IME.
 
 Use this as the starting matrix for any md release or feature change. Add a row with steps, observed assertion, screenshot name and pass/fail/not-verified.
 Unchecked boxes below are **not yet verified on `v0.1.0-alpha.4`** (alpha.3 checked off the folder, tag, diff, remote and help flows listed in the header;
-alpha.4 re-passed the I-section smoke plus A1/A3, the icon checks, J1–J6 and K1/K2/K6 in the header).
+alpha.4 re-passed the I-section smoke plus A1/A3, the icon checks, J1–J5 and K1/K2/K3/K6/K8 in the header).
 
 ### A. Fresh install and onboarding
 

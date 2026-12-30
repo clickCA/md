@@ -74,7 +74,7 @@ frontend reads two `localStorage` keys to reach the native port:
 
 That is a development shortcut only; a production build should keep the token
 in the OS keychain and select the vault through a native dialog.
-`bundle.active` is off in `tauri.conf.json` until app icons are added.
+`bundle.active` is off in `tauri.conf.json` (desktop bundles are not part of the alpha release; the app icon artwork lives in `src-tauri/icons/icon.png`).
 
 ## Mobile app
 
@@ -150,7 +150,7 @@ in the OS keychain and select the vault through a native dialog.
   elsewhere)
 - `modules/native-app-icon` - Android helper that switches the enabled
   launcher `activity-alias` (`IconOrange`, `IconAmber`, …) so the home-screen
-  icon follows the theme colour picked in the drawer (no-op on iOS/desktop)
+  icon follows the theme colour picked in Settings (no-op on iOS/desktop)
 
 Because the module contains native code, **Expo Go cannot load it**. Build a
 development client instead:
