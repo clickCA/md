@@ -6,11 +6,11 @@ shared contract (`NativeGitPort`) implemented by every host.
 
 ## Screenshots
 
-| Onboarding | Reading view | Sidebar |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/onboarding.png" width="240" alt="md onboarding screen with Create new vault and Clone from URL"> | <img src="docs/screenshots/workspace.png" width="240" alt="Welcome note in the reading view with the md top bar"> | <img src="docs/screenshots/drawer.png" width="240" alt="Sidebar open over the workspace"> |
+| App icon | Onboarding | Reading view | Sidebar |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/icon.png" width="200" alt="md app icon: a smiling note sheet with an orange bookmark and pencil on a dark tile"> | <img src="docs/screenshots/onboarding.png" width="200" alt="md onboarding screen with the app-icon hero, Create new vault, Connect GitHub account and Clone from URL"> | <img src="docs/screenshots/workspace.png" width="200" alt="Welcome note in the reading view with the md top bar"> | <img src="docs/screenshots/drawer.png" width="200" alt="Sidebar open over the workspace"> |
 
-Android build from `v0.1.0-alpha.3` on a Pixel 9 emulator (Android 16). See the
+Android build from `v0.1.0-alpha.4` on an Android 16 (API 36) emulator. See the
 [Releases](https://github.com/clickCA/md/releases) page to download the APK.
 
 ## What is here
@@ -25,6 +25,7 @@ packages/core/          Shared TypeScript domain logic
   src/port.ts           NativeGitPort contract shared by every host
   src/auth.ts           GitHub device flow + CredentialStore contract
   src/github.ts         GitHub onboarding links + OAuth configuration check
+  src/github-api.ts     GitHub REST helpers: verify token, list repos, create repo, friendly errors
   src/git-errors.ts     Friendly, actionable JGit/git2/network error mapping
   src/wikilinks.ts      [[wiki-link]] parsing, resolution and Markdown rewriting
   src/indexer.ts        Incremental full-text search, tags + backlinks (.app-cache)
@@ -46,7 +47,7 @@ apps/mobile/modules/native-git/
 ```bash
 pnpm install
 pnpm dev        # http://localhost:1420 - browser demo backed by the mock port
-pnpm test       # core tests: tree, paths, tags, diff, conflicts, errors, onboarding
+pnpm test       # core + mobile tests: tree, paths, tags, diff, conflicts, errors, onboarding, GitHub API, accents
 pnpm build      # typecheck + production build
 pnpm --filter @md/mobile typecheck   # Expo app typecheck
 ```
@@ -81,22 +82,49 @@ in the OS keychain and select the vault through a native dialog.
 `native-git` module:
 
 - `App.tsx` - boots into the workspace if a vault exists, otherwise onboarding;
-  loads the fonts and wraps the app in the theme provider
+  loads the fonts, restores the saved theme colour and wraps the app in the
+  theme provider
+- `assets/icon.png`, `assets/adaptive-icon.png`, `assets/monochrome-icon.png` -
+  the default orange md app icon (a friendly note-sheet character writing its
+  serif “md” with a pencil on a dark tile), regenerated from the vector artwork
+  in `plugins/iconArtwork.js` by `node scripts/generate-icons.js`; the same
+  renderer draws every accent variant at prebuild time
+- `plugins/withAndroidIconVariants.js` - prebuild plugin that renders the eight
+  accent icon variants into mipmap resources (legacy, round, adaptive
+  foreground, Android 13 monochrome) and declares one launcher
+  `activity-alias` per accent (`IconOrange`, `IconAmber`, …)
 - `src/theme/` - the design-system palette (light + dark tokens shared with the
-  desktop app), `ThemeProvider` (follows the system scheme) and the Inter /
-  JetBrains Mono font setup
-- `src/components/VaultOnboarding.tsx` - welcome screen with create-vault and
-  clone dialogs: clone a GitHub repo with a personal access token (the token
-  is stored only after a successful clone; it is optional for `git://` test
-  remotes), or use GitHub device-flow login when a real `GITHUB_CLIENT_ID` is
-  configured; collapsible Git/GitHub guide (`GitHelp`) with repo/token links
+  desktop app; neutral `action` tokens keep primary buttons black and white),
+  `accents.json` (single source of truth for the eight theme colours and their
+  icon palettes), `ThemeProvider` (follows the system scheme and applies the
+  chosen accent) and the Inter / JetBrains Mono font setup
+- `src/components/VaultOnboarding.tsx` - welcome screen with create-vault,
+  clone and **Connect GitHub account** dialogs: clone a GitHub repo with a
+  personal access token (the token is stored only after a successful clone; it
+  is optional for `git://` test remotes), or use GitHub device-flow login when
+  a real `GITHUB_CLIENT_ID` is configured; collapsible Git/GitHub guide
+  (`GitHelp`) with repo/token links
+- `src/components/GitHubAccountDialog.tsx` - guided GitHub setup for people
+  who don't use Git yet: verifies a pasted token (or device flow) through the
+  GitHub API, then either creates a private `md-notes` repository, writes the
+  Welcome vault and pushes the first commit in one tap, or lists the account's
+  pushable repositories to clone. Google accounts can't host Git repositories,
+  so sync uses GitHub.
 - `src/components/MobileWorkspace.tsx` - 64px top bar with the note title, a
   sync-state icon (cloud check / upload with change count / conflict cross)
   and note actions; reading view (`NoteReader`) with inline images,
   Obsidian-style embeds and tag chips; editor; 3-way resolver
   (`ConflictResolver`); folder and note management (new folder, new note here,
   rename, move, delete) with validated portable names; tag sidebar with counts
-  and filtering; `VaultDialogs` for name/move/tag/action dialogs
+  and filtering; **Settings** screen (gear in the drawer brand row) with the
+  Theme color picker; black-and-white action buttons (`action` tokens) with
+  the app icon as the onboarding hero and a monochrome notebook tile in the
+  drawer; `VaultDialogs` for name/move/tag/action dialogs
+- `src/components/SettingsPanel.tsx` - full-screen Settings view opened from
+  the drawer's gear button: Theme color picker with eight swatches, current
+  accent label and Android launcher-icon hint
+- `src/components/NoteTree.tsx` - folder tree rows plus `SearchHits`, which
+  render each search result with its note's tag chips
 - `src/components/AppDrawer.tsx` - slide-in sidebar and its drag gestures:
   swipe in from the left edge (`useDrawerGesture`), drag the panel or the
   scrim left to close. Tags, note tree and inline search live in the drawer;
@@ -104,8 +132,10 @@ in the OS keychain and select the vault through a native dialog.
 - `src/components/GitPanel.tsx` - Source control panel: branch card, branch
   list/create/switch, fetch, pull, commit & push, changed notes with a
   line-by-line diff viewer (`DiffViewer`), inline "Connect GitHub remote" form
-  (URL, token, optional first commit & push), the Git/GitHub guide, abort;
-  JGit/network errors are mapped by `friendlyGitError` to actionable copy
+  (URL, token, optional first commit & push) with a **Create & push** button
+  that creates a private repository from a pasted token, the Git/GitHub guide,
+  abort; JGit/network errors are mapped by `friendlyGitError` to actionable
+  copy and GitHub API failures by `friendlyGitHubError`
 - Icons are Solar Icons (`@solar-icons/react-native`, Linear style), the same
   set and weight the groundwork shell uses
 - Styling is NativeWind (Tailwind) over the same `--color-*` tokens as the
@@ -118,6 +148,9 @@ in the OS keychain and select the vault through a native dialog.
 - `modules/native-gesture` - Android system-gesture exclusion so the left-edge
   sidebar swipe reaches the app instead of triggering the back gesture (no-op
   elsewhere)
+- `modules/native-app-icon` - Android helper that switches the enabled
+  launcher `activity-alias` (`IconOrange`, `IconAmber`, …) so the home-screen
+  icon follows the theme colour picked in the drawer (no-op on iOS/desktop)
 
 Because the module contains native code, **Expo Go cannot load it**. Build a
 development client instead:
@@ -137,7 +170,7 @@ release APK for `arm64-v8a` + `x86_64`, writes its `.sha256` file and
 publishes the GitHub pre-release from `.github/release-notes.md`:
 
 ```bash
-git tag v0.1.0-alpha.3 && git push origin v0.1.0-alpha.3
+git tag v0.1.0-alpha.4 && git push origin v0.1.0-alpha.4
 ```
 
 `workflow_dispatch` re-runs the same pipeline for an existing tag. The release

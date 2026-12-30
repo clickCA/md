@@ -77,6 +77,19 @@ describe('VaultIndexer', () => {
     });
   });
 
+  it('carries note tags on search hits and quick-switcher notes', async () => {
+    const disk = {
+      'notes/tagged.md': '# Tagged\n\nPlanning notes for #project/alpha with a #ideas spark.',
+    };
+    const indexer = new VaultIndexer(makeGit(disk));
+    await indexer.syncIndex();
+
+    const hit = indexer.search('tagged')[0];
+    expect(hit).toMatchObject({ path: 'notes/tagged.md' });
+    expect(hit?.tags).toEqual(expect.arrayContaining(['project/alpha', 'ideas']));
+    expect(indexer.listAllNotes()[0]?.tags).toEqual(expect.arrayContaining(['project/alpha', 'ideas']));
+  });
+
   it('re-indexes a single note without scanning the vault', async () => {
     const disk = makeDisk();
     const git = makeGit(disk);

@@ -4,6 +4,41 @@ md changelog
 Plain-text log of delivered changes. Newest entry first. One block per version;
 never rewrite an older block.
 
+0.1.0-alpha.4 - 2026-12-30
+--------------------------
+- App icon: a cartoon-friendly note-sheet character with a friendly face, a
+  serif "md" wordmark (outlined from Georgia Bold so builds render identically),
+  an accent bookmark ribbon and pencil drawing a looping underline on a dark
+  tile. Configured in app.json (legacy, adaptive foreground, Android 13
+  monochrome) with the Orange variant; the desktop icon matches.
+- Theme colours: orange is the main theme colour (base tokens in tokens.ts),
+  with eight swatches total (Orange, Amber, Rose, Violet, Blue, Teal, Emerald,
+  Graphite) in src/theme/accents.json. A Settings screen (gear button in the
+  drawer brand row) holds the "Theme color" picker; links, tags, selections
+  and highlights recolour live and persist in SecureStore.
+- Black & white shell: new neutral action/action-foreground tokens keep primary
+  buttons ink-black (light) or white (dark) instead of accent-filled; the app
+  icon character appears as the onboarding hero and the drawer uses a simple
+  monochrome notebook tile.
+- Search results now show each note's tag chips (SearchHit.tags from the
+  indexer); the drawer's Tags filter stays visible while searching.
+- Launcher icon follows the theme: prebuild plugin withAndroidIconVariants.js
+  renders legacy/round/adaptive/monochrome icons for every accent and declares
+  one launcher activity-alias per accent; the new native-app-icon Expo module
+  switches the enabled alias so the home-screen icon recolours with the accent.
+- Connect GitHub account: onboarding dialog verifies a personal access token
+  through the GitHub API (device flow when GITHUB_CLIENT_ID is configured),
+  then either creates a private md-notes repo, writes the Welcome vault and
+  pushes the first commit in one tap, or lists pushable repos to clone. Core
+  github-api.ts with tests; GitHelp explains that Google accounts are not Git
+  hosts.
+- Source control: the Connect GitHub remote form gains "Create & push" (creates
+  a private repo from the pasted token and runs connect + first push) and a
+  token link; GitHub API failures map to plain-language messages.
+- Docs: app icon and feature notes in README/release notes, docs/FEATURES.md
+  updated, docs/screenshots/icon.png added.
+- Replaces v0.1.0-alpha.3 as the single maintained alpha release.
+
 0.1.0-alpha.3 - 2026-12-30
 --------------------------
 - Folder management: create folders (at the vault root or inside a folder via

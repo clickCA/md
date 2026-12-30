@@ -98,10 +98,10 @@ export function DialogActions({
         accessibilityLabel={primaryLabel}
         disabled={primaryDisabled}
         onPress={onPrimary}
-        className={`h-10 flex-row items-center gap-1.5 rounded-lg bg-primary px-4 ${primaryDisabled ? "opacity-40" : ""}`}
+        className={`h-10 flex-row items-center gap-1.5 rounded-lg bg-action px-4 ${primaryDisabled ? "opacity-40" : ""}`}
       >
         {primaryIcon}
-        <Text className="font-ui-medium text-[14px] text-primary-foreground">{primaryLabel}</Text>
+        <Text className="font-ui-medium text-[14px] text-action-foreground">{primaryLabel}</Text>
       </Pressable>
     </View>
   );

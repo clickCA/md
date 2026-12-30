@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -16,12 +17,23 @@ import { ArrowLeftIcon } from "@solar-icons/react-native/linear/arrow-left";
 import { CheckIcon } from "@solar-icons/react-native/linear/check";
 import { CloseIcon } from "@solar-icons/react-native/linear/close";
 import { DownloadIcon } from "@solar-icons/react-native/linear/download";
+import { FolderPlusIcon } from "@solar-icons/react-native/linear/folder-plus";
 import { GitBranchIcon } from "@solar-icons/react-native/linear/git-branch";
 import { LinkCircleIcon } from "@solar-icons/react-native/linear/link-circle";
 import { RefreshIcon } from "@solar-icons/react-native/linear/refresh";
+import { SquareTopUpIcon } from "@solar-icons/react-native/linear/square-top-up";
 import { UploadIcon } from "@solar-icons/react-native/linear/upload";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { friendlyGitError, type ChangeStatus, type RepoState } from "@md/core";
+import {
+  createGitHubRepo,
+  friendlyGitError,
+  friendlyGitHubError,
+  GitHubApiError,
+  GITHUB_URLS,
+  sanitizeRepoName,
+  type ChangeStatus,
+  type RepoState,
+} from "@md/core";
 
 import { useTheme } from "../theme/ThemeProvider";
 import { DiffViewer, type GitDiffData } from "./DiffViewer";
@@ -113,6 +125,9 @@ export function GitPanel({
   const [pushNow, setPushNow] = useState(true);
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [remoteBusy, setRemoteBusy] = useState(false);
+  const [newRepoName, setNewRepoName] = useState("md-notes");
+  const [creatingRepo, setCreatingRepo] = useState(false);
+  const [createdRepo, setCreatedRepo] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) return;
@@ -122,6 +137,9 @@ export function GitPanel({
     setRemoteError(null);
     setRemoteBusy(false);
     setRemoteToken("");
+    setNewRepoName("md-notes");
+    setCreatingRepo(false);
+    setCreatedRepo(null);
     setCreating(false);
     setBranchName("");
   }, [visible]);
@@ -187,6 +205,9 @@ export function GitPanel({
     setRemoteToken("");
     setRemoteError(null);
     setPushNow(true);
+    setNewRepoName("md-notes");
+    setCreatingRepo(false);
+    setCreatedRepo(null);
     setRemoteOpen(true);
   };
 
@@ -195,6 +216,51 @@ export function GitPanel({
     setRemoteOpen(false);
     setRemoteError(null);
     setRemoteToken("");
+    setCreatedRepo(null);
+  };
+
+  // One-tap GitHub start for local vaults: create a private repo on the
+  // signed-in account with the pasted token, then run the normal connect +
+  // first push flow against its URL.
+  const createRepoAndPush = async () => {
+    const rawToken = remoteToken.trim();
+    if (!rawToken) {
+      setRemoteError("Paste your GitHub access token first — md uses it to create the repository.");
+      return;
+    }
+    if (remoteBusy) return;
+    setRemoteError(null);
+    setCreatedRepo(null);
+    setRemoteBusy(true);
+    setCreatingRepo(true);
+    try {
+      let repoUrl: string;
+      try {
+        const repo = await createGitHubRepo(rawToken, {
+          name: sanitizeRepoName(newRepoName),
+          private: true,
+        });
+        repoUrl = repo.cloneUrl;
+        setCreatedRepo(repo.fullName);
+        setRemoteUrlInput(repoUrl);
+      } catch (err) {
+        setRemoteError(friendlyGitHubError(err));
+        return;
+      }
+      await onConnectRemote(repoUrl, rawToken, pushNow && !remoteUrl);
+      setRemoteOpen(false);
+      setRemoteToken("");
+      setCreatedRepo(null);
+    } catch (err) {
+      setRemoteError(
+        err instanceof GitHubApiError
+          ? friendlyGitHubError(err)
+          : friendlyGitError(err, "connect"),
+      );
+    } finally {
+      setRemoteBusy(false);
+      setCreatingRepo(false);
+    }
   };
 
   const submitRemote = async () => {
@@ -318,11 +384,11 @@ export function GitPanel({
                     accessibilityRole="button"
                     accessibilityLabel="Connect GitHub remote"
                     onPress={openRemoteForm}
-                    className="h-10 flex-1 flex-row items-center justify-center gap-2 rounded-lg bg-primary px-3"
+                    className="h-10 flex-1 flex-row items-center justify-center gap-2 rounded-lg bg-action px-3"
                     style={({ pressed }) => [pressed && { opacity: 0.85 }]}
                   >
-                    <LinkCircleIcon color={theme["primary-foreground"]} size={16} />
-                    <Text className="font-ui-medium text-[13px] text-primary-foreground">
+                    <LinkCircleIcon color={theme["action-foreground"]} size={16} />
+                    <Text className="font-ui-medium text-[13px] text-action-foreground">
                       Connect GitHub remote
                     </Text>
                   </Pressable>
@@ -395,6 +461,70 @@ export function GitPanel({
                   style={{ includeFontPadding: false }}
                 />
 
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Create a GitHub token"
+                  onPress={() => void Linking.openURL(GITHUB_URLS.newToken).catch(() => undefined)}
+                  className="mb-1 mt-2 h-8 flex-row items-center gap-1.5 self-start"
+                >
+                  <Text
+                    className="font-ui-medium text-[12px] text-primary"
+                    style={{ textDecorationLine: "underline" }}
+                  >
+                    Create a token on GitHub
+                  </Text>
+                  <SquareTopUpIcon color={theme.primary} size={13} />
+                </Pressable>
+
+                {!remoteUrl ? (
+                  <View className="mt-1 rounded-lg border border-border bg-background p-3">
+                    <Text className="font-ui-medium text-[12px] text-foreground">
+                      No repository on GitHub yet?
+                    </Text>
+                    <Text className="mt-0.5 font-ui text-[11.5px] leading-4 text-muted-foreground">
+                      Paste a token above and md creates a private repository on your account, then
+                      pushes this vault to it.
+                    </Text>
+                    <View className="mt-2 flex-row items-center gap-2">
+                      <TextInput
+                        accessibilityLabel="New repository name"
+                        value={newRepoName}
+                        onChangeText={setNewRepoName}
+                        placeholder="md-notes"
+                        placeholderTextColor={theme["muted-foreground"]}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        editable={!remoteBusy}
+                        className="h-9 flex-1 rounded-lg border border-input bg-card px-2.5 py-0 font-code text-[13px] text-foreground"
+                        style={{ includeFontPadding: false }}
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Create private repository and push"
+                        disabled={remoteBusy || !newRepoName.trim()}
+                        onPress={() => void createRepoAndPush()}
+                        className={`h-9 flex-row items-center gap-1.5 rounded-lg bg-action px-3 ${
+                          remoteBusy || !newRepoName.trim() ? "opacity-50" : ""
+                        }`}
+                      >
+                        {creatingRepo ? (
+                          <ActivityIndicator size="small" color={theme["action-foreground"]} />
+                        ) : (
+                          <FolderPlusIcon color={theme["action-foreground"]} size={14} />
+                        )}
+                        <Text className="font-ui-medium text-[12px] text-action-foreground">
+                          {creatingRepo ? "Working…" : "Create & push"}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    {createdRepo ? (
+                      <Text className="mt-2 font-ui text-[11.5px] leading-4 text-added">
+                        Created {createdRepo} on GitHub.
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+
                 {!remoteUrl ? (
                   <Pressable
                     accessibilityRole="checkbox"
@@ -405,11 +535,11 @@ export function GitPanel({
                   >
                     <View
                       className={`h-5 w-5 items-center justify-center rounded ${
-                        pushNow ? "bg-primary" : "border border-input bg-background"
+                        pushNow ? "bg-action" : "border border-input bg-background"
                       }`}
                     >
                       {pushNow ? (
-                        <CheckIcon color={theme["primary-foreground"]} size={14} />
+                        <CheckIcon color={theme["action-foreground"]} size={14} />
                       ) : null}
                     </View>
                     <Text className="flex-1 font-ui text-[13px] leading-5 text-foreground">
@@ -442,16 +572,16 @@ export function GitPanel({
                     }
                     disabled={remoteBusy}
                     onPress={() => void submitRemote()}
-                    className={`h-10 flex-row items-center gap-1.5 rounded-lg bg-primary px-4 ${
+                    className={`h-10 flex-row items-center gap-1.5 rounded-lg bg-action px-4 ${
                       remoteBusy ? "opacity-50" : ""
                     }`}
                   >
                     {remoteBusy ? (
-                      <ActivityIndicator size="small" color={theme["primary-foreground"]} />
+                      <ActivityIndicator size="small" color={theme["action-foreground"]} />
                     ) : (
-                      <UploadIcon color={theme["primary-foreground"]} size={15} />
+                      <UploadIcon color={theme["action-foreground"]} size={15} />
                     )}
-                    <Text className="font-ui-medium text-[13px] text-primary-foreground">
+                    <Text className="font-ui-medium text-[13px] text-action-foreground">
                       {remoteBusy
                         ? "Working…"
                         : remoteUrl
@@ -511,11 +641,11 @@ export function GitPanel({
                     accessibilityLabel="Create branch"
                     disabled={busy || !branchName.trim()}
                     onPress={submitBranch}
-                    className={`h-10 items-center justify-center rounded-lg bg-primary px-4 ${
+                    className={`h-10 items-center justify-center rounded-lg bg-action px-4 ${
                       busy || !branchName.trim() ? "opacity-40" : ""
                     }`}
                   >
-                    <Text className="font-ui-medium text-[13px] text-primary-foreground">Create</Text>
+                    <Text className="font-ui-medium text-[13px] text-action-foreground">Create</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -537,7 +667,7 @@ export function GitPanel({
                       style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
                     >
                       <View
-                        className={`size-1.5 rounded-full ${isCurrent ? "bg-primary" : "bg-transparent"}`}
+                        className={`size-1.5 rounded-full ${isCurrent ? "bg-action" : "bg-transparent"}`}
                       />
                       <Text
                         className={`flex-1 font-code text-[13px] ${
@@ -603,12 +733,12 @@ export function GitPanel({
                 accessibilityLabel={`Commit and push ${changes.length} changes`}
                 disabled={busy || repoState?.hasConflicts}
                 onPress={() => onCommitPush(commitMsg.trim() || "Mobile note update")}
-                className={`mt-1 h-12 flex-row items-center justify-center gap-2 rounded-lg bg-primary ${
+                className={`mt-1 h-12 flex-row items-center justify-center gap-2 rounded-lg bg-action ${
                   busy || repoState?.hasConflicts ? "opacity-40" : ""
                 }`}
               >
-                <UploadIcon color={theme["primary-foreground"]} size={17} />
-                <Text className="font-ui-semibold text-[15px] text-primary-foreground">
+                <UploadIcon color={theme["action-foreground"]} size={17} />
+                <Text className="font-ui-semibold text-[15px] text-action-foreground">
                   Commit &amp; Push ({changes.length})
                 </Text>
               </Pressable>

@@ -70,8 +70,9 @@ validate with users.
 |---|---|---|
 | Local Git repository per vault | Done | JGit on Android, git2 on desktop |
 | Clone from GitHub with URL + token | Done | works without an OAuth app; token stored in SecureStore/OS keychain |
+| Connect GitHub account (guided) | Done | Onboarding → Connect GitHub account: verifies a token (or device flow with a real `GITHUB_CLIENT_ID`), creates a private `md-notes` repo + Welcome vault + first push in one tap, or lists pushable repos to clone. Google accounts aren't Git hosts — sync uses GitHub. |
 | GitHub device-flow login | Done (configurable) | hidden until a real `GITHUB_CLIENT_ID` is provided |
-| Connect a local vault to a GitHub remote | Done | Source control → Connect GitHub remote; optional first commit & push |
+| Connect a local vault to a GitHub remote | Done | Source control → Connect GitHub remote; optional first commit & push; "Create & push" creates a private repo from the pasted token |
 | Pull (rebase), commit & push, fetch | Done | local-only vaults commit locally and skip push |
 | Branches: list, create, switch | Done | uncommitted changes prompt before switching |
 | Conflict resolver | Done | three-way per hunk: keep local, remote or both |
@@ -99,6 +100,8 @@ validate with users.
 | Capability | Status | Notes |
 |---|---|---|
 | Android app (Expo SDK 59 / RN 0.89) | Done | gesture drawer, Solar icons, light/dark themes, edge-swipe exclusion |
+| Theme colours + matching app icon | Done | Orange main theme + 8 swatches (Orange, Amber, Rose, Violet, Blue, Teal, Emerald, Graphite) in Settings (gear button in the drawer) recolour links, tags, selections and highlights live; buttons stay black & white via neutral action tokens. On Android the launcher icon swaps to a matching variant (legacy, round, adaptive, monochrome themed) via activity-alias switching (Android refreshes the home screen, so reopen md if it closes). Default icon/desktop icon use the Orange artwork. |
+| Search results with tags | Done | Search hits carry their note's tag chips; Tags filter stays visible while searching. |
 | Automated CI and tag-driven releases | Done | `.github/workflows/ci.yml` and `release.yml`; APK + SHA-256 per tag |
 | Release screenshots in notes and README | Done | `docs/screenshots/` embedded via tag-pinned URLs |
 | Desktop app | Partial | browser demo + Tauri shell; shares core and Git port |
@@ -119,9 +122,18 @@ validate with users.
 3. **Diff viewer** — every changed note in Source control opens a line diff
    against the last commit (new, modified, conflicted and deleted files).
 4. **Git onboarding** — collapsible Git/GitHub guide with repo and token
-   links, token-based clone for real use today, "Connect GitHub remote" in
-   Source control with optional first push, and plain-language error mapping
-   for JGit/git2/network failures.
+   links, **Connect GitHub account** (verifies a token, creates a private repo
+   + vault + first push, or clones an existing repo), "Create & push" in
+   Source control, and plain-language error mapping for GitHub API, JGit and
+   git2/network failures.
+5. **Orange main theme + theme colours that recolour the app icon** — eight
+   accent swatches in Settings (gear in the drawer), Orange by default; the
+   app recolours links/tags/selections instantly and on Android the launcher
+   icon switches to a matching variant (including the Android 13 themed icon).
+   Primary buttons and the drawer shell stay black and white.
+6. **Cartoon-friendly identity** — the note-sheet "md" character as the app
+   icon (legacy, adaptive, monochrome) and desktop icon, drawn from shared
+   vector artwork.
 
 ### Next — highest leverage follow-ups
 

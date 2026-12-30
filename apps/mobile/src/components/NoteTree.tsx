@@ -175,6 +175,19 @@ export function SearchHits({
           >
             {hit.title}
           </Text>
+          {hit.tags.length > 0 ? (
+            <View className="mt-0.5 flex-row flex-wrap gap-1">
+              {hit.tags.map((tag) => (
+                <Text
+                  key={tag}
+                  accessibilityLabel={`Tagged #${tag}`}
+                  className="rounded-full bg-primary-soft px-1.5 py-0.5 font-ui-medium text-[10px] text-primary"
+                >
+                  #{tag}
+                </Text>
+              ))}
+            </View>
+          ) : null}
           <Text className="font-ui text-[12px] leading-5 text-muted-foreground" numberOfLines={2}>
             {highlightSegments(hit.snippet, query).map((segment, index) =>
               segment.highlighted ? (

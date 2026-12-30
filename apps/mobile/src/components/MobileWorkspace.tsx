@@ -30,6 +30,7 @@ import { HamburgerMenuIcon } from "@solar-icons/react-native/linear/hamburger-me
 import { MagnifierIcon } from "@solar-icons/react-native/linear/magnifier";
 import { Notebook2Icon } from "@solar-icons/react-native/linear/notebook-2";
 import { PenIcon } from "@solar-icons/react-native/linear/pen";
+import { SettingsIcon } from "@solar-icons/react-native/linear/settings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   addTagToContent,
@@ -61,11 +62,13 @@ import {
   type RepoState,
 } from "@md/core";
 
+import type { AccentId } from "../theme/accents";
 import { useTheme } from "../theme/ThemeProvider";
 import { AppDrawer, useDrawerGesture } from "./AppDrawer";
 import { ConflictResolver, type ConflictChoice } from "./ConflictResolver";
 import type { GitDiffData } from "./DiffViewer";
 import { GitPanel } from "./GitPanel";
+import { SettingsPanel } from "./SettingsPanel";
 import { NoteReader } from "./NoteReader";
 import { NoteTree, SearchHits } from "./NoteTree";
 import {
@@ -100,12 +103,15 @@ interface MobileWorkspaceProps {
   git: NativeGitPort;
   credentials: CredentialStore;
   vaultName?: string;
+  /** Applies a theme colour everywhere, saves it and recolours the Android launcher icon. */
+  onAccentChange: (accent: AccentId) => Promise<boolean>;
 }
 
 export function MobileWorkspace({
   git,
   credentials,
   vaultName = "my-vault",
+  onAccentChange,
 }: MobileWorkspaceProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -149,6 +155,7 @@ export function MobileWorkspace({
     progress: drawerProgress,
     onOpenChange: setDrawerOpen,
   });
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const indexer = useMemo(() => new VaultIndexer(git), [git]);
   // `file://` URI of the vault folder, so the reader can resolve local images.
   const vaultUri = useMemo(
@@ -1094,8 +1101,10 @@ export function MobileWorkspace({
           {/* Brand block, as in the groundwork sidebar: 34px mark, name on
               top, one-line subtitle underneath. */}
           <View className="flex-row items-center gap-2.5 px-3.5 pb-[22px]">
-            <View className="h-[34px] w-[34px] items-center justify-center rounded-[11px] bg-primary">
-              <Notebook2Icon color={theme["primary-foreground"]} size={19} />
+            {/* Monochrome brand mark: the detailed app icon stays on the home
+                screen and onboarding hero, not inside the dense drawer. */}
+            <View className="h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-action">
+              <Notebook2Icon color={theme["action-foreground"]} size={19} />
             </View>
             <View className="min-w-0 flex-1">
               <Text className="font-ui-semibold text-[15px] tracking-wide text-sidebar-foreground">
@@ -1108,6 +1117,18 @@ export function MobileWorkspace({
                 Local-first vault
               </Text>
             </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open settings"
+              onPress={() => {
+                setDrawerOpen(false);
+                setSettingsOpen(true);
+              }}
+              className="h-9 w-9 items-center justify-center rounded-[9px]"
+              style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
+            >
+              <SettingsIcon color={theme["muted-foreground"]} size={19} />
+            </Pressable>
           </View>
 
           {/* Search field: groundwork input metrics (radius 8, 8px vertical). */}
@@ -1208,7 +1229,9 @@ export function MobileWorkspace({
           ) : null}
 
           <View className="flex-1 px-3.5">
-            <View className="h-8 flex-row items-center pl-2.5">
+            {/* New note is a labelled primary pill so it never reads as the
+                same icon as the folder-plus "New folder" button next to it. */}
+            <View className="h-8 flex-row items-center gap-0.5 pl-2.5">
               <Text className="flex-1 font-ui-semibold text-[11px] uppercase tracking-wider text-muted-foreground">
                 Files
               </Text>
@@ -1231,10 +1254,13 @@ export function MobileWorkspace({
                   setDrawerOpen(false);
                   void createNote();
                 }}
-                className="h-8 w-8 items-center justify-center rounded-[7px]"
-                style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
+                className="h-8 flex-row items-center gap-1 rounded-full bg-action pl-2 pr-2.5"
+                style={({ pressed }) => [pressed && { opacity: 0.85 }]}
               >
-                <FilePlusIcon color={theme["muted-foreground"]} size={18} />
+                <AddIcon color={theme["action-foreground"]} size={14} />
+                <Text className="font-ui-semibold text-[12px] text-action-foreground">
+                  Note
+                </Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -1384,6 +1410,11 @@ export function MobileWorkspace({
         node={selectedNode}
         onClose={() => setSelectedNode(null)}
         onAction={openEntryAction}
+      />
+      <SettingsPanel
+        visible={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onAccentChange={onAccentChange}
       />
       <NameDialog
         open={dialog?.kind === "new-folder"}

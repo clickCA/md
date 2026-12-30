@@ -96,7 +96,7 @@ export function ConflictResolver({
                   accessibilityLabel={`${label} for this section`}
                   onPress={() => onResolve(segment.id, choice)}
                   className={`h-10 items-center justify-center rounded-lg px-4 ${
-                    choice === "local" ? "bg-primary" : "border border-border bg-card"
+                    choice === "local" ? "bg-action" : "border border-border bg-card"
                   }`}
                   style={({ pressed }) => [
                     choice !== "local" && pressed && { backgroundColor: theme.accent },
@@ -104,7 +104,7 @@ export function ConflictResolver({
                 >
                   <Text
                     className={`font-ui-medium text-[13px] ${
-                      choice === "local" ? "text-primary-foreground" : "text-foreground"
+                      choice === "local" ? "text-action-foreground" : "text-foreground"
                     }`}
                   >
                     {label}

@@ -47,6 +47,7 @@ function helpSections(mode: GitHelpMode): HelpSection[] {
       paragraphs: [
         "Git keeps a history of snapshots of your vault on this device. A commit is one snapshot; push uploads your snapshots to GitHub and pull brings down changes made on your other devices.",
         "md stores notes as plain files and syncs through an ordinary GitHub repository. A private repository works fine — nothing is public unless you make it public.",
+        "You don’t need to know Git commands: tap Connect GitHub account and md can create a private repository, a vault and the first push for you. Google accounts don’t provide Git hosting, so sync uses GitHub.",
       ],
     },
     {

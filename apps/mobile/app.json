@@ -7,17 +7,24 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "icon": "./assets/icon.png",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.clickca.md"
     },
     "android": {
       "package": "com.clickca.md",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#101010",
+        "monochromeImage": "./assets/monochrome-icon.png"
+      }
     },
     "plugins": [
       "./plugins/withAndroidCmake.js",
       "./plugins/withAndroidProguard.js",
+      "./plugins/withAndroidIconVariants.js",
       "expo-font",
       "expo-secure-store",
       "expo-status-bar",

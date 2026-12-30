@@ -1,0 +1,109 @@
+{
+  "default": "orange",
+  "accents": [
+    {
+      "id": "orange",
+      "label": "Orange",
+      "lightPrimary": "#ad4f06",
+      "darkPrimary": "#ff9d47",
+      "icon": {
+        "bright": "#ffc78f",
+        "deep": "#d9762b",
+        "line": "#ffe0c2",
+        "paper": "#fbf0e6",
+        "wood": "#f9eee4"
+      }
+    },
+    {
+      "id": "amber",
+      "label": "Amber",
+      "lightPrimary": "#9a5a08",
+      "darkPrimary": "#f2b45a",
+      "icon": {
+        "bright": "#ffd590",
+        "deep": "#c9872b",
+        "line": "#ffe8c2",
+        "paper": "#fbf3e4",
+        "wood": "#f9f1e3"
+      }
+    },
+    {
+      "id": "rose",
+      "label": "Rose",
+      "lightPrimary": "#bd3d78",
+      "darkPrimary": "#f68fb3",
+      "icon": {
+        "bright": "#ffb9d1",
+        "deep": "#cf5d8e",
+        "line": "#ffd7e6",
+        "paper": "#fbeef3",
+        "wood": "#faedf2"
+      }
+    },
+    {
+      "id": "violet",
+      "label": "Violet",
+      "lightPrimary": "#6b4fd8",
+      "darkPrimary": "#b39dff",
+      "icon": {
+        "bright": "#d3c6ff",
+        "deep": "#8468ee",
+        "line": "#e7dfff",
+        "paper": "#f1edfc",
+        "wood": "#eeeafb"
+      }
+    },
+    {
+      "id": "blue",
+      "label": "Blue",
+      "lightPrimary": "#2971c6",
+      "darkPrimary": "#63b3ff",
+      "icon": {
+        "bright": "#9fd6ff",
+        "deep": "#3d8ddb",
+        "line": "#c4e7ff",
+        "paper": "#e9f1fb",
+        "wood": "#e8f0fa"
+      }
+    },
+    {
+      "id": "teal",
+      "label": "Teal",
+      "lightPrimary": "#0d7a78",
+      "darkPrimary": "#4fd1cd",
+      "icon": {
+        "bright": "#93e7e4",
+        "deep": "#2aa6a2",
+        "line": "#cdf4f2",
+        "paper": "#e8f6f5",
+        "wood": "#e6f4f4"
+      }
+    },
+    {
+      "id": "emerald",
+      "label": "Emerald",
+      "lightPrimary": "#187a44",
+      "darkPrimary": "#5ed18d",
+      "icon": {
+        "bright": "#9ae8b9",
+        "deep": "#33a562",
+        "line": "#d0f5df",
+        "paper": "#eaf7ef",
+        "wood": "#e8f5ed"
+      }
+    },
+    {
+      "id": "graphite",
+      "label": "Graphite",
+      "lightPrimary": "#4b5563",
+      "darkPrimary": "#c3cad6",
+      "icon": {
+        "bright": "#e3e8ef",
+        "deep": "#959eae",
+        "line": "#eff2f6",
+        "paper": "#eff1f5",
+        "wood": "#edeff2"
+      }
+    }
+  ]
+}

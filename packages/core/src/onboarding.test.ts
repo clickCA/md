@@ -18,6 +18,9 @@ const makeActions = () => ({
   writeInitialFile: vi.fn(
     async (_target: string, _relPath: string, _content: string) => {}
   ),
+  setRemoteAndPush: vi.fn(
+    async (_target: string, _remoteUrl: string, _token: string) => {}
+  ),
 });
 
 afterEach(() => {
@@ -121,5 +124,82 @@ describe('VaultOnboardingController', () => {
       '/vault',
       'gho_123'
     );
+  });
+
+  it('connects a GitHub account with a token only after GitHub accepts it', async () => {
+    const credentials = makeCredentials();
+    const actions = makeActions();
+    const controller = new VaultOnboardingController('client-id', credentials, actions);
+
+    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url) === 'https://api.github.com/user') {
+        return new Response(JSON.stringify({ login: 'octocat', name: 'Octo' }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const user = await controller.connectGitHubAccount('  ghp_good  ');
+    expect(user.login).toBe('octocat');
+    expect(credentials.saveToken).toHaveBeenCalledWith('ghp_good');
+
+    credentials.saveToken.mockClear();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Bad credentials' }), { status: 401 }));
+    await expect(controller.connectGitHubAccount('ghp_bad')).rejects.toMatchObject({ status: 401 });
+    expect(credentials.saveToken).not.toHaveBeenCalled();
+  });
+
+  it('creates a private repo, local vault and first push in one step', async () => {
+    const credentials = makeCredentials();
+    const actions = makeActions();
+    const controller = new VaultOnboardingController('client-id', credentials, actions);
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(url)).toBe('https://api.github.com/user/repos');
+      expect(init?.method).toBe('POST');
+      expect(JSON.parse(String(init?.body))).toMatchObject({ name: 'md-notes', private: true });
+      return new Response(
+        JSON.stringify({
+          name: 'md-notes',
+          full_name: 'octocat/md-notes',
+          private: true,
+          clone_url: 'https://github.com/octocat/md-notes.git',
+          owner: { login: 'octocat' },
+        }),
+        { status: 201 }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const repo = await controller.createGitHubVault(' ghp_good ', 'md-notes', '/vault');
+
+    expect(repo.cloneUrl).toBe('https://github.com/octocat/md-notes.git');
+    expect(actions.initLocalRepo).toHaveBeenCalledWith('/vault');
+    expect(actions.writeInitialFile).toHaveBeenCalledWith('/vault', 'Welcome.md', WELCOME_NOTE);
+    expect(actions.setRemoteAndPush).toHaveBeenCalledWith(
+      '/vault',
+      'https://github.com/octocat/md-notes.git',
+      'ghp_good'
+    );
+    expect(credentials.saveToken).toHaveBeenCalledWith('ghp_good');
+
+    // A failed push keeps the token out of the store (mirrors the clone flow).
+    credentials.saveToken.mockClear();
+    actions.setRemoteAndPush.mockRejectedValueOnce(new Error('push rejected'));
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          name: 'md-notes-2',
+          full_name: 'octocat/md-notes-2',
+          private: true,
+          clone_url: 'https://github.com/octocat/md-notes-2.git',
+          owner: { login: 'octocat' },
+        }),
+        { status: 201 }
+      )
+    );
+    await expect(controller.createGitHubVault('ghp_good', 'md-notes-2', '/vault-2')).rejects.toThrow(
+      'push rejected'
+    );
+    expect(credentials.saveToken).not.toHaveBeenCalled();
   });
 });

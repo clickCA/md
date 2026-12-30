@@ -22,6 +22,8 @@ export interface SearchHit {
   title: string;
   score: number;
   snippet: string;
+  /** Tags on the note (inline `#tag` and YAML frontmatter). */
+  tags: string[];
 }
 
 interface SerializedIndex {
@@ -158,7 +160,13 @@ export class VaultIndexer {
           ? buildSnippet(note.content, firstBodyIndex)
           : note.content.slice(0, 110).replace(/\s+/g, ' ');
 
-      hits.push({ path: note.path, title: note.title, score, snippet });
+      hits.push({
+        path: note.path,
+        title: note.title,
+        score,
+        snippet,
+        tags: extractTags(note.content),
+      });
     }
 
     return hits.sort((a, b) => b.score - a.score).slice(0, limit);
@@ -174,6 +182,7 @@ export class VaultIndexer {
         title: note.title,
         score: 1,
         snippet: note.path,
+        tags: extractTags(note.content),
       }));
   }
 

@@ -2,8 +2,14 @@
 
 Product-specific facts for testing **md** on the Android emulator. General method: `testing-playbook.md`. Helpers: `../scripts/android-emulator.ps1`.
 
-Target build: `v0.1.0-alpha.3` (on top of `f397cd3`; labels read from source). Last full release baseline: `37259a4` / `v0.1.0-alpha.2` on
-2026-12-30. Alpha.3 device pass (2026-12-30, release APK, `Medium_Phone_API_36` 1080×2400, dedicated emulator; labels same as Pixel_9) verified:
+Target build: `v0.1.0-alpha.4` (app icon configured in `app.json`; labels unchanged from alpha.3). Last full release baseline: `eada437` / `v0.1.0-alpha.3` on
+2026-12-30 (alpha.4 adds the cartoon note-sheet app icon — legacy, adaptive foreground on `#101010` and monochrome themed icon — plus the matching desktop icon;
+source is `main` at the alpha.4 tag). Alpha.4 device pass (2026-12-30, pipeline release APK, `Medium_Phone_API_36` 1080×2400, dedicated emulator) verified:
+- launcher icon (legacy/round + adaptive circle) shows the friendly note-sheet "md" character with the orange pencil clear of the wordmark, and the
+  Android 13 themed monochrome icon renders on the wallpaper palette;
+- fresh install onboarding → create vault → Welcome `Source control: 1 unsynced` → drawer → Source control → Diff → back → no crash log.
+
+Alpha.3 device pass (2026-12-30, release APK, `Medium_Phone_API_36` 1080×2400, dedicated emulator; labels same as Pixel_9) verified:
 GitHelp accordion sections; friendly clone error for a missing `git://` repo (no Java class names); fresh vault `Source control: 1 unsynced` with `#ideas`
 and `#project/alpha`; root + nested folder creation; new note in a folder; autosave flush when New note is tapped immediately after typing; invalid `NUL`
 and valid rename; move note via MoveDialog; tag add (duplicate error included), remove, reader chips and drawer tag filter/clear; reopen persistence of vault
@@ -30,20 +36,21 @@ GitHub OAuth device flow, real HTTPS GitHub remote errors (covered by unit tests
 ## Artifacts
 
 - **Release (pipeline)**: `.github/workflows/release.yml`, triggered by a `v*` tag or `workflow_dispatch` with `tag`. Runs tests + typecheck, prebuilds Android,
-  builds `arm64-v8a,x86_64`, publishes `md-<version>-android.apk` + `.sha256` and notes from `.github/release-notes.md`. Current `v0.1.0-alpha.3` replaces
-  `v0.1.0-alpha.2` as the single maintained alpha. No asset hash is hard-coded here — compare the APK with the published `.sha256`.
+  builds `arm64-v8a,x86_64`, publishes `md-<version>-android.apk` + `.sha256` and notes from `.github/release-notes.md`. Current `v0.1.0-alpha.4` was cut to
+  replace `v0.1.0-alpha.3` (and `v0.1.0-alpha.2`), which are removed after verification so alpha.4 is the single maintained alpha. No asset hash is hard-coded
+  here — compare the APK with the published `.sha256`.
 - **Get the pipeline APK** (for release verification):
 
   ```powershell
-  $dir = Join-Path $env:TEMP 'opencode\release\alpha3'
+  $dir = Join-Path $env:TEMP 'opencode\release\alpha4'
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
-  gh release download v0.1.0-alpha.3 -R clickCA/md --dir $dir --clobber
-  Get-Content (Join-Path $dir 'md-0.1.0-alpha.3-android.apk.sha256')
-  (Get-FileHash (Join-Path $dir 'md-0.1.0-alpha.3-android.apk') -Algorithm SHA256).Hash.ToLower()
-  $apk = Join-Path $dir 'md-0.1.0-alpha.3-android.apk'
+  gh release download v0.1.0-alpha.4 -R clickCA/md --dir $dir --clobber
+  Get-Content (Join-Path $dir 'md-0.1.0-alpha.4-android.apk.sha256')
+  (Get-FileHash (Join-Path $dir 'md-0.1.0-alpha.4-android.apk') -Algorithm SHA256).Hash.ToLower()
+  $apk = Join-Path $dir 'md-0.1.0-alpha.4-android.apk'
   ```
 
-  The two hashes must match before installing. If `v0.1.0-alpha.3` is not published yet, use `Build-AndroidApk` and re-check the tag before I.
+  The two hashes must match before installing. If `v0.1.0-alpha.4` is not published yet, use `Build-AndroidApk` and re-check the tag before I.
 - **Local release build**: `$apk = Build-AndroidApk` (JS bundled, no Metro). **Debug**: `-Mode Debug` — only for `run-as` access to app-private files; slower,
   not the shipped artifact.
 - The release APK is signed with the template debug keystore and is **not debuggable** (`run-as` fails). `Install-Apk -Fresh` / `-r` work across local and
@@ -51,8 +58,9 @@ GitHub OAuth device flow, real HTTPS GitHub remote errors (covered by unit tests
 
 ## State and seeding
 
-- **Fresh onboarding (release):** `Install-Apk -Path $apk -Fresh` then `Start-App -ClearLogs`. Shows the md brand, tagline, "Create new vault", "Clone from
-  URL…" and the guide toggle "New to Git or GitHub? Set up syncing". `adb -s emulator-5554 shell pm clear com.clickca.md` has the same effect.
+- **Fresh onboarding (release):** `Install-Apk -Path $apk -Fresh` then `Start-App -ClearLogs`. Shows the app-icon hero tile, the md wordmark, tagline,
+  three ink buttons — "Create new vault", "Connect GitHub account", "Clone from URL…" — and the guide toggle "New to Git or GitHub? Set up syncing".
+  `adb -s emulator-5554 shell pm clear com.clickca.md` has the same effect.
 - **Create a vault through the UI:** `Tap-Text 'Create new vault'` → "Add vault" → `Vault name` prefilled `my-vault` → `Tap-Text 'Create vault'`. Creates hidden
   `.gitignore`/`.gitattributes`, visible `Welcome.md`, and a local git repo; lands with Welcome open in reading view. Only `Welcome.md` is listed, so the top
   bar reads `Source control: 1 unsynced` and Welcome's `#ideas` / `#project/alpha` are the tag chips (count 1 each). Vault folder names are lowercased/sanitized
@@ -71,8 +79,9 @@ Selectors are `accessibilityLabel` values (shown as `[label]` in `Show-Ui`) unle
 
 ### Onboarding
 
-- *text*: `md`, `Local-first vault`, tagline "A local-first markdown vault — plain files on disk, git-backed sync underneath.",
-  `vaults are stored on this device`. Buttons: `Create new vault`, `Clone from URL` (visible `Clone from URL…`).
+- *text*: app-icon hero (84 px rounded tile with the note-sheet character and a soft shadow), `md`, `Local-first vault`, tagline "A local-first
+  markdown vault — plain files on disk, git-backed sync underneath.", `vaults are stored on this device`. Buttons are ink black in light mode / white in dark
+  (accent is reserved for links, selections and highlights): `Create new vault`, `Connect GitHub account`, `Clone from URL` (visible `Clone from URL…`).
 - **Git & GitHub guide**: `Toggle Git & GitHub guide: New to Git or GitHub? Set up syncing` (expanded state). Rows: `Toggle help: The 30-second version`,
   `Toggle help: 1 · Create an empty repository on GitHub`, `Toggle help: 2 · Create an access token`, `Toggle help: 3 · Clone an existing repository` (connect
   mode: `Toggle help: 3 · Connect this local vault`), `Toggle help: Everyday sync`; one section open at a time. Link buttons: `Open github.com/new`,
@@ -85,7 +94,23 @@ Selectors are `accessibilityLabel` values (shown as `[label]` in `Show-Ui`) unle
   access."), `Create a GitHub token` (visible `Create a token on GitHub`; opens browser), `Vault name (optional)` (label *text* `vault name (optional)`,
   placeholder `owner-repo` or derived), helper *text* `saved on this device as <folder>`, `Cancel`, `Clone repository` (disabled blank URL/busy),
   `Dismiss dialog`, inline error.
-- Only with a real `GITHUB_CLIENT_ID`: `Use Access token` / `Use GitHub login` selector. In GitHub-login mode: helper text, primary `Generate GitHub code`,
+- **Connect GitHub account** dialog (`GitHubAccountDialog`, title *text* `Connect GitHub`): intro "Sign in once and md creates a private repository for
+  your notes — or opens one you already have. No Git commands needed."; input `GitHub access token` (placeholder `ghp_… or github_pat_…`, secure); link
+  `Open GitHub to create a token` (visible `Open GitHub to create a token`; opens browser); helper "On GitHub tap “Generate new token (classic)”…"; buttons
+  `Cancel GitHub connection` (visible `Cancel`) and `Connect GitHub` (disabled blank/busy; busy visible `Checking…`); footnote "Git sync needs a Git host
+  such as GitHub — a Google account can’t store Git repositories. GitHub accounts are free." Inline error from `friendlyGitHubError` (real 401 → "GitHub
+  didn’t accept that token. Create a new token (or check it wasn’t copied completely) and try again.").
+  - Only with a real `GITHUB_CLIENT_ID` (device flow): `Continue with GitHub` button + `or use a token` divider; device step: title *text* `Connect GitHub`,
+    `Device code <code>`, `Copy code`, `Open GitHub verification`, *text* `Waiting for approval…`, `Cancel GitHub sign-in` (close icon). With the placeholder
+    id these controls are absent and the token path is always shown.
+  - `choose` step (after sign-in): title *text* `Connected as @<login>`, `Use a different account` (visible `Change account`); card "Create a new private
+    repository" with `New repository name` (default `md-notes`) and `Create repository and start writing` (busy `Creating repository…`); card "Use an existing
+    repository" with `Choose an existing repository` (visible `Choose a repository…`); `Not now`. GitHub-created vaults always use the folder `my-vault` so
+    they reopen on the next launch.
+  - `repos` step: `Back to GitHub options` (visible `Back`), `Refresh repositories`, title *text* `Choose a repository`, loading *text* "Loading
+    repositories from GitHub…", empty *text* "No repositories with push access were found on @<login>…", rows radio `<owner>/<repo> private` / `public`,
+    `Cancel repository choice` (visible `Cancel`), `Clone selected repository` (visible `Clone & open vault`; busy `Cloning…`).
+- Only with a real `GITHUB_CLIENT_ID`: `Use Access token` / `Use GitHub login` selector (Clone from URL). In GitHub-login mode: helper text, primary `Generate GitHub code`,
   device-code view (`Cancel clone`, `Device code <code>`, `Copy code`, `Open GitHub verification`, *text* `Waiting for approval, then cloning…`). With the
   placeholder id the selector and device-code view are absent (`Clone repository` is always the primary).
 - Clone validation errors (in-dialog): `Enter your GitHub repository HTTPS URL first.`;
@@ -104,15 +129,26 @@ Selectors are `accessibilityLabel` values (shown as `[label]` in `Show-Ui`) unle
 
 ### Drawer
 
-- Scrim `Close drawer`; brand *text* `md`, `Local-first vault`; input `Search notes` (placeholder `Search notes`), `Clear search`.
+- Scrim `Close drawer`; brand row: monochrome notebook tile (ink square with a light notebook glyph — not the detailed app icon), brand *text* `md`,
+  `Local-first vault`, and the gear button `Open settings` at the right of the brand row; input `Search notes` (placeholder `Search notes`), `Clear search`.
+- **Settings** (`SettingsPanel`, full-screen slide-in Modal, opened from `Open settings`): `Back`, title *text* `Settings`; card "Theme color" with palette icon,
+  `Current theme color <Label>` (visible `Current: <Label>`), helper "Pick an accent. Links, tags, selections and highlights recolour instantly, and on Android
+  your home-screen icon changes to match. Buttons stay black and white."; radiogroup `Theme color` with 8 radios in a 2×4 grid: `Orange theme color`,
+  `Amber theme color`, `Rose theme color`, `Violet theme color`, `Blue theme color`, `Teal theme color`, `Emerald theme color`, `Graphite theme color`
+  (selected ring + check). Footer hint: "Orange is the default. On Android the launcher icon follows this colour — the home screen refreshes, so reopen md if it
+  closes." or, when the icon switch fails, "Theme saved, but the launcher icon didn't update. Pick it again to retry." Selecting a swatch saves the accent in
+  SecureStore and switches the Android launcher alias (`.IconOrange` … `.IconGraphite`); Android can jump to the home screen while the icon refreshes — reopen
+  md if it closes. The drawer itself has no Theme color block.
 - **Tags** (only when the vault has tags): heading *text* `Tags`, `Toggle tags list` (expanded state); chips `Filter by tag #<tag>` (selected state, count
   *text*, e.g. `#ideas 1`); tapping toggles the filter.
-- **Files** header: *text* `Files`; `New folder`, `New note` (same label as top bar), `Collapse folders`.
+- **Files** header: *text* `Files`; `New folder` (folder-plus icon button), `New note` (labelled ink pill with a plus icon + text `Note`; same label as
+  the top-bar `New note`), `Collapse folders`.
 - Active filter banner: *text* `Tagged #<tag> · <N> note(s)` + `Clear tag filter`; no matches → *text* `No notes with this tag.`
 - Tree rows: `Toggle folder <path>` (expanded state), `Open note <path>`, and `More actions for <path>` (⋯ button on every row). Empty folders stay visible;
   note rows drop `.md`.
-- Search: `Open search result <path>`, `Create note <query>`; no hits → *text* `No matches.` Footer: `Sync: <status>` + vault name *text* and status line
-  `<status> · Git sync`; opens Source control. Only `my-vault` auto-reopens.
+- Search: input `Search notes`; hits are `Open search result <path>` rows that show the note's `#tag` chips between the title and snippet (e.g.
+  `#ideas`, `#project/alpha`); `Create note <query>`; no hits → *text* `No matches.` The Tags filter section stays visible above the results while searching.
+  Footer: `Sync: <status>` + vault name *text* and status line `<status> · Git sync`; opens Source control. Only `my-vault` auto-reopens.
 
 ### Dialogs (workspace)
 
@@ -154,9 +190,13 @@ Selectors are `accessibilityLabel` values (shown as `[label]` in `Show-Ui`) unle
 - Error banner: `Dismiss error` + friendly message *text*.
 - **Remote form** (inline when open): title *text* `Connect a GitHub remote` or `Change remote repository`; `Remote URL` (label *text* `repository HTTPS URL`,
   placeholder `https://github.com/you/notes.git`), `GitHub access token` (label *text* `access token (needed to push, and for private repos)` or
-  `access token (leave blank to keep the saved token)`; placeholder `ghp_… or github_pat_…`); checkbox `Commit and push my notes now` (visible
-  `Commit & push my notes now`, checked by default, new remote only); inline error; `Cancel remote setup` (visible `Cancel`); primary `Connect and push` (new
-  remote + checkbox on; visible `Connect & push`) or `Save remote`; busy *text* `Working…`; guide `Toggle Git & GitHub guide: How do I create a repo or token?`.
+  `access token (leave blank to keep the saved token)`; placeholder `ghp_… or github_pat_…`); link `Create a GitHub token` (visible `Create a token on GitHub`;
+  opens browser). When there is no remote yet: box "No repository on GitHub yet?" + helper "Paste a token above and md creates a private repository on your
+  account, then pushes this vault to it.", input `New repository name` (default `md-notes`), button `Create private repository and push` (visible
+  `Create & push`; busy `Working…`; calls `createGitHubRepo` then connects + pushes; success text "Created <owner>/<repo> on GitHub."). Checkbox
+  `Commit and push my notes now` (visible `Commit & push my notes now`, checked by default, new remote only); inline error; `Cancel remote setup` (visible
+  `Cancel`); primary `Connect and push` (new remote + checkbox on; visible `Connect & push`) or `Save remote`; busy *text* `Working…`; guide
+  `Toggle Git & GitHub guide: How do I create a repo or token?`. All primaries are ink black/white (`bg-action`), not accent-filled.
 - Branches: `New branch` / `Cancel new branch`, `New branch name` (placeholder `new-branch-name`), `Create branch` (visible `Create`); rows
   `Current branch <name>` (current) or `Switch to branch <name>`. Switching with uncommitted changes opens Alert `Uncommitted changes` ("…will stash your
   uncommitted changes. Switch anyway?") with `Cancel`, `Switch`.
@@ -192,7 +232,9 @@ hamburger/sync/edit/new centers are y≈135) and onboarding is slightly shorter 
 | Control | x, y | Notes |
 |---|---|---|
 | Top bar: hamburger / sync / edit-read / new note | 64,214 · 795,214 · 905,214 · 1016,214 | measured with sync badge and edit toggle visible |
-| Onboarding: Create new vault button | 540,1246 | alpha.2 measurement; guide sits below |
+| Onboarding: Create new vault button | 540,1246 | alpha.2 measurement; guide sits below; alpha.4 on Pixel_9 (1080×2424): Create new vault 540,1282, Connect GitHub account 540,1415, Clone from URL 540,1548 |
+| Drawer: Open settings gear | 766,253 | Pixel_9 alpha.4 brand row `[725,212][808,294]`; Medium_Phone_API_36 `[725,133][808,215]` |
+| Settings: swatch centers (Orange/Amber/Rose/Violet; Blue/Teal/Emerald/Graphite) | 192,748 · 424,748 · 656,748 · 888,748 · 192,981 · 424,981 · 656,981 · 888,981 | Pixel_9 alpha.4; re-measure with `Show-Ui` on another AVD |
 | Add vault dialog: Create vault | 761,1381 | after typing a name |
 | Drawer search field | near top of panel | use label `Search notes` |
 | Drawer tree rows | — | labels; row ⋯ button is at the right edge |
@@ -222,7 +264,8 @@ IME.
 ## Scenario checklist
 
 Use this as the starting matrix for any md release or feature change. Add a row with steps, observed assertion, screenshot name and pass/fail/not-verified.
-Unchecked boxes below are **not yet verified on `v0.1.0-alpha.3`**.
+Unchecked boxes below are **not yet verified on `v0.1.0-alpha.4`** (alpha.3 checked off the folder, tag, diff, remote and help flows listed in the header;
+alpha.4 re-passed the I-section smoke plus A1/A3, the icon checks, J1–J6 and K1/K2/K6 in the header).
 
 ### A. Fresh install and onboarding
 
@@ -427,10 +470,51 @@ Unchecked boxes below are **not yet verified on `v0.1.0-alpha.3`**.
 - [ ] I5 Screenshot of the release build workspace and drawer for the record.
 - [ ] I6 Report release URL, run id, commit, tag, asset size and sha256.
 
-## Known gaps and limitations (as of `v0.1.0-alpha.3`)
+### J. Settings and theme colour (app + launcher icon)
 
-- **New alpha.3 features are not yet device-verified.** Folder management, note tags/filtering, diff viewer, Git/GitHub guide, PAT clone, remote connect form
-  and friendly errors exist in source (unit/typecheck coverage); run the E/G/A/F items on device before checking them off.
+- [ ] J1 Drawer has no Theme color block; gear `Open settings` in the brand row opens Settings (`Back`, title `Settings`, card `Theme color`, `Current: Orange`,
+      8 swatches in 2×4, hint "Orange is the default. On Android the launcher icon follows this colour — the home screen refreshes, so reopen md if it closes.");
+      `Back` returns to the workspace; screenshot.
+- [ ] J2 Tap a swatch (e.g. `Blue theme color`): app recolours immediately (selected row soft tint, links/tags/primary accents, sync icon), `Current: Blue`
+      updates, hint shows no failure text, and the launcher alias resolves to `com.clickca.md/.IconBlue`
+      (`cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.clickca.md`). Android may bounce to the home
+      screen while the icon refreshes; relaunch md if it closes — the workspace is already Blue.
+- [ ] J3 Persistence: force-stop + `Start-App` → app opens in the chosen accent and Settings shows `Current: Blue`; the launcher alias is still `.IconBlue`.
+      Pick `Orange theme color` → back to `.IconOrange` and the default palette.
+- [ ] J4 Icon artwork per accent: launcher/home-screen icon shows the note-sheet "md" character in the selected accent (bookmark ribbon, pencil, blush ticks,
+      underline doodle) on the dark tile; legacy/round, adaptive and Android 13 monochrome themed icon are all present.
+- [ ] J5 Dark mode: Settings, drawer and workspace use the light-on-dark accent and white ink buttons; legible contrast, selected swatch ring visible.
+- [ ] J6 Monochrome shell: onboarding buttons, dialog primaries, `+ Note` pill and Source control buttons are black/white while links (`Create a token on
+      GitHub`, `Open GitHub to create a token`) and selections use the accent; onboarding hero shows the app icon; drawer brand is a monochrome notebook tile.
+- [ ] J7 Launcher icon switch failure (unsupported platform or disabled alias target): accent still saves and recolours, hint shows "Theme saved, but the
+      launcher icon didn't update. Pick it again to retry."; logcat has `[md] could not switch the launcher icon` warning, no crash.
+
+### K. Connect GitHub account and create & push
+
+- [ ] K1 Onboarding `Connect GitHub account` opens dialog `Connect GitHub` with token input, `Open GitHub to create a token` link, Google footnote, `Cancel`
+      and `Connect GitHub` (disabled while blank).
+- [ ] K2 Invalid token (e.g. `ghp_invalidtoken123`) → `Connect GitHub` shows `Checking…`, then the real GitHub 401 maps to "GitHub didn’t accept that token.
+      Create a new token (or check it wasn’t copied completely) and try again." inline; no class names/stack traces; dialog stays open and editable.
+- [ ] K3 `Cancel GitHub connection` / `Not now` / `Dismiss dialog` close the dialog; reopening starts at the sign-in step with a cleared token/error.
+- [ ] K4 (needs real token) Valid token → `Connected as @<login>`; `Create repository and start writing` creates a private repo, pushes the first commit and
+      opens the vault in the workspace with `Synced`; `Choose a repository…` lists pushable repos, `Clone & open vault` clones into `my-vault` and opens it;
+      relaunch reopens `my-vault`.
+- [ ] K5 (needs real `GITHUB_CLIENT_ID`) Device flow: `Continue with GitHub` → `Device code <code>`, `Copy code`, `Open GitHub verification`, `Waiting for
+      approval…`, `Cancel GitHub sign-in`; approval advances to `Connected as @<login>`.
+- [ ] K6 Source control → `Connect GitHub remote` → form shows `Create a GitHub token` link and (no remote) the "No repository on GitHub yet?" box with
+      `New repository name` (`md-notes`) and `Create & push`; invalid token + `Create & push` shows `Working…` then the friendly 401 error inline, form
+      stays open, `Cancel` closes it (screenshot).
+- [ ] K7 (needs real token) `Create & push` creates a private repo and pushes the vault; success text `Created <owner>/<repo> on GitHub.`, form closes,
+      summary shows the URL and `in-sync`/`Working tree clean`. `Connect & push` with a valid token + existing repo URL connects and pushes.
+- [ ] K8 GitHelp (onboarding guide and Source control guide) explains `Connect GitHub account` and that Google accounts can’t host Git repositories.
+
+## Known gaps and limitations (as of `v0.1.0-alpha.4`)
+
+- **Alpha.3 features** (folder management, note tags/filtering, diff viewer, Git/GitHub guide, PAT clone, remote connect form, friendly errors) were exercised on
+  device in the alpha.3 pass above; alpha.4 adds the app icon, accent theming + launcher-icon switching, Settings, the Connect GitHub account flow, search tag
+  chips and the monochrome shell, and re-runs the smoke + icon/settings/GitHub-error checks, not every E/G/A/F row.
+- **Real GitHub writes are not exercised on device** (no personal token/real OAuth client id available): repo create, push/clone from the Connect GitHub dialog
+  and `Create & push` success paths are covered by unit tests and live 401 error mapping only.
 - **Only `my-vault` reopens on relaunch.** Root checks `my-vault/.git` specifically; a vault created or cloned with another name works for that session but is
   not auto-opened after a force-stop. Use `my-vault` in persistence tests.
 - **GitHub device flow needs a real `GITHUB_CLIENT_ID`.** With the placeholder the PAT clone path is used (works for public repos and `git://` daemons; private

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Linking,
   Pressable,
   ScrollView,
@@ -17,8 +18,8 @@ import { CloseIcon } from "@solar-icons/react-native/linear/close";
 import { CopyIcon } from "@solar-icons/react-native/linear/copy";
 import { FolderPlusIcon } from "@solar-icons/react-native/linear/folder-plus";
 import { GitForkIcon } from "@solar-icons/react-native/linear/git-fork";
-import { Notebook2Icon } from "@solar-icons/react-native/linear/notebook-2";
 import { SquareTopUpIcon } from "@solar-icons/react-native/linear/square-top-up";
+import { UserCircleIcon } from "@solar-icons/react-native/linear/user-circle";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   friendlyGitError,
@@ -37,6 +38,7 @@ import {
   DialogShell,
   DialogTitle,
 } from "./DialogShell";
+import { GitHubAccountDialog } from "./GitHubAccountDialog";
 import { GitHelp } from "./GitHelp";
 
 interface MobileVaultOnboardingProps {
@@ -69,7 +71,7 @@ export function MobileVaultOnboarding({
   const { theme } = useTheme();
   const oauthEnabled = isGithubOAuthConfigured(githubClientId);
 
-  const [dialog, setDialog] = useState<"create" | "clone" | null>(null);
+  const [dialog, setDialog] = useState<"create" | "clone" | "github" | null>(null);
   const [vaultName, setVaultName] = useState("my-vault");
   const [repoUrl, setRepoUrl] = useState("");
   const [cloneName, setCloneName] = useState("");
@@ -182,24 +184,34 @@ export function MobileVaultOnboarding({
         }}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Brand block, same anatomy as the groundwork sidebar brand. */}
+        {/* Brand block: the md app icon gets its own space as a hero above the
+            wordmark, so its detail never competes with the buttons below. */}
         <View className="w-full max-w-[340px] items-center">
-          <View className="flex-row items-center gap-3">
-            <View className="h-11 w-11 items-center justify-center rounded-[11px] bg-primary">
-              <Notebook2Icon color={theme["primary-foreground"]} size={23} />
-            </View>
-            <View>
-              <Text className="font-code-bold text-[24px] tracking-tight text-heading">md</Text>
-              <Text className="mt-0.5 font-ui text-[11px] text-muted-foreground">
-                Local-first vault
-              </Text>
-            </View>
+          <View
+            className="h-[84px] w-[84px] overflow-hidden rounded-[22px] border border-border"
+            style={{
+              elevation: 6,
+              shadowColor: "#000000",
+              shadowOpacity: 0.18,
+              shadowRadius: 18,
+              shadowOffset: { width: 0, height: 8 },
+            }}
+          >
+            <Image
+              source={require("../../assets/icon.png")}
+              style={{ width: 84, height: 84 }}
+              accessibilityIgnoresInvertColors
+            />
           </View>
-          <Text className="mt-5 max-w-[280px] text-center font-ui text-[14px] leading-6 text-muted-foreground">
+          <Text className="mt-4 font-code-bold text-[26px] tracking-tight text-heading">md</Text>
+          <Text className="mt-0.5 font-ui text-[12px] text-muted-foreground">
+            Local-first vault
+          </Text>
+          <Text className="mt-4 max-w-[290px] text-center font-ui text-[14px] leading-6 text-muted-foreground">
             A local-first markdown vault — plain files on disk, git-backed sync underneath.
           </Text>
 
-          <View className="mt-8 w-full max-w-[300px] gap-2.5">
+          <View className="mt-7 w-full max-w-[300px] gap-2.5">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Create new vault"
@@ -208,11 +220,26 @@ export function MobileVaultOnboarding({
                 setError(null);
                 setDialog("create");
               }}
-              className={`h-12 flex-row items-center justify-center gap-2 rounded-lg bg-primary px-4 ${busy ? "opacity-40" : ""}`}
+              className={`h-12 flex-row items-center justify-center gap-2 rounded-lg bg-action px-4 ${busy ? "opacity-40" : ""}`}
             >
-              <FolderPlusIcon color={theme["primary-foreground"]} size={18} />
-              <Text className="font-ui-semibold text-[15px] text-primary-foreground">
+              <FolderPlusIcon color={theme["action-foreground"]} size={18} />
+              <Text className="font-ui-semibold text-[15px] text-action-foreground">
                 Create new vault
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Connect GitHub account"
+              disabled={busy}
+              onPress={() => {
+                setError(null);
+                setDialog("github");
+              }}
+              className={`h-12 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 ${busy ? "opacity-40" : ""}`}
+            >
+              <UserCircleIcon color={theme.primary} size={18} />
+              <Text className="font-ui-medium text-[15px] text-foreground">
+                Connect GitHub account
               </Text>
             </Pressable>
             <Pressable
@@ -243,6 +270,14 @@ export function MobileVaultOnboarding({
         </View>
       </ScrollView>
 
+      <GitHubAccountDialog
+        visible={dialog === "github"}
+        controller={controller}
+        githubClientId={githubClientId}
+        onClose={() => setDialog(null)}
+        onReady={onReady}
+      />
+
       <DialogShell
         open={dialog === "create"}
         onOpenChange={(open) => {
@@ -269,7 +304,7 @@ export function MobileVaultOnboarding({
         </Text>
         <DialogActions
           primaryLabel="Create vault"
-          primaryIcon={<FolderPlusIcon color={theme["primary-foreground"]} size={15} />}
+          primaryIcon={<FolderPlusIcon color={theme["action-foreground"]} size={15} />}
           primaryDisabled={busy || !vaultName.trim()}
           onPrimary={() => void createLocal()}
           onClose={closeDialog}
@@ -402,7 +437,7 @@ export function MobileVaultOnboarding({
               primaryLabel={useGithubLogin ? "Generate GitHub code" : "Clone repository"}
               primaryIcon={
                 useGithubLogin ? (
-                  <GitForkIcon color={theme["primary-foreground"]} size={15} />
+                  <GitForkIcon color={theme["action-foreground"]} size={15} />
                 ) : undefined
               }
               primaryDisabled={busy || !repoUrl.trim()}
@@ -439,12 +474,12 @@ export function MobileVaultOnboarding({
               accessibilityRole="button"
               accessibilityLabel="Open GitHub verification"
               onPress={() => void WebBrowser.openBrowserAsync(deviceCode.verification_uri)}
-              className="h-11 flex-row items-center justify-center gap-1.5 rounded-lg bg-primary"
+              className="h-11 flex-row items-center justify-center gap-1.5 rounded-lg bg-action"
             >
-              <Text className="font-ui-medium text-[14px] text-primary-foreground">
+              <Text className="font-ui-medium text-[14px] text-action-foreground">
                 Open GitHub verification
               </Text>
-              <SquareTopUpIcon color={theme["primary-foreground"]} size={15} />
+              <SquareTopUpIcon color={theme["action-foreground"]} size={15} />
             </Pressable>
             <View className="flex-row items-center justify-center gap-2">
               <ActivityIndicator size="small" color={theme["muted-foreground"]} />

@@ -1,7 +1,7 @@
 name: Release
 
 # Cutting a release is two commands:
-#   git tag v0.1.0-alpha.3 && git push origin v0.1.0-alpha.3
+#   git tag v0.1.0-alpha.4 && git push origin v0.1.0-alpha.4
 # The workflow tests the tagged commit, builds the release APK, writes its
 # SHA-256 file and publishes the GitHub pre-release from the template in
 # .github/release-notes.md. workflow_dispatch re-runs it for an existing tag.
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build and publish (for example v0.1.0-alpha.3)"
+        description: "Existing tag to build and publish (for example v0.1.0-alpha.4)"
         required: true
         type: string
 

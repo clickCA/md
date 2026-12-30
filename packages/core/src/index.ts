@@ -11,3 +11,4 @@ export * from './diff';
 export * from './git-errors';
 export * from './github';
 export * from './vault-paths';
+export * from './github-api';

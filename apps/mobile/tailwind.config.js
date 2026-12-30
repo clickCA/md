@@ -19,6 +19,8 @@ const colorNames = [
   "secondary-foreground",
   "accent",
   "accent-foreground",
+  "action",
+  "action-foreground",
   "heading",
   "added",
   "modified",
