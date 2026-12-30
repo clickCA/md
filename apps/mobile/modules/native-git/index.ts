@@ -1,5 +1,5 @@
 import { requireNativeModule } from 'expo-modules-core';
-import type { RepoState } from '@git-notes/core';
+import type { RepoState } from '@md/core';
 
 /**
  * Methods exposed by modules/native-git (JGit on Android, SwiftGit2 on iOS).

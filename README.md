@@ -1,4 +1,4 @@
-# git-notes
+# md
 
 A local-first Markdown vault with Git-backed sync, rebuilt from the technical
 blueprint. Plain `.md` files on disk, an ordinary Git remote for sync, and one
@@ -34,7 +34,7 @@ pnpm install
 pnpm dev        # http://localhost:1420 - browser demo backed by the mock port
 pnpm test       # core tree + conflict parser tests
 pnpm build      # typecheck + production build
-pnpm --filter @git-notes/mobile typecheck   # Expo app typecheck
+pnpm --filter @md/mobile typecheck   # Expo app typecheck
 ```
 
 The browser demo is fully interactive: pick notes in the tree, edit and
@@ -54,8 +54,8 @@ pnpm dlx @tauri-apps/cli@2 dev
 Requires Rust and the usual Tauri platform prerequisites. In development the
 frontend reads two `localStorage` keys to reach the native port:
 
-- `git-notes:vault-path` - absolute path of the vault
-- `git-notes:token` - Git host personal access token
+- `md:vault-path` - absolute path of the vault
+- `md:token` - Git host personal access token
 
 That is a development shortcut only; a production build should keep the token
 in the OS keychain and select the vault through a native dialog.
@@ -65,10 +65,21 @@ in the OS keychain and select the vault through a native dialog.
 
 `apps/mobile` is an Expo SDK 58 app built around the local `native-git` module:
 
-- `App.tsx` - boots into the workspace if a vault exists, otherwise onboarding
-- `src/components/VaultOnboarding.tsx` - GitHub device flow or local vault
-- `src/components/MobileWorkspace.tsx` - note tree, editor, 3-way resolver,
-  quick search, branch/sync sheet
+- `App.tsx` - boots into the workspace if a vault exists, otherwise onboarding;
+  loads the fonts and wraps the app in the theme provider
+- `src/theme/` - the design-system palette (light + dark tokens shared with the
+  desktop app), `ThemeProvider` (follows the system scheme) and the Inter /
+  JetBrains Mono font setup
+- `src/components/VaultOnboarding.tsx` - welcome screen with create-vault and
+  clone (GitHub device flow) dialogs
+- `src/components/MobileWorkspace.tsx` - 44px header with sync pill, slide-in
+  drawer (`AppDrawer`) with note tree and inline search (`NoteTree`), editor,
+  3-way resolver (`ConflictResolver`)
+- `src/components/GitPanel.tsx` - Source control panel: branch card, branch
+  list/create/switch, fetch, pull, commit & push, changed notes, abort
+- Styling is NativeWind (Tailwind) over the same `--color-*` tokens as the
+  desktop theme; `tailwind.config.js` maps the palette and fonts, `global.css`
+  is the Tailwind entry
 - `src/lib/expoGit.ts` - `NativeGitPort` over expo-file-system + `NativeGit`
 - `src/lib/mobileCredentials.ts` - token in the OS keychain (SecureStore)
 - `modules/native-git` - JGit (Android) / SwiftGit2 (iOS, vendored Swift
@@ -79,9 +90,21 @@ development client instead:
 
 ```bash
 cd apps/mobile
-npx expo run:android        # or run:ios on macOS
-npx expo start --dev-client # after the first build
+pnpm exec expo run:android   # or run:ios on macOS
+pnpm exec expo start --dev-client  # after the first build
 ```
+
+**Windows** needs two things for the native build:
+
+- Long paths enabled: `LongPathsEnabled = 1` under
+  `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem`, then reboot. pnpm's
+  `node_modules/.pnpm/<pkg>_<hash>/` layout makes CMake object paths longer than
+  260 characters.
+- CMake 3.31.6 (`sdkmanager "cmake;3.31.6"`). Its ninja handles long paths; the
+  ninja bundled with AGP's default CMake 3.22.1 stops with
+  `Filename longer than 260 characters`. `plugins/withAndroidCmake.js` pins
+  the version on Windows (CI on Linux/macOS keeps the runner's CMake; set
+  `MD_ANDROID_CMAKE_VERSION` to force one anywhere).
 
 Set `GITHUB_CLIENT_ID` in `App.tsx` to your OAuth app's client id - device flow
 needs no client secret and no redirect URI. iOS is currently a template: the

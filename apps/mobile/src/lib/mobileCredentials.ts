@@ -1,7 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
-import type { CredentialStore } from '@git-notes/core';
+import type { CredentialStore } from '@md/core';
 
-const TOKEN_KEY = 'git-notes:github-token';
+// SecureStore keys allow only alphanumerics, ".", "-" and "_".
+const TOKEN_KEY = 'md.github-token';
 
 /** Keychain-backed token storage (iOS Keychain / Android Keystore). */
 export class MobileCredentialStore implements CredentialStore {

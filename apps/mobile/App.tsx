@@ -1,13 +1,17 @@
+import './global.css';
+
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Directory, File, Paths } from 'expo-file-system';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { VaultOnboardingController } from '@git-notes/core';
+import { VaultOnboardingController } from '@md/core';
 import { MobileCredentialStore } from './src/lib/mobileCredentials';
 import { ExpoGitAdapter, NativeGit } from './src/lib/expoGit';
 import { MobileVaultOnboarding } from './src/components/VaultOnboarding';
 import { MobileWorkspace } from './src/components/MobileWorkspace';
+import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
+import { useAppFonts } from './src/theme/useAppFonts';
 
 // OAuth app client id from github.com/settings/developers. Device flow needs
 // no client secret and no redirect URI, so it is safe to ship in the app.
@@ -20,6 +24,19 @@ const toDirectory = (targetPath: string): Directory =>
     : new Directory(`file://${targetPath}`);
 
 export default function App() {
+  // Fonts load in the background; text paints with the platform fallback first.
+  useAppFonts();
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <Root />
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function Root() {
+  const { theme, isDark } = useTheme();
   const [vaultFolder, setVaultFolder] = useState<string | null>(null);
   const [booting, setBooting] = useState(true);
   const credentials = useMemo(() => new MobileCredentialStore(), []);
@@ -54,42 +71,26 @@ export default function App() {
           await file.write(content);
         },
       }),
-    [credentials]
+    [credentials],
   );
 
   const gitAdapter = useMemo(
     () => (vaultFolder ? new ExpoGitAdapter(vaultFolder, credentials) : null),
-    [vaultFolder, credentials]
+    [vaultFolder, credentials],
   );
-
-  if (booting) {
-    return (
-      <View style={styles.boot}>
-        <ActivityIndicator size="small" color="#1c1917" />
-      </View>
-    );
-  }
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style="dark" />
-      {gitAdapter ? (
-        <MobileWorkspace git={gitAdapter} />
+    <>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      {booting ? (
+        <View className="flex-1 items-center justify-center bg-background">
+          <ActivityIndicator size="small" color={theme.primary} />
+        </View>
+      ) : gitAdapter ? (
+        <MobileWorkspace git={gitAdapter} vaultName={vaultFolder ?? DEFAULT_VAULT} />
       ) : (
-        <MobileVaultOnboarding
-          controller={onboardingController}
-          onReady={setVaultFolder}
-        />
+        <MobileVaultOnboarding controller={onboardingController} onReady={setVaultFolder} />
       )}
-    </SafeAreaProvider>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  boot: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FAF9F6',
-  },
-});

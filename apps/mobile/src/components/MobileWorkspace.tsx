@@ -1,34 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
+  BackHandler,
+  Pressable,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { MobileSearchModal } from './MobileSearchModal';
+} from "react-native";
+
+import { Directory, Paths } from "expo-file-system";
 import {
-  AlertTriangle,
-  Check,
-  ChevronDown,
+  BookOpen,
   ChevronRight,
   ChevronsDownUp,
-  Download,
   FilePlus,
-  FileText,
   GitBranch,
   Menu,
-  RefreshCw,
+  NotebookText,
+  Pencil,
+  Plus,
   Search,
-  Upload,
   X,
-} from 'lucide-react-native';
+} from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   buildObsidianTree,
   compileResolvedMarkdown,
@@ -38,49 +32,51 @@ import {
   VaultIndexer,
   type ChangeStatus,
   type DocumentSegment,
-  type FileNode,
   type NativeGitPort,
   type RepoState,
-} from '@git-notes/core';
+} from "@md/core";
 
-const COLORS = {
-  paper: '#FAF9F6',
-  sidebar: '#F4F2ED',
-  ink: '#1c1917',
-  muted: '#78716c',
-  line: '#e7e5e4',
-};
-
-const STATUS_COLOR: Record<ChangeStatus, string> = {
-  M: '#a8a29e',
-  U: '#0ea5e9',
-  C: '#f59e0b',
-};
+import { useTheme } from "../theme/ThemeProvider";
+import { AppDrawer } from "./AppDrawer";
+import { ConflictResolver, type ConflictChoice } from "./ConflictResolver";
+import { GitPanel } from "./GitPanel";
+import { NoteReader } from "./NoteReader";
+import { NoteTree, SearchHits } from "./NoteTree";
 
 const errorMessage = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
 
 interface MobileWorkspaceProps {
   git: NativeGitPort;
+  vaultName?: string;
 }
 
-export function MobileWorkspace({ git }: MobileWorkspaceProps) {
+export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspaceProps) {
+  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+
   const [paths, setPaths] = useState<string[]>([]);
   const [repoState, setRepoState] = useState<RepoState | null>(null);
-  const [activePath, setActivePath] = useState('');
-  const [content, setContent] = useState('');
+  const [activePath, setActivePath] = useState("");
+  const [content, setContent] = useState("");
   const [segments, setSegments] = useState<DocumentSegment[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [filesOpen, setFilesOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [commitMsg, setCommitMsg] = useState('');
-  const [newBranch, setNewBranch] = useState('');
+  const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [remoteUrl, setRemoteUrl] = useState<string | null>(null);
+  const [mode, setMode] = useState<"read" | "edit">("read");
 
-  const savedContent = useRef('');
+  const savedContent = useRef("");
   const indexer = useMemo(() => new VaultIndexer(git), [git]);
+  // `file://` URI of the vault folder, so the reader can resolve local images.
+  const vaultUri = useMemo(
+    () => new Directory(Paths.document, vaultName).uri.replace(/\/+$/, ""),
+    [vaultName],
+  );
 
   const refresh = useCallback(async () => {
     const [nextPaths, nextState] = await Promise.all([
@@ -104,18 +100,17 @@ export function MobileWorkspace({ git }: MobileWorkspaceProps) {
         setContent(text);
         setSegments(
           state.changes.some(
-            (change) => change.path === path && change.status === 'C'
+            (change) => change.path === path && change.status === "C",
           )
             ? parseConflictedMarkdown(text)
-            : []
+            : [],
         );
-        setFilesOpen(false);
         setError(null);
       } catch (err) {
         setError(errorMessage(err));
       }
     },
-    [git]
+    [git],
   );
 
   useEffect(() => {
@@ -128,7 +123,11 @@ export function MobileWorkspace({ git }: MobileWorkspaceProps) {
         setPaths(nextPaths);
         setRepoState(nextState);
         await indexer.syncIndex();
-        const firstNote = nextPaths.find((path) => path.toLowerCase().endsWith('.md'));
+        // Prefer the first real note: skip dotfiles and hidden folders such as
+        // Syncthing's `.DS_Store.conflict-*.md` copies.
+        const notes = nextPaths.filter((path) => path.toLowerCase().endsWith(".md"));
+        const firstNote =
+          notes.find((path) => !path.split("/").some((part) => part.startsWith("."))) ?? notes[0];
         if (firstNote) await openFile(firstNote);
       } catch (err) {
         setError(errorMessage(err));
@@ -156,6 +155,33 @@ export function MobileWorkspace({ git }: MobileWorkspaceProps) {
     return () => clearTimeout(timer);
   }, [content, activePath, git, indexer]);
 
+  // System back closes the drawer before it can leave the app.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setDrawerOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [drawerOpen]);
+
+  // The remote URL is only shown in the Source control panel.
+  useEffect(() => {
+    if (!gitOpen) return;
+    let cancelled = false;
+    git
+      .getRemoteUrl()
+      .then((url) => {
+        if (!cancelled) setRemoteUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setRemoteUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [gitOpen, git, repoState]);
+
   const statusMap = useMemo(() => {
     const map: Record<string, ChangeStatus> = {};
     repoState?.changes.forEach((change) => {
@@ -165,29 +191,41 @@ export function MobileWorkspace({ git }: MobileWorkspaceProps) {
   }, [repoState]);
 
   const tree = useMemo(() => buildObsidianTree(paths, statusMap), [paths, statusMap]);
+  const searching = query.trim() !== "";
+  const hits = useMemo(
+    () => (searching ? indexer.search(query, 20) : []),
+    // `paths` re-runs the query after a vault refresh; the indexer map is not React state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [query, searching, indexer, activePath, paths],
+  );
   const hasConflictHunks = segments.length > 0;
 
   const runRepoAction = async (action: () => Promise<RepoState>) => {
+    setBusy(true);
     try {
       setRepoState(await action());
       setPaths(await git.listAllPaths());
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   };
 
   const createNote = async () => {
     try {
       const taken = new Set(paths);
-      let name = 'Untitled.md';
+      let name = "Untitled.md";
       let counter = 2;
       while (taken.has(name)) name = `Untitled ${counter++}.md`;
 
-      await git.writeFile(name, '# Untitled\n');
-      await indexer.updateSingleNote(name, '# Untitled\n');
+      await git.writeFile(name, "# Untitled\n");
+      await indexer.updateSingleNote(name, "# Untitled\n");
       await refresh();
       await openFile(name);
+      // A fresh note opens straight in the editor, as in Obsidian.
+      setMode("edit");
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -196,29 +234,30 @@ export function MobileWorkspace({ git }: MobileWorkspaceProps) {
   const createNoteFromTitle = async (title: string) => {
     const trimmed = title.trim();
     if (!trimmed) return;
-    const slug = trimmed.endsWith('.md') ? trimmed : `${trimmed}.md`;
+    const slug = trimmed.endsWith(".md") ? trimmed : `${trimmed}.md`;
 
     try {
       if (paths.includes(slug)) {
         await openFile(slug);
         return;
       }
-      const heading = trimmed.replace(/\.md$/i, '');
+      const heading = trimmed.replace(/\.md$/i, "");
       const initial = `# ${heading}\n\n`;
       await git.writeFile(slug, initial);
       await indexer.updateSingleNote(slug, initial);
       setPaths(await git.listAllPaths());
       await openFile(slug);
+      setMode("edit");
     } catch (err) {
       setError(errorMessage(err));
     }
   };
 
-  const resolveHunk = async (hunkId: string, choice: 'local' | 'remote' | 'both') => {
+  const resolveHunk = async (hunkId: string, choice: ConflictChoice) => {
     const updated = segments.map((segment) =>
-      segment.kind === 'conflict' && segment.id === hunkId
+      segment.kind === "conflict" && segment.id === hunkId
         ? resolveConflict(segment, choice)
-        : segment
+        : segment,
     );
     const compiled = compileResolvedMarkdown(updated);
 
@@ -241,10 +280,10 @@ export function MobileWorkspace({ git }: MobileWorkspaceProps) {
         await indexer.updateSingleNote(activePath, text);
         setSegments(
           nextState.changes.some(
-            (change) => change.path === activePath && change.status === 'C'
+            (change) => change.path === activePath && change.status === "C",
           )
             ? parseConflictedMarkdown(text)
-            : []
+            : [],
         );
       } else {
         setRepoState(await git.getRepoState());
@@ -254,654 +293,347 @@ export function MobileWorkspace({ git }: MobileWorkspaceProps) {
     }
   };
 
-  const renderTree = (nodes: FileNode[], depth = 0) =>
-    nodes.map((node) => {
-      const isFolder = node.type === 'folder';
-      const isOpen = Boolean(expanded[node.path]);
-      const isActive = node.path === activePath;
-      const displayName = isFolder ? node.name : node.name.replace(/\.md$/i, '');
-
-      return (
-        <View key={node.id}>
-          <TouchableOpacity
-            onPress={() =>
-              isFolder
-                ? setExpanded((previous) => ({
-                    ...previous,
-                    [node.path]: !previous[node.path],
-                  }))
-                : void openFile(node.path)
-            }
-            style={[
-              styles.treeRow,
-              { paddingLeft: depth * 16 + 12 },
-              isActive && styles.treeRowActive,
-            ]}
-          >
-            <View style={styles.treeLabel}>
-              {isFolder ? (
-                isOpen ? (
-                  <ChevronDown size={15} color={COLORS.muted} />
-                ) : (
-                  <ChevronRight size={15} color={COLORS.muted} />
-                )
-              ) : (
-                <FileText size={14} color="#a8a29e" style={{ marginLeft: 15 }} />
-              )}
-              <Text
-                numberOfLines={1}
-                style={[styles.treeText, isActive && styles.treeTextActive]}
-              >
-                {displayName}
-              </Text>
-            </View>
-            {node.status ? (
-              <View
-                style={[styles.statusDot, { backgroundColor: STATUS_COLOR[node.status] }]}
-              />
-            ) : null}
-          </TouchableOpacity>
-          {isFolder && isOpen && node.children
-            ? renderTree(node.children, depth + 1)
-            : null}
-        </View>
-      );
-    });
-
-  const noteTitle =
-    activePath.split('/').pop()?.replace(/\.md$/i, '') || 'No note';
-
   if (loading) {
     return (
-      <SafeAreaView style={styles.loading} edges={['top', 'bottom']}>
-        <ActivityIndicator size="small" color={COLORS.ink} />
-      </SafeAreaView>
+      <View className="flex-1 items-center justify-center bg-background">
+        <ActivityIndicator size="small" color={theme.primary} />
+      </View>
     );
   }
 
+  const noteTitle = activePath
+    ? activePath.split("/").pop()?.replace(/\.md$/i, "") || "No note"
+    : "md";
+  const conflict = Boolean(repoState?.hasConflicts);
+  const unsynced = repoState?.changes.length ?? 0;
+  const pillLabel = conflict ? "Conflict" : unsynced > 0 ? `${unsynced} unsynced` : "Synced";
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => setFilesOpen(true)} style={styles.iconButton}>
-          <Menu size={20} color="#57534e" />
-        </TouchableOpacity>
-
-        <Text numberOfLines={1} style={styles.noteTitle}>
-          {noteTitle}
-        </Text>
-
-        <TouchableOpacity
-          onPress={() => setSearchOpen(true)}
-          style={styles.iconButton}
+    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+      {/* Topbar aligned with the groundwork shell: 56px bar with a hairline,
+          breadcrumbs on the left (vault / note), status and actions right. */}
+      <View className="h-14 flex-row items-center gap-1 border-b border-border bg-background pl-1.5 pr-1.5">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open drawer"
+          android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
+          onPress={() => setDrawerOpen(true)}
+          className="h-11 w-11 items-center justify-center rounded-[7px]"
+          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
         >
-          <Search size={18} color="#57534e" />
-        </TouchableOpacity>
-
-        <TouchableOpacity
+          <Menu color={theme["muted-foreground"]} size={22} />
+        </Pressable>
+        <View className="min-w-0 flex-1 flex-row items-center gap-2 pl-1">
+          <Text
+            className="max-w-[38%] font-ui text-[12px] text-muted-foreground"
+            numberOfLines={1}
+          >
+            {vaultName}
+          </Text>
+          <Text className="font-ui text-[12px] text-muted-foreground">/</Text>
+          <Text
+            className="min-w-0 shrink font-ui-semibold text-[15px] text-foreground"
+            numberOfLines={1}
+          >
+            {noteTitle}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Source control: ${pillLabel}`}
           onPress={() => setGitOpen(true)}
-          style={[
-            styles.syncPill,
-            repoState?.hasConflicts && styles.syncPillConflict,
-          ]}
+          className={`h-8 flex-row items-center gap-1.5 rounded-[8px] border bg-card px-2.5 ${
+            conflict ? "border-destructive-line" : "border-border"
+          }`}
+          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
         >
-          <GitBranch
-            size={12}
-            color={repoState?.hasConflicts ? '#92400e' : '#047857'}
+          <View
+            className={`size-2 rounded-full ${
+              conflict ? "bg-destructive" : unsynced > 0 ? "bg-modified" : "bg-added"
+            }`}
           />
           <Text
-            style={[
-              styles.syncPillText,
-              repoState?.hasConflicts && { color: '#92400e' },
-            ]}
+            className={`font-ui-medium text-[12px] ${
+              conflict ? "text-destructive" : "text-muted-foreground"
+            }`}
           >
-            {repoState?.hasConflicts
-              ? 'Conflict'
-              : repoState?.changes.length
-                ? `${repoState.changes.length} unsynced`
-                : 'Synced'}
+            {pillLabel}
           </Text>
-        </TouchableOpacity>
+        </Pressable>
+        {activePath !== "" && !hasConflictHunks ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={mode === "read" ? "Edit note" : "Reading view"}
+            accessibilityState={{ selected: mode === "edit" }}
+            android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
+            onPress={() => setMode((value) => (value === "read" ? "edit" : "read"))}
+            className="h-11 w-11 items-center justify-center rounded-[7px]"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            {mode === "read" ? (
+              <Pencil color={theme["muted-foreground"]} size={19} />
+            ) : (
+              <BookOpen color={theme["muted-foreground"]} size={20} />
+            )}
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New note"
+          android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
+          onPress={() => void createNote()}
+          className="h-11 w-11 items-center justify-center rounded-[7px]"
+          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+        >
+          <Plus color={theme["muted-foreground"]} size={24} />
+        </Pressable>
       </View>
 
       {error ? (
-        <View style={styles.errorBanner}>
-          <AlertTriangle size={14} color="#b91c1c" />
-          <Text numberOfLines={2} style={styles.errorBannerText}>
-            {error}
-          </Text>
-          <TouchableOpacity onPress={() => setError(null)}>
-            <X size={14} color="#b91c1c" />
-          </TouchableOpacity>
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss error"
+          onPress={() => setError(null)}
+          className="bg-destructive-soft px-4 py-2"
+        >
+          <Text className="font-ui text-[13px] leading-5 text-destructive">{error}</Text>
+        </Pressable>
       ) : null}
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
-      >
-        {activePath === '' ? (
-          <View style={styles.emptyState}>
-            <FileText size={30} color="#d6d3d1" />
-            <Text style={styles.emptyText}>Pick a note, or start a new one.</Text>
-            <TouchableOpacity
+      <View className="flex-1">
+        {activePath === "" ? (
+          <View
+            className="flex-1 items-center justify-center gap-3 px-8"
+            style={{ paddingBottom: insets.bottom + 32 }}
+          >
+            <View className="mb-1 h-12 w-12 items-center justify-center rounded-xl bg-muted">
+              <FilePlus color={theme["muted-foreground"]} size={22} />
+            </View>
+            <Text className="max-w-[280px] text-center font-ui text-[15px] leading-6 text-muted-foreground">
+              No note open. Every note is a plain markdown file in your vault.
+            </Text>
+            <Text className="font-ui text-[12px] text-muted-foreground">
+              {paths.length} file{paths.length === 1 ? "" : "s"} in this vault
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="New note"
               onPress={() => void createNote()}
-              style={styles.secondaryBtn}
+              className="mt-2 h-11 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card px-5"
+              style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
             >
-              <Text style={styles.secondaryBtnText}>New note</Text>
-            </TouchableOpacity>
+              <FilePlus color={theme.foreground} size={16} />
+              <Text className="font-ui-medium text-[14px] text-foreground">New note</Text>
+            </Pressable>
           </View>
         ) : hasConflictHunks ? (
-          <ScrollView contentContainerStyle={styles.conflictList}>
-            <View style={styles.conflictBanner}>
-              <AlertTriangle size={16} color="#92400e" />
-              <Text style={styles.conflictBannerText}>
-                Two versions of this note conflict. Choose which version to keep for
-                each section.
-              </Text>
-            </View>
-
-            {segments.map((segment, index) =>
-              segment.kind === 'clean' ? (
-                <Text key={`clean-${index}`} style={styles.cleanText}>
-                  {segment.text}
-                </Text>
-              ) : segment.resolution ? (
-                <View key={segment.id} style={styles.resolvedCard}>
-                  <View style={styles.resolvedHeader}>
-                    <Check size={14} color="#047857" />
-                    <Text style={styles.resolvedText}>Resolved - {segment.resolution}</Text>
-                  </View>
-                  <Text style={styles.versionBody}>{segment.resolvedText}</Text>
-                </View>
-              ) : (
-                <View key={segment.id} style={styles.conflictCard}>
-                  <View style={styles.versionBox}>
-                    <Text style={styles.versionLabel}>
-                      This device ({segment.localLabel})
-                    </Text>
-                    <Text style={styles.versionBody}>{segment.localText}</Text>
-                  </View>
-                  <View style={[styles.versionBox, styles.versionBoxRemote]}>
-                    <Text style={[styles.versionLabel, { color: '#2563eb' }]}>
-                      Remote ({segment.remoteLabel})
-                    </Text>
-                    <Text style={styles.versionBody}>{segment.remoteText}</Text>
-                  </View>
-
-                  <View style={styles.choiceRow}>
-                    <TouchableOpacity
-                      onPress={() => void resolveHunk(segment.id, 'local')}
-                      style={styles.choiceBtnDark}
-                    >
-                      <Text style={styles.choiceBtnLightText}>Keep local</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => void resolveHunk(segment.id, 'remote')}
-                      style={styles.choiceBtnBlue}
-                    >
-                      <Text style={styles.choiceBtnLightText}>Keep remote</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => void resolveHunk(segment.id, 'both')}
-                      style={styles.choiceBtnOutline}
-                    >
-                      <Text style={styles.choiceBtnOutlineText}>Both</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )
-            )}
-          </ScrollView>
-        ) : (
-          <TextInput
-            value={content}
-            onChangeText={setContent}
-            placeholder="Start writing..."
-            placeholderTextColor="#a8a29e"
-            multiline
-            textAlignVertical="top"
-            style={styles.editor}
+          <ConflictResolver segments={segments} onResolve={(id, choice) => void resolveHunk(id, choice)} />
+        ) : mode === "read" ? (
+          <NoteReader
+            path={activePath}
+            content={content}
+            notes={paths}
+            vaultUri={vaultUri}
+            onOpenNote={(path) => void openFile(path)}
           />
+        ) : (
+          <View className="flex-1">
+            <TextInput
+              value={content}
+              onChangeText={setContent}
+              placeholder="Start writing…"
+              placeholderTextColor={theme["muted-foreground"]}
+              multiline
+              textAlignVertical="top"
+              accessibilityLabel="Note content"
+              className="flex-1 bg-background px-[18px] pt-4 font-ui text-[16px] text-foreground"
+              style={{
+                lineHeight: 26,
+                includeFontPadding: false,
+                paddingBottom: insets.bottom + 28,
+              }}
+            />
+          </View>
         )}
-      </KeyboardAvoidingView>
+      </View>
 
-      {/* File tree sheet */}
-      <Modal
-        visible={filesOpen}
-        animationType="slide"
-        onRequestClose={() => setFilesOpen(false)}
-      >
-        <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>NOTES</Text>
-            <View style={styles.sheetActions}>
-              <TouchableOpacity onPress={() => void createNote()} style={styles.iconButton}>
-                <FilePlus size={18} color="#57534e" />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setExpanded({})} style={styles.iconButton}>
-                <ChevronsDownUp size={18} color="#57534e" />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setFilesOpen(false)} style={styles.iconButton}>
-                <X size={18} color="#57534e" />
-              </TouchableOpacity>
+      <AppDrawer open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <View className="flex-1 bg-sidebar" style={{ paddingTop: insets.top + 22 }}>
+          {/* Brand block, as in the groundwork sidebar: 34px mark, name on
+              top, one-line subtitle underneath. */}
+          <View className="flex-row items-center gap-2.5 px-3.5 pb-[22px]">
+            <View className="h-[34px] w-[34px] items-center justify-center rounded-[11px] bg-primary">
+              <NotebookText color={theme["primary-foreground"]} size={19} />
             </View>
-          </View>
-          <ScrollView contentContainerStyle={{ paddingVertical: 8 }}>
-            {renderTree(tree)}
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
-
-      {/* Git sheet */}
-      <Modal
-        visible={gitOpen}
-        animationType="slide"
-        onRequestClose={() => setGitOpen(false)}
-      >
-        <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
-          <View style={styles.sheetHeader}>
-            <Text style={styles.gitTitle}>Git Sync & Branches</Text>
-            <TouchableOpacity onPress={() => setGitOpen(false)} style={styles.iconButton}>
-              <X size={18} color="#57534e" />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView contentContainerStyle={styles.gitBody}>
-            <View style={{ gap: 6 }}>
-              <Text style={styles.label}>
-                Active branch: {repoState?.branch ?? 'main'}
+            <View className="min-w-0 flex-1">
+              <Text className="font-ui-semibold text-[15px] tracking-wide text-sidebar-foreground">
+                md
               </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 8 }}
+              <Text
+                className="mt-0.5 font-ui text-[11px] text-muted-foreground"
+                numberOfLines={1}
               >
-                {repoState?.branches.map((branch) => (
-                  <TouchableOpacity
-                    key={branch}
-                    onPress={() => {
-                      if (branch !== repoState?.branch) {
-                        void runRepoAction(() => git.checkoutBranch(branch, true));
-                      }
-                    }}
-                    style={[
-                      styles.branchChip,
-                      branch === repoState?.branch && styles.branchChipActive,
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        color: branch === repoState?.branch ? '#fff' : '#44403c',
-                      }}
-                    >
-                      {branch}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <TextInput
-                  value={newBranch}
-                  onChangeText={setNewBranch}
-                  placeholder="new-branch"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  style={[styles.input, { flex: 1 }]}
-                />
-                <TouchableOpacity
-                  disabled={!newBranch.trim()}
-                  onPress={() => {
-                    void runRepoAction(() => git.createBranch(newBranch.trim()));
-                    setNewBranch('');
-                  }}
-                  style={[styles.secondaryBtn, !newBranch.trim() && { opacity: 0.4 }]}
-                >
-                  <Text style={styles.secondaryBtnText}>Create</Text>
-                </TouchableOpacity>
-              </View>
+                Local-first vault
+              </Text>
             </View>
+          </View>
 
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TouchableOpacity
-                onPress={() => void runRepoAction(() => git.fetch())}
-                style={[styles.secondaryBtn, { flex: 1 }]}
+          {/* Search field: groundwork input metrics (radius 8, 8px vertical). */}
+          <View className="mx-3.5 mb-2 h-10 flex-row items-center gap-2 rounded-lg border border-input bg-background px-2.5">
+            <Search color={theme["muted-foreground"]} size={16} />
+            <TextInput
+              accessibilityLabel="Search notes"
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search notes"
+              placeholderTextColor={theme["muted-foreground"]}
+              returnKeyType="search"
+              autoCapitalize="none"
+              autoCorrect={false}
+              className="h-10 flex-1 py-0 font-ui text-[14px] text-foreground"
+              style={{ includeFontPadding: false }}
+            />
+            {query ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                onPress={() => setQuery("")}
+                className="h-8 w-8 items-center justify-center rounded-full"
               >
-                <RefreshCw size={14} color={COLORS.ink} />
-                <Text style={styles.secondaryBtnText}>Fetch</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => void runRepoAction(() => git.pullRebase())}
-                style={[styles.secondaryBtn, { flex: 1 }]}
-              >
-                <Download size={14} color={COLORS.ink} />
-                <Text style={styles.secondaryBtnText}>
-                  Pull ({repoState?.behind ?? 0})
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={{ gap: 8 }}>
-              <TextInput
-                value={commitMsg}
-                onChangeText={setCommitMsg}
-                placeholder="Note update summary..."
-                style={styles.input}
-              />
-              <TouchableOpacity
-                disabled={repoState?.hasConflicts}
-                onPress={() => {
-                  void (async () => {
-                    await runRepoAction(() =>
-                      git.commitAndPush(commitMsg.trim() || 'Mobile note update')
-                    );
-                    setCommitMsg('');
-                  })();
-                }}
-                style={[
-                  styles.primaryBtn,
-                  repoState?.hasConflicts && { opacity: 0.4 },
-                ]}
-              >
-                <Upload size={14} color="#fff" />
-                <Text style={styles.primaryBtnText}>
-                  Commit & Push ({repoState?.changes.length ?? 0})
-                </Text>
-              </TouchableOpacity>
-              {repoState?.hasConflicts ? (
-                <Text style={{ fontSize: 11, color: '#92400e' }}>
-                  Resolve conflicted notes before pushing.
-                </Text>
-              ) : null}
-            </View>
-
-            <View style={{ gap: 6 }}>
-              <Text style={styles.label}>Changed notes</Text>
-              <View style={styles.changeList}>
-                {(repoState?.changes ?? []).length === 0 ? (
-                  <Text style={styles.changeEmpty}>Working tree clean</Text>
-                ) : (
-                  repoState?.changes.map((change) => (
-                    <TouchableOpacity
-                      key={change.path}
-                      onPress={() => {
-                        setGitOpen(false);
-                        void openFile(change.path);
-                      }}
-                      style={styles.changeRow}
-                    >
-                      <Text numberOfLines={1} style={styles.changePath}>
-                        {change.path}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.changeBadge,
-                          { color: STATUS_COLOR[change.status] },
-                        ]}
-                      >
-                        {change.status}
-                      </Text>
-                    </TouchableOpacity>
-                  ))
-                )}
-              </View>
-            </View>
-
-            {repoState?.hasConflicts ? (
-              <TouchableOpacity
-                onPress={() => void runRepoAction(() => git.abortRebaseOrMerge())}
-                style={styles.abortBtn}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '600', color: '#b91c1c' }}>
-                  Abort rebase / merge
-                </Text>
-              </TouchableOpacity>
+                <X color={theme["muted-foreground"]} size={16} />
+              </Pressable>
             ) : null}
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+          </View>
 
-      <MobileSearchModal
-        visible={searchOpen}
-        indexer={indexer}
-        onClose={() => setSearchOpen(false)}
-        onSelectNote={(path) => void openFile(path)}
-        onCreateNote={(title) => void createNoteFromTitle(title)}
+          <View className="flex-1 px-3.5">
+            <View className="h-8 flex-row items-center pl-2.5">
+              <Text className="flex-1 font-ui-semibold text-[11px] uppercase tracking-wider text-muted-foreground">
+                Files
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="New note"
+                onPress={() => {
+                  setDrawerOpen(false);
+                  void createNote();
+                }}
+                className="h-8 w-8 items-center justify-center rounded-[7px]"
+                style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
+              >
+                <FilePlus color={theme["muted-foreground"]} size={17} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Collapse folders"
+                onPress={() => setExpanded({})}
+                className="h-8 w-8 items-center justify-center rounded-[7px]"
+                style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
+              >
+                <ChevronsDownUp color={theme["muted-foreground"]} size={17} />
+              </Pressable>
+            </View>
+            {searching ? (
+              <SearchHits
+                query={query}
+                hits={hits}
+                onOpen={(path) => {
+                  setQuery("");
+                  setDrawerOpen(false);
+                  void openFile(path);
+                }}
+                onCreate={(title) => {
+                  setQuery("");
+                  setDrawerOpen(false);
+                  void createNoteFromTitle(title);
+                }}
+              />
+            ) : (
+              <NoteTree
+                tree={tree}
+                activePath={activePath}
+                expanded={expanded}
+                onToggleFolder={(path) =>
+                  setExpanded((previous) => ({ ...previous, [path]: !previous[path] }))
+                }
+                onOpenNote={(path) => {
+                  setDrawerOpen(false);
+                  void openFile(path);
+                }}
+              />
+            )}
+          </View>
+
+          {/* Footer profile block, as in the groundwork sidebar: avatar tile,
+              vault name + sync status line, opens Source control. */}
+          <View
+            className="border-t border-sidebar-border px-3.5 pt-3.5"
+            style={{ paddingBottom: insets.bottom + 14 }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Sync: ${pillLabel}`}
+              onPress={() => {
+                setDrawerOpen(false);
+                setGitOpen(true);
+              }}
+              className="flex-row items-center gap-2.5 rounded-[9px] px-2 py-1"
+              style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
+            >
+              <View className="h-[31px] w-[31px] items-center justify-center rounded-[9px] bg-accent">
+                <GitBranch color={theme["accent-foreground"]} size={15} />
+              </View>
+              <View className="min-w-0 flex-1">
+                <Text
+                  className="font-ui-semibold text-[12px] text-sidebar-foreground"
+                  numberOfLines={1}
+                >
+                  {vaultName}
+                </Text>
+                <View className="mt-0.5 flex-row items-center gap-1.5">
+                  <View
+                    className={`size-1.5 rounded-full ${
+                      conflict ? "bg-destructive" : unsynced > 0 ? "bg-modified" : "bg-added"
+                    }`}
+                  />
+                  <Text
+                    className={`font-ui text-[11px] ${
+                      conflict ? "text-destructive" : "text-muted-foreground"
+                    }`}
+                    numberOfLines={1}
+                  >
+                    {pillLabel} · Git sync
+                  </Text>
+                </View>
+              </View>
+              <ChevronRight color={theme["muted-foreground"]} size={16} />
+            </Pressable>
+          </View>
+        </View>
+      </AppDrawer>
+
+      <GitPanel
+        visible={gitOpen}
+        onClose={() => {
+          setGitOpen(false);
+          setError(null);
+        }}
+        repoState={repoState}
+        remoteUrl={remoteUrl}
+        error={error}
+        busy={busy}
+        onDismissError={() => setError(null)}
+        onRefresh={() => void refresh()}
+        onFetch={() => void runRepoAction(() => git.fetch())}
+        onPull={() => void runRepoAction(() => git.pullRebase())}
+        onCommitPush={(message) => void runRepoAction(() => git.commitAndPush(message))}
+        onCheckout={(branch) => void runRepoAction(() => git.checkoutBranch(branch, true))}
+        onCreateBranch={(name) => void runRepoAction(() => git.createBranch(name))}
+        onAbort={() => void runRepoAction(() => git.abortRebaseOrMerge())}
+        onOpenNote={(path) => {
+          setGitOpen(false);
+          void openFile(path);
+        }}
       />
-    </SafeAreaView>
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.paper },
-  loading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.paper,
-  },
-  topBar: {
-    height: 48,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
-  },
-  iconButton: { padding: 4 },
-  noteTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#292524',
-  },
-  syncPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: '#ecfdf5',
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-  },
-  syncPillConflict: { backgroundColor: '#fffbeb', borderColor: '#fcd34d' },
-  syncPillText: { fontSize: 11, fontWeight: '600', color: '#065f46' },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: '#fef2f2',
-    borderBottomWidth: 1,
-    borderBottomColor: '#fecaca',
-  },
-  errorBannerText: { flex: 1, fontSize: 11, color: '#b91c1c' },
-  editor: {
-    flex: 1,
-    paddingHorizontal: 22,
-    paddingTop: 24,
-    fontSize: 16,
-    lineHeight: 26,
-    color: COLORS.ink,
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-  },
-  emptyText: { fontSize: 14, color: '#a8a29e' },
-  conflictList: { padding: 20, gap: 16 },
-  conflictBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    backgroundColor: '#fffbeb',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#fde68a',
-  },
-  conflictBannerText: { fontSize: 12, color: '#92400e', flex: 1 },
-  cleanText: { fontSize: 15, lineHeight: 24, color: '#44403c' },
-  conflictCard: {
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#fcd34d',
-    gap: 10,
-  },
-  resolvedCard: {
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#ecfdf5',
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-    gap: 6,
-  },
-  resolvedHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  resolvedText: { fontSize: 11, fontWeight: '700', color: '#047857' },
-  versionBox: {
-    padding: 10,
-    borderRadius: 8,
-    backgroundColor: '#fafaf9',
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    gap: 4,
-  },
-  versionBoxRemote: { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' },
-  versionLabel: { fontSize: 11, fontWeight: '700', color: '#57534e' },
-  versionBody: { fontSize: 13, color: COLORS.ink, lineHeight: 20 },
-  choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choiceBtnDark: {
-    backgroundColor: '#292524',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 6,
-  },
-  choiceBtnBlue: {
-    backgroundColor: '#2563eb',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 6,
-  },
-  choiceBtnOutline: {
-    borderWidth: 1,
-    borderColor: '#d6d3d1',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 6,
-  },
-  choiceBtnLightText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  choiceBtnOutlineText: { color: '#292524', fontSize: 12, fontWeight: '600' },
-  sheet: { flex: 1, backgroundColor: COLORS.paper },
-  sheetHeader: {
-    height: 52,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
-  },
-  sheetTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-    color: '#a8a29e',
-  },
-  sheetActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  gitTitle: { fontSize: 15, fontWeight: '600', color: COLORS.ink },
-  gitBody: { padding: 16, gap: 18 },
-  treeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 9,
-    paddingRight: 12,
-    marginHorizontal: 6,
-    borderRadius: 6,
-  },
-  treeRowActive: { backgroundColor: COLORS.line },
-  treeLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
-  treeText: { fontSize: 14, color: '#57534e' },
-  treeTextActive: { color: COLORS.ink, fontWeight: '600' },
-  statusDot: { width: 7, height: 7, borderRadius: 4 },
-  label: { fontSize: 12, fontWeight: '500', color: COLORS.muted },
-  branchChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#d6d3d1',
-    backgroundColor: '#fafaf9',
-  },
-  branchChipActive: { backgroundColor: '#292524', borderColor: '#292524' },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d6d3d1',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    fontSize: 13,
-    color: COLORS.ink,
-    backgroundColor: '#fff',
-  },
-  secondaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#d6d3d1',
-  },
-  secondaryBtnText: { fontSize: 12, fontWeight: '600', color: COLORS.ink },
-  primaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.ink,
-    paddingVertical: 11,
-    borderRadius: 8,
-  },
-  primaryBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  changeList: {
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  changeEmpty: { paddingVertical: 16, textAlign: 'center', fontSize: 12, color: '#a8a29e' },
-  changeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.line,
-  },
-  changePath: { flex: 1, fontSize: 12, color: '#57534e' },
-  changeBadge: { fontSize: 11, fontWeight: '700' },
-  abortBtn: {
-    borderWidth: 1,
-    borderColor: '#fecaca',
-    borderRadius: 8,
-    paddingVertical: 9,
-    alignItems: 'center',
-    backgroundColor: '#fef2f2',
-  },
-});

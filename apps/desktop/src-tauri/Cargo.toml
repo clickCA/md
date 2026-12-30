@@ -1,7 +1,7 @@
 [package]
-name = "git-notes-desktop"
+name = "md-desktop"
 version = "0.1.0"
-description = "git-notes desktop shell"
+description = "md desktop shell"
 edition = "2021"
 
 [lib]

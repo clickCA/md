@@ -30,7 +30,7 @@ fn str_err(err: git2::Error) -> String {
 }
 
 fn signature() -> Result<Signature<'static>, String> {
-    Signature::now("git-notes", "notes@local").map_err(str_err)
+    Signature::now("md", "md@local").map_err(str_err)
 }
 
 fn current_branch(repo: &Repository) -> Result<String, String> {

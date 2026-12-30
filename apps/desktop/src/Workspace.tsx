@@ -37,7 +37,7 @@ import {
   type FileNode,
   type NativeGitPort,
   type RepoState,
-} from '@git-notes/core';
+} from '@md/core';
 import { QuickSwitcherModal } from './components/QuickSwitcherModal';
 import { RemoteSettingsModal } from './components/RemoteSettingsModal';
 

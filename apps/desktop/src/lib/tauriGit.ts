@@ -1,4 +1,4 @@
-import type { NativeGitPort, RepoState } from '@git-notes/core';
+import type { NativeGitPort, RepoState } from '@md/core';
 
 type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 

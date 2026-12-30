@@ -1,6 +1,6 @@
-import type { CredentialStore } from '@git-notes/core';
+import type { CredentialStore } from '@md/core';
 
-const TOKEN_KEY = 'git-notes:token';
+const TOKEN_KEY = 'md:token';
 
 /**
  * Development fallback only. A production desktop build should keep the Git

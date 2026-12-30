@@ -24,5 +24,5 @@ pub fn run() {
             git::set_remote_url,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running git-notes");
+        .expect("error while running md");
 }

@@ -7,7 +7,9 @@ import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.api.RebaseCommand
 import org.eclipse.jgit.api.ResetCommand
 import org.eclipse.jgit.lib.BranchTrackingStatus
+import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.PersonIdent
+import org.eclipse.jgit.lib.RefUpdate
 import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.lib.RepositoryState
 import org.eclipse.jgit.transport.RefSpec
@@ -50,6 +52,11 @@ class NativeGitModule : Module() {
       withGit(vaultPath) { git ->
         git.add().addFilepattern(".").call()
         git.add().setUpdate(true).addFilepattern(".").call()
+        // The search index cache is device-local; never let it into a commit
+        // even if the vault's own .gitignore does not mention it.
+        if (git.repository.resolve(Constants.HEAD) != null) {
+          git.reset().addPath(".app-cache/vault-index.json").call()
+        }
 
         if (git.status().call().hasUncommittedChanges()) {
           commit(git, message.ifBlank { "Update notes" })
@@ -92,7 +99,21 @@ class NativeGitModule : Module() {
 
     AsyncFunction("createBranch") { vaultPath: String, branch: String ->
       withGit(vaultPath) { git ->
-        git.checkout().setCreateBranch(true).setName(branch).call()
+        val repo = git.repository
+        val refName = "refs/heads/$branch"
+        require(Repository.isValidRefName(refName)) { "Invalid branch name: $branch" }
+        if (repo.resolve(Constants.HEAD) == null) {
+          // Unborn branch (no commits yet): there is no commit to fork from, so
+          // point HEAD at the new branch instead of checking one out.
+          val result = repo.updateRef(Constants.HEAD).link(refName)
+          require(
+            result == RefUpdate.Result.NEW ||
+              result == RefUpdate.Result.FORCED ||
+              result == RefUpdate.Result.NO_CHANGE
+          ) { "Could not create branch $branch: $result" }
+        } else {
+          git.checkout().setCreateBranch(true).setName(branch).call()
+        }
         repoState(git)
       }
     }
@@ -210,7 +231,7 @@ class NativeGitModule : Module() {
   private fun credentials(token: String): UsernamePasswordCredentialsProvider? =
     if (token.isBlank()) null else UsernamePasswordCredentialsProvider("git", token)
 
-  private fun identity() = PersonIdent("git-notes", "notes@local")
+  private fun identity() = PersonIdent("md", "md@local")
 
   private fun commit(git: Git, message: String) {
     val ident = identity()
@@ -221,8 +242,25 @@ class NativeGitModule : Module() {
       .call()
   }
 
+  /**
+   * Keeps the `.app-cache/` search index out of `git status` and `git add .`
+   * through the repo-local exclude file, without touching the tracked
+   * `.gitignore` of synced vaults.
+   */
+  private fun ensureExcludes(repo: Repository) {
+    val exclude = File(repo.directory, "info/exclude")
+    exclude.parentFile?.mkdirs()
+    val current = if (exclude.exists()) exclude.readText() else ""
+    if (current.lineSequence().any { it.trim() == ".app-cache/" || it.trim() == ".app-cache" }) return
+    val separator = if (current.isEmpty() || current.endsWith("\n")) "" else "\n"
+    exclude.writeText(current + separator + "# md search index cache\n.app-cache/\n")
+  }
+
   private fun <T> withGit(vaultPath: String, block: (Git) -> T): T =
-    Git.open(File(vaultPath)).use(block)
+    Git.open(File(vaultPath)).use { git ->
+      ensureExcludes(git.repository)
+      block(git)
+    }
 
   private fun RepositoryState.isRebasing(): Boolean = name.startsWith("REBASING")
 

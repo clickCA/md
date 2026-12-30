@@ -17,7 +17,7 @@ import {
   type DeviceCodeResponse,
   type NativeGitPort,
   type RepoState,
-} from '@git-notes/core';
+} from '@md/core';
 
 interface RemoteSettingsModalProps {
   git: NativeGitPort;

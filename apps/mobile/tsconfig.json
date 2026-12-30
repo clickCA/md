@@ -2,7 +2,9 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "types": ["react", "react-native"]
+    "jsx": "react-jsx",
+    "jsxImportSource": "nativewind",
+    "types": ["react", "react-native", "nativewind/types"]
   },
   "include": ["index.ts", "App.tsx", "src"]
 }

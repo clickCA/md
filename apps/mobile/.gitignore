@@ -4,3 +4,5 @@ dist/
 web-build/
 expo-env.d.ts
 *.tsbuildinfo
+/android/
+/ios/

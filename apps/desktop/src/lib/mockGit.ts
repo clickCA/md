@@ -1,4 +1,4 @@
-import type { NativeGitPort, RepoState } from '@git-notes/core';
+import type { NativeGitPort, RepoState } from '@md/core';
 
 const SEED_FILES: Record<string, string> = {
   'Welcome.md': `# Welcome

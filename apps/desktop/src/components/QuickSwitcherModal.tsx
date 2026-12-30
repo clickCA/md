@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { CornerDownLeft, FilePlus, FileText, Search, X } from 'lucide-react';
-import type { SearchHit, VaultIndexer } from '@git-notes/core';
+import type { SearchHit, VaultIndexer } from '@md/core';
 
 interface QuickSwitcherModalProps {
   indexer: VaultIndexer;

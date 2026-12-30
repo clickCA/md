@@ -29,7 +29,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm typecheck
-      - run: pnpm --filter @git-notes/desktop build
+      - run: pnpm --filter @md/desktop build
 
   # Compiles the Expo app and the NativeGit JGit module for real.
   # This is the check that cannot run on a machine without an Android SDK.
@@ -56,7 +56,7 @@ jobs:
 
       - name: Expo prebuild (Android)
         working-directory: apps/mobile
-        run: npx expo prebuild --platform android --clean --no-install
+        run: pnpm exec expo prebuild --platform android --clean --no-install
 
       - name: Build debug APK
         working-directory: apps/mobile/android
@@ -90,7 +90,7 @@ jobs:
 
       - name: Expo prebuild (iOS)
         working-directory: apps/mobile
-        run: npx expo prebuild --platform ios --clean --no-install
+        run: pnpm exec expo prebuild --platform ios --clean --no-install
 
       - name: Install CocoaPods dependencies
         working-directory: apps/mobile/ios
@@ -99,8 +99,8 @@ jobs:
       - name: Build simulator app
         working-directory: apps/mobile/ios
         run: |
-          xcodebuild -workspace gitnotes.xcworkspace \
-            -scheme gitnotes -configuration Debug \
+          xcodebuild -workspace md.xcworkspace \
+            -scheme md -configuration Debug \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO build

@@ -1,0 +1,27 @@
+md changelog
+============
+
+Plain-text log of delivered changes. Newest entry first. One block per version;
+never rewrite an older block.
+
+0.1.0-alpha.1 - 2026-12-30
+--------------------------
+- Renamed the product back to md everywhere: workspace packages are @md/*,
+  desktop product/identifier/title are md / com.clickca.md, mobile app id,
+  slug and scheme are com.clickca.md / md, commit identity is md <md@local>.
+- Mobile UI rebuilt on the shared layout: 56px topbar with vault / note
+  breadcrumbs and muted icon actions, sidebar drawer with the 34px brand mark
+  and a footer profile block for vault + sync status, 36px radius-9 file rows
+  with indent guides, 12px panels, 8px buttons and inputs, Inter +
+  JetBrains Mono, system light and dark theme.
+- Reading view for notes: rendered markdown in a serif face, inline local
+  images resolved from the vault, Obsidian-style ![[image]] embeds resolved to
+  their vault path, missing images shown as a labelled placeholder, wikilinks
+  that jump between notes, fenced code with copy.
+- Source control panel: branch card, branch create/switch, fetch, pull,
+  commit & push, changed notes, abort; creating a branch before the first
+  commit no longer fails on an unborn HEAD.
+- Windows native build: long-path-capable CMake pinned on Windows only.
+- Android release builds again (debug and release APK) and is published as
+  the single v0.1.0-alpha.1 pre-release; older alpha.1-alpha.19 releases and
+  tags were removed.

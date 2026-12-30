@@ -1,5 +1,5 @@
 {
-  "name": "@git-notes/core",
+  "name": "@md/core",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "typescript": "^5.8.0",
-    "vitest": "^3.1.0"
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

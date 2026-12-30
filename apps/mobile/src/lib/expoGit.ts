@@ -1,5 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
-import type { CredentialStore, NativeGitPort, RepoState } from '@git-notes/core';
+import type { CredentialStore, NativeGitPort, RepoState } from '@md/core';
 import NativeGit from '../../modules/native-git';
 
 export { NativeGit };

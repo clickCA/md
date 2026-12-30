@@ -114,7 +114,7 @@ public class NativeGitModule: Module {
     AsyncFunction("commitAndPush") { (vaultPath: String, message: String, token: String) -> [String: Any] in
       let repo = try Repository.at(URL(fileURLWithPath: vaultPath)).get()
       let creds = self.credentials(from: token)
-      let sig = Signature(name: "git-notes", email: "notes@local")
+      let sig = Signature(name: "md", email: "md@local")
 
       try repo.add(path: ".").get()
       _ = try? repo.commit(message: message, signature: sig).get()
@@ -162,7 +162,7 @@ public class NativeGitModule: Module {
     AsyncFunction("continueRebaseOrMerge") { (vaultPath: String) -> [String: Any] in
       // Merge-based fallback: commit the resolved index.
       let repo = try Repository.at(URL(fileURLWithPath: vaultPath)).get()
-      let sig = Signature(name: "git-notes", email: "notes@local")
+      let sig = Signature(name: "md", email: "md@local")
       _ = try? repo.commit(message: "Resolve merge conflicts", signature: sig).get()
       return self.repoState(repo)
     }
@@ -200,7 +200,7 @@ public class NativeGitModule: Module {
       }
 
       if initialPush {
-        let sig = Signature(name: "git-notes", email: "notes@local")
+        let sig = Signature(name: "md", email: "md@local")
         try repo.add(path: ".").get()
         _ = try? repo.commit(message: "Initial vault commit", signature: sig).get()
         let remote = try repo.remote(named: "origin").get()

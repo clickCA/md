@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary        = 'Native Git bridge for iOS'
   s.homepage       = 'https://github.com'
   s.license        = 'MIT'
-  s.author         = 'git-notes'
+  s.author         = 'md'
   s.source         = { :git => '' }
   s.platforms      = { :ios => '15.1' }
   s.source_files   = '**/*.{h,m,swift}'
