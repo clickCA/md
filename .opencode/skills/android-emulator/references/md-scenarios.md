@@ -8,11 +8,14 @@ private release key (GitHub Actions secrets) instead of the public debug key; re
 credentials, anonymous `git://` test remotes only); reader links allow only `http(s):`/`mailto:` and images only vault/`http(s):`; the active vault folder name
 persists across launches; JGit is 6.10.1; `allowBackup` is off and `SYSTEM_ALERT_WINDOW` is blocked.
 
-Alpha.5 device pass (pipeline APK `md-0.1.0-alpha.5-android.apk` — compare with the published `.sha256` — on `Pixel_9` 1080×2424, Android 16/API 36):
+Alpha.5 device pass (pipeline APK `md-0.1.0-alpha.5-android.apk`, sha256 `b1b2064beb51c0bd1a205cf76298bbe3235c9358139927fcf3a18e8891202612`, Release run
+`52808430127` on commit `9733624`; on `Pixel_9` 1080×2424, Android 16/API 36):
 - fresh install onboarding (hero icon, ink buttons) → `Connect GitHub account` dialog token-only (no `Continue with GitHub`) → real 401 for `ghp_invalidtoken123`
-  shows the friendly token message → create vault → Welcome `Source control: 1 unsynced` → drawer/Settings (Orange → Violet → Orange, alias swaps
-  `.IconViolet`/`.IconOrange`, relaunch persists) → search tag chips → Source control remote form + `Create & push` invalid-token 401 → Diff → no crash log;
-- the pipeline APK verifies with md's release certificate (not `androiddebugkey`), `versionName 0.1.0-alpha.5`, and the chosen vault folder persists after relaunch.
+  shows the friendly token message → create vault → Welcome `Source control: 1 unsynced` → drawer (file-plus icon on the black `Note` pill) / Settings
+  (Orange → Violet → Orange, alias swaps `.IconViolet`/`.IconOrange`, relaunch persists) → search tag chips → Source control remote form +
+  `Create & push` invalid-token 401 + `Connect & push` http URL rejection → Diff → no crash log;
+- the pipeline APK verifies with md's release certificate (not `androiddebugkey`), `versionName 0.1.0-alpha.5`, `versionCode 10005`, `allowBackup=false`,
+  no `SYSTEM_ALERT_WINDOW`, and the chosen vault folder persists after relaunch.
 
 Alpha.4 device pass (2026-12-30, pipeline APK on `Pixel_9`, plus a local build): onboarding/GitHub dialog 401, vault creation, drawer with monochrome brand
 tile + `Open settings` gear, Settings swatches (Violet → `.IconViolet` → relaunch → Orange → `.IconOrange`), app-drawer icon, dark drawer/Settings, search tag
