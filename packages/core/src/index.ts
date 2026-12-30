@@ -6,3 +6,8 @@ export * from './wikilinks';
 export * from './indexer';
 export * from './asset-gc';
 export * from './onboarding';
+export * from './tags';
+export * from './diff';
+export * from './git-errors';
+export * from './github';
+export * from './vault-paths';

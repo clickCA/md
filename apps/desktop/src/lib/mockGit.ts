@@ -55,6 +55,21 @@ Follow-up next week.
 `,
 };
 
+// The committed (HEAD) version of the demo vault. Alpha differs from the
+// working copy and Inbox is untracked, so the diff viewer has something to
+// show out of the box.
+const HEAD_SEED_FILES: Record<string, string> = { ...SEED_FILES };
+HEAD_SEED_FILES['Projects/Alpha.md'] = `# Alpha
+
+## Goals
+
+- [x] Sketch the folder tree
+- [ ] Wire the slide-over drawer
+
+> Keep the canvas calm: no toolbars while writing.
+`;
+delete HEAD_SEED_FILES['Inbox.md'];
+
 export interface MockGitOptions {
   /** Simulated network latency in ms. */
   latency?: number;
@@ -69,6 +84,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  */
 export function createMockGitPort({ latency = 0 }: MockGitOptions = {}): NativeGitPort {
   const files = new Map<string, string>(Object.entries(SEED_FILES));
+  const headFiles = new Map<string, string>(Object.entries(HEAD_SEED_FILES));
+  const folders = new Set(['Archive', 'Journal', 'Projects', 'Shared']);
   const branches = ['main', 'feature/sync-pill', 'docs/conflict-helpers'];
   let branch = 'main';
   let ahead = 1;
@@ -105,6 +122,17 @@ export function createMockGitPort({ latency = 0 }: MockGitOptions = {}): NativeG
       return [...files.keys()];
     },
 
+    async listFolders() {
+      await wait();
+      return [...folders].sort();
+    },
+
+    async createFolder(path) {
+      await wait();
+      const parts = path.split('/').filter(Boolean);
+      for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
+    },
+
     async readFile(path) {
       await wait();
       const content = files.get(path);
@@ -115,29 +143,71 @@ export function createMockGitPort({ latency = 0 }: MockGitOptions = {}): NativeG
     async writeFile(path, content) {
       await wait();
       files.set(path, content);
+      const parts = path.split('/').filter(Boolean);
+      for (let i = 1; i < parts.length; i++) folders.add(parts.slice(0, i).join('/'));
       markLocal(path);
     },
 
     async deletePath(path) {
       await wait();
-      files.delete(path);
-      changes = changes.filter((change) => change.path !== path);
+      const inside = (candidate: string) =>
+        candidate === path || candidate.startsWith(`${path}/`);
+      for (const key of [...files.keys()]) if (inside(key)) files.delete(key);
+      for (const folder of [...folders]) if (inside(folder)) folders.delete(folder);
+      changes = changes.filter((change) => !inside(change.path));
     },
 
     async renamePath(oldPath, newPath) {
       await wait();
       const content = files.get(oldPath);
-      if (content === undefined) throw new Error(`File not found: ${oldPath}`);
-      files.delete(oldPath);
-      files.set(newPath, content);
-      changes = changes.map((change) =>
-        change.path === oldPath ? { ...change, path: newPath } : change
-      );
+      if (content !== undefined) {
+        files.delete(oldPath);
+        files.set(newPath, content);
+      } else {
+        const inside = (candidate: string) =>
+          candidate === oldPath || candidate.startsWith(`${oldPath}/`);
+        const rewrite = (candidate: string) =>
+          candidate === oldPath ? newPath : `${newPath}${candidate.slice(oldPath.length)}`;
+        for (const folder of [...folders]) {
+          if (inside(folder)) {
+            folders.delete(folder);
+            folders.add(rewrite(folder));
+          }
+        }
+        for (const key of [...files.keys()]) {
+          if (!inside(key)) continue;
+          const value = files.get(key)!;
+          files.delete(key);
+          files.set(rewrite(key), value);
+        }
+      }
+      // Moving a folder also moves any committed files inside it, so the diff
+      // does not pretend every moved note was rewritten.
+      for (const key of [...headFiles.keys()]) {
+        if (key === oldPath || key.startsWith(`${oldPath}/`)) {
+          const value = headFiles.get(key)!;
+          headFiles.delete(key);
+          const rewritten = key === oldPath ? newPath : `${newPath}${key.slice(oldPath.length)}`;
+          headFiles.set(rewritten, value);
+        }
+      }
+      changes = changes.map((change) => {
+        if (change.path === oldPath) return { ...change, path: newPath };
+        if (change.path.startsWith(`${oldPath}/`)) {
+          return { ...change, path: `${newPath}${change.path.slice(oldPath.length)}` };
+        }
+        return change;
+      });
     },
 
     async getRepoState() {
       await wait();
       return state();
+    },
+
+    async readFileAtHead(path) {
+      await wait();
+      return headFiles.get(path) ?? null;
     },
 
     async fetch() {
@@ -154,6 +224,8 @@ export function createMockGitPort({ latency = 0 }: MockGitOptions = {}): NativeG
 
     async commitAndPush(_message) {
       await wait();
+      headFiles.clear();
+      for (const [path, content] of files) headFiles.set(path, content);
       changes = [];
       ahead = 0;
       return state();

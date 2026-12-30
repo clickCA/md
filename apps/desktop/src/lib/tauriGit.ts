@@ -50,12 +50,15 @@ export function createTauriGitPort({ vaultPath, getToken }: TauriGitConfig): Nat
 
   return {
     listAllPaths: () => invoke<string[]>('list_all_paths'),
+    listFolders: () => invoke<string[]>('list_folders'),
     readFile: (path) => invoke<string>('read_file', { path }),
     writeFile: (path, content) => invoke<void>('write_file', { path, content }),
+    createFolder: (path) => invoke<void>('create_folder', { path }),
     deletePath: (path) => invoke<void>('delete_path', { path }),
     renamePath: (oldPath, newPath) => invoke<void>('rename_path', { oldPath, newPath }),
 
     getRepoState: () => invoke<RepoState>('get_repo_state'),
+    readFileAtHead: (path) => invoke<string | null>('read_file_at_head', { relPath: path }),
     fetch: () => invoke<RepoState>('fetch', { token: getToken() }),
     pullRebase: () => invoke<RepoState>('pull_rebase', { token: getToken() }),
     commitAndPush: (message) =>

@@ -1,10 +1,12 @@
 # md — Android test profile
 
-Product-specific facts for testing **md** on the Android emulator. General
-method: `testing-playbook.md`. Helpers: `../scripts/android-emulator.ps1`.
+Product-specific facts for testing **md** on the Android emulator. General method: `testing-playbook.md`. Helpers: `../scripts/android-emulator.ps1`.
 
-Last confirmed against build `91ce93b` / release `v0.1.0-alpha.2` on 2026-12-30.
-Re-check labels and coordinates with `Show-Ui` whenever the UI changes.
+Target build: `v0.1.0-alpha.3` (work in progress on top of `f397cd3`; labels read from source). Last full release baseline: `37259a4` / `v0.1.0-alpha.2` on
+2026-12-30. Partial alpha.3 device checks already passed: GitHelp sections, friendly clone error for a missing `git://` repo, fresh vault `1 unsynced`,
+root + nested folder creation, new note in a folder, autosave flush on immediate New note, invalid (`NUL`) and valid rename, move via MoveDialog, and opening
+the tag dialog. Tag add/remove/filter, diff viewer, remote connect/push, delete confirmation and relaunch persistence still need a full device pass — re-check
+labels/coordinates with `Show-Ui`.
 
 ## Identity
 
@@ -16,262 +18,314 @@ Re-check labels and coordinates with `Show-Ui` whenever the UI changes.
 | Android support | 7.0+ (minSdk 24), portrait only |
 | Test AVD | `Pixel_9`, 1080×2424, 420 dpi, Android 16 (API 36), gesture navigation (`navigation_mode=2`) |
 | Default vault | app documents `/data/user/0/com.clickca.md/files/my-vault` |
+| Hidden paths | `listAllPaths`/`listFolders` skip names starting with `.`; repo state also drops hidden paths |
 
-`App.tsx` contains a placeholder `GITHUB_CLIENT_ID` and reopens the vault only
-when `my-vault/.git` exists. Use `my-vault` as the vault name for persistence
-tests; see Known gaps for what that means for other names.
+`App.tsx` ships a placeholder `GITHUB_CLIENT_ID` (`isGithubOAuthConfigured` false, so GitHub login controls are hidden) and reopens the vault only when
+`my-vault/.git` exists. Use `my-vault` for persistence tests; see Known gaps.
 
 ## Artifacts
 
-- **Release (pipeline)**: `.github/workflows/release.yml`, triggered by pushing
-  a `v*` tag or `workflow_dispatch` with `tag`. It runs tests + typecheck,
-  prebuilds Android, builds `arm64-v8a,x86_64`, publishes
-  `md-<version>-android.apk` + `md-<version>-android.apk.sha256` and notes from
-  `.github/release-notes.md`. The only maintained release is
-  `v0.1.0-alpha.2` (tag on `91ce93b`; asset
-  `md-0.1.0-alpha.2-android.apk`, 51.55 MB, sha256
-  `fe767b67abe1e560473f7d307dfba563aac4a87b292c92723f8a4acb02dca10f`).
-  Always read the current `.sha256` asset instead of trusting this file.
-- **Get the pipeline APK** (do this for release verification):
+- **Release (pipeline)**: `.github/workflows/release.yml`, triggered by a `v*` tag or `workflow_dispatch` with `tag`. Runs tests + typecheck, prebuilds Android,
+  builds `arm64-v8a,x86_64`, publishes `md-<version>-android.apk` + `.sha256` and notes from `.github/release-notes.md`. Current `v0.1.0-alpha.3` replaces
+  `v0.1.0-alpha.2` as the single maintained alpha. No asset hash is hard-coded here — compare the APK with the published `.sha256`.
+- **Get the pipeline APK** (for release verification):
 
   ```powershell
-  $dir = Join-Path $env:TEMP 'opencode\release\alpha2'
+  $dir = Join-Path $env:TEMP 'opencode\release\alpha3'
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
-  gh release download v0.1.0-alpha.2 -R clickCA/md --dir $dir --clobber
-  Get-Content (Join-Path $dir 'md-0.1.0-alpha.2-android.apk.sha256')
-  (Get-FileHash (Join-Path $dir 'md-0.1.0-alpha.2-android.apk') -Algorithm SHA256).Hash.ToLower()
-  $apk = Join-Path $dir 'md-0.1.0-alpha.2-android.apk'
+  gh release download v0.1.0-alpha.3 -R clickCA/md --dir $dir --clobber
+  Get-Content (Join-Path $dir 'md-0.1.0-alpha.3-android.apk.sha256')
+  (Get-FileHash (Join-Path $dir 'md-0.1.0-alpha.3-android.apk') -Algorithm SHA256).Hash.ToLower()
+  $apk = Join-Path $dir 'md-0.1.0-alpha.3-android.apk'
   ```
 
-  The two hashes must match before installing.
-- **Local release build**: `$apk = Build-AndroidApk` (JS bundled, no Metro).
-- **Debug build**: `$apk = Build-AndroidApk -Mode Debug` — only for `run-as`
-  access to app-private files; slower and not the shipped artifact.
-- The release APK is signed with the template's debug keystore and is **not
-  debuggable** (`run-as` fails). `Install-Apk -Fresh` / `-r` both work across
-  local and pipeline builds because the key is the same.
+  The two hashes must match before installing. If `v0.1.0-alpha.3` is not published yet, use `Build-AndroidApk` and re-check the tag before I.
+- **Local release build**: `$apk = Build-AndroidApk` (JS bundled, no Metro). **Debug**: `-Mode Debug` — only for `run-as` access to app-private files; slower,
+  not the shipped artifact.
+- The release APK is signed with the template debug keystore and is **not debuggable** (`run-as` fails). `Install-Apk -Fresh` / `-r` work across local and
+  pipeline builds (same key).
 
 ## State and seeding
 
-- **Fresh onboarding (release):** `Install-Apk -Path $apk -Fresh` then
-  `Start-App -ClearLogs`. Onboarding shows the md brand, "Create new vault"
-  and "Clone from URL…". With the app installed, `adb -s emulator-5554 shell pm
-  clear com.clickca.md` has the same effect.
-- **Create a vault through the UI:** `Tap-Text 'Create new vault'` → dialog
-  "Add vault" → field `Vault name` is prefilled `my-vault` → `Tap-Text 'Create
-  vault'`. Creates `.gitignore`, `.gitattributes`, `Welcome.md` and a local git
-  repo; lands in the workspace with the Welcome note open in reading view.
-  Folder names are lowercased and sanitized to `[a-z0-9-_]` (empty → `my-vault`).
+- **Fresh onboarding (release):** `Install-Apk -Path $apk -Fresh` then `Start-App -ClearLogs`. Shows the md brand, tagline, "Create new vault", "Clone from
+  URL…" and the guide toggle "New to Git or GitHub? Set up syncing". `adb -s emulator-5554 shell pm clear com.clickca.md` has the same effect.
+- **Create a vault through the UI:** `Tap-Text 'Create new vault'` → "Add vault" → `Vault name` prefilled `my-vault` → `Tap-Text 'Create vault'`. Creates hidden
+  `.gitignore`/`.gitattributes`, visible `Welcome.md`, and a local git repo; lands with Welcome open in reading view. Only `Welcome.md` is listed, so the top
+  bar reads `Source control: 1 unsynced` and Welcome's `#ideas` / `#project/alpha` are the tag chips (count 1 each). Vault folder names are lowercased/sanitized
+  to `[a-z0-9-_]` (empty → `my-vault`).
 - **Existing-state relaunch:** `Start-App -ClearLogs` without `-Fresh`.
-- **Seeded fixture vault (debug only):** tar a disposable fixture vault on the
-  host, `adb push` the tar to `/data/local/tmp`, and extract it with
-  `run-as com.clickca.md tar -xf … -C files` so it lands as `files/<name>/`
-  including `.git/`. The `md-test` vault is **private personal data**: never
-  print its file contents, never open `github-recovery-codes.txt`, and never
-  leave its contents in screenshots or logs. For release verification, stick
-  to fresh vaults created through onboarding.
-- **Images in reader tests:** put a small image into the vault (debug
-  `run-as`, e.g. under `assets/`) or reference a small remote/data image; add
-  both a standard `![](<path>)` and an Obsidian embed `![[<file>.png]]` to a
-  note. Confirm they render inline and look at the screenshot.
+- **Seeded fixture vault (debug only):** tar a disposable fixture vault on the host, `adb push` it to `/data/local/tmp`, extract with
+  `run-as com.clickca.md tar -xf … -C files` so it lands as `files/<name>/` incl. `.git/`. The `md-test` vault is **private personal data**: never print its
+  contents, never open `github-recovery-codes.txt`, never leave its contents in screenshots or logs. For release checks, use fresh vaults created through
+  onboarding.
+- **Images in reader tests:** put a small image in the vault (debug `run-as`, e.g. under `assets/`) or reference a small remote/data image; add both
+  `![](<path>)` and an Obsidian embed `![[<file>.png]]` to a note. Confirm they render inline and inspect the screenshot.
 
 ## Screen map and selectors
 
-Selectors below are `accessibilityLabel` values (shown as `[label]` in
-`Show-Ui`) unless marked *text*.
+Selectors are `accessibilityLabel` values (shown as `[label]` in `Show-Ui`) unless marked *text*.
 
 ### Onboarding
 
-- *text*: `md`, `Local-first vault`, tagline, `vaults are stored on this device`.
-- `Create new vault`, `Clone from URL` (visible text `Clone from URL…`).
-- **Add vault** dialog: `Vault name` input (prefilled `my-vault`),
-  `Cancel`, `Create vault` (disabled when the field is blank),
-  `Dismiss dialog` (backdrop).
-- **Clone from URL** dialog: `Git URL` (placeholder
-  `https://github.com/you/notes.git`), `Vault name (optional)`, helper text
-  "saved on this device as `<folder>`", `Generate GitHub code` (disabled until
-  a URL is entered), `Cancel`, `Dismiss dialog`. With the placeholder OAuth
-  client id the device-code request fails visibly in the dialog — that error
-  path is the only clone flow testable today.
+- *text*: `md`, `Local-first vault`, tagline "A local-first markdown vault — plain files on disk, git-backed sync underneath.",
+  `vaults are stored on this device`. Buttons: `Create new vault`, `Clone from URL` (visible `Clone from URL…`).
+- **Git & GitHub guide**: `Toggle Git & GitHub guide: New to Git or GitHub? Set up syncing` (expanded state). Rows: `Toggle help: The 30-second version`,
+  `Toggle help: 1 · Create an empty repository on GitHub`, `Toggle help: 2 · Create an access token`, `Toggle help: 3 · Clone an existing repository` (connect
+  mode: `Toggle help: 3 · Connect this local vault`), `Toggle help: Everyday sync`; one section open at a time. Link buttons: `Open github.com/new`,
+  `Open Create a token with the repo scope`, `Open Manage your GitHub tokens`, `Open GitHub getting-started guide` (open the system browser).
+- **Add vault** dialog: title *text* `Add vault`, label *text* `vault name`, input `Vault name` (prefilled `my-vault`, placeholder `My notes`), helper "A local
+  Git repository is created in this folder on your device. You can push it to GitHub later from Source control.", `Cancel`, `Create vault` (disabled
+  blank/busy), `Dismiss dialog` (backdrop), inline error text.
+- **Clone from URL** dialog: title *text* `Clone from URL`, `Git URL` (placeholder `https://github.com/you/notes.git`), `Access token` (label *text*
+  `access token`; placeholder `ghp_… or github_pat_…`; secure; helper "Optional for public repositories. Private repositories need a token with `repo`
+  access."), `Create a GitHub token` (visible `Create a token on GitHub`; opens browser), `Vault name (optional)` (label *text* `vault name (optional)`,
+  placeholder `owner-repo` or derived), helper *text* `saved on this device as <folder>`, `Cancel`, `Clone repository` (disabled blank URL/busy),
+  `Dismiss dialog`, inline error.
+- Only with a real `GITHUB_CLIENT_ID`: `Use Access token` / `Use GitHub login` selector. In GitHub-login mode: helper text, primary `Generate GitHub code`,
+  device-code view (`Cancel clone`, `Device code <code>`, `Copy code`, `Open GitHub verification`, *text* `Waiting for approval, then cloning…`). With the
+  placeholder id the selector and device-code view are absent (`Clone repository` is always the primary).
+- Clone validation errors (in-dialog): `Enter your GitHub repository HTTPS URL first.`;
+  `That doesn’t look like a repository URL. Copy the HTTPS URL from GitHub, like https://github.com/you/notes.git.` Git failures use
+  `friendlyGitError(err, "clone")`.
 
 ### Workspace shell
 
-- Top bar (64 dp): `Open drawer`; note title *text* (falls back to the vault
-  name when no note is open); `Source control: <status>` where status is
-  `Synced`, `<N> unsynced` or `Conflict`; `Edit note` (in reading view) or
-  `Reading view` (in editor); `New note`.
-- Unsynced badge: small count text (e.g. `3`) near the sync icon; verify the
-  `Source control: N unsynced` label and the badge in a screenshot.
-- Empty state: *text* `No note open. Every note is a plain markdown file in
-  your vault.`, `<N> files in this vault`, and a second `New note` button.
-- Error banner: `Dismiss error` plus the message *text*.
+- Top bar (64 dp): `Open drawer`; note title *text* (falls back to the vault name when no note is open); `Source control: <status>` with status `Synced`,
+  `<N> unsynced` or `Conflict`; `Edit note` (reading view) or `Reading view` (editor); `New note`. Unsynced badge is a small count (e.g. `1`, `3`) on the sync
+  icon.
+- The pill/badge count is `changes.length` (uncommitted working-tree changes) only: a clean tree reads `Synced` even when relation is `no remote` or `ahead N`;
+  `Conflict` comes from `hasConflicts`.
+- Empty state: *text* `No note open. Every note is a plain markdown file in your vault.`, `<N> files in this vault` (visible notes only), second `New note`
+  button. Error banner (below top bar): `Dismiss error` + friendly *text*.
 
 ### Drawer
 
-- Scrim: `Close drawer`.
-- Brand: *text* `md`, `Local-first vault`; search input `Search notes`
-  (placeholder `Search notes`), clear button `Clear search`; section label
-  *text* `Files`.
-- `New note` (drawer header — ambiguous label, same as top bar and empty
-  state), `Collapse folders`.
-- Tree rows: `Toggle folder <path>` (with expanded state),
-  `Open note <path>`. Note rows show the name without `.md`.
-- Search: `Open search result <path>`, `Create note <query>`.
-- Footer: `Sync: <status>` with vault name *text* and status line
-  `<status> · Git sync`; opens Source control.
-- Only the default vault (`my-vault`) is listed; there is no vault switcher.
+- Scrim `Close drawer`; brand *text* `md`, `Local-first vault`; input `Search notes` (placeholder `Search notes`), `Clear search`.
+- **Tags** (only when the vault has tags): heading *text* `Tags`, `Toggle tags list` (expanded state); chips `Filter by tag #<tag>` (selected state, count
+  *text*, e.g. `#ideas 1`); tapping toggles the filter.
+- **Files** header: *text* `Files`; `New folder`, `New note` (same label as top bar), `Collapse folders`.
+- Active filter banner: *text* `Tagged #<tag> · <N> note(s)` + `Clear tag filter`; no matches → *text* `No notes with this tag.`
+- Tree rows: `Toggle folder <path>` (expanded state), `Open note <path>`, and `More actions for <path>` (⋯ button on every row). Empty folders stay visible;
+  note rows drop `.md`.
+- Search: `Open search result <path>`, `Create note <query>`; no hits → *text* `No matches.` Footer: `Sync: <status>` + vault name *text* and status line
+  `<status> · Git sync`; opens Source control. Only `my-vault` auto-reopens.
+
+### Dialogs (workspace)
+
+`DialogShell` wraps every dialog in `KeyboardAvoidingView` with a centred card and a `Dismiss dialog` backdrop; rows are buttons labelled by their text.
+
+- **Entry actions** (`More actions for <path>`): title *text* `Folder “<name>”` or `Note “<name>”`; folder rows `New note here`, `New folder here`, `Rename`,
+  `Move`, `Delete`, `Cancel`; note rows `Edit tags` (instead of the two "here" rows), `Rename`, `Move`, `Delete`, `Cancel`.
+- **Name dialog**: new folder title `New folder` or `New folder in “<parent>”`, label/input `Folder name` (placeholder `Projects`), `Create folder`; rename
+  titles `Rename folder` (`Folder name`) / `Rename note` (`Note name`, initial without `.md`, placeholder `Name`), `Rename`; `Cancel`; inline error; primary
+  disabled blank/busy.
+- **Move dialog**: title *text* `Move “<name>”`; *text* `Choose a destination folder`; `Move to vault root` (only when inside a folder), `Move to <folder>`,
+  `Cancel move` (visible `Cancel`); inline error; no targets: *text* `There are no other folders yet. Create a folder first, then move this here.`
+- **Tag editor**: title *text* `Tags`, note title; empty hint *text* `No tags on this note yet. Add one below — for example ideas or project/alpha.`; rows
+  `#<tag>` + `Remove tag <tag>` (disabled while busy); label *text* `add tag`, input `New tag` (placeholder `ideas or project/alpha`), helper "Tags are saved as
+  #tag at the end of the note, so they travel with your Markdown files."; `Add tag` (disabled blank/busy; stays open after adding), `Cancel`.
+- **Inline errors**: `Enter a name first.`, `Names cannot start with a dot (.) — hidden files are reserved.`, `Names cannot contain “/” or “\”.`,
+  `Names cannot contain < > : " | ? * or control characters.`, `That name is reserved by Windows (CON, PRN, AUX, NUL, COM1–9, LPT1–9). Choose another name.`; new-folder collision
+  `A note or folder named “<name>” already exists here.`; rename collision `Something named “<name>” already exists here.` (notes include `.md`); tag
+  `That isn’t a valid tag. Use letters, numbers, “_”, “-” or “/” — for example ideas or project/alpha.` and `#<tag> is already on this note.`
+- **Delete confirmation** (native Android Alert): title `Delete folder “<name>”?` or `Delete note “<name>”?`; buttons `Cancel`, `Delete`.
 
 ### Editor and reader
 
-- Editor: `Note content` (placeholder `Start writing…`), `Reading view`
-  toggle in the top bar. New note (`New note`) creates `Untitled.md`
-  (then `Untitled 2.md`, …) containing `# Untitled`, opens it straight in
-  editor mode. Typing autosaves.
-- Reader: title is the file name without `.md`; markdown is rendered in the
-  serif face with JetBrains Mono code. Empty note shows *text* `This note is
-  empty. Tap the pencil to start writing.`
-- Inline images/embeds render inside the reader; a missing image shows
-  `Image not found — <alt/label>`. Remote/data images pass through.
-- Wiki-links `[[Target]]` open the resolved note; an unresolved link shows a
-  notice `Note not found: <target>` with `Dismiss notice`. External links open
-  the system browser.
-- *text* `Reading view` is only an accessibility label; the visible control is
-  an icon.
+- Editor: `Note content` (placeholder `Start writing…`), `Reading view` in the top bar. `New note` creates `Untitled.md` (then `Untitled 2.md`, …; inside a
+  folder `Untitled.md` there; folder-name collisions skipped) containing `# Untitled`, opens straight in editor. Typing autosaves (~500 ms).
+- Reader: title is the file name without `.md`; markdown renders in serif with JetBrains Mono code. Empty note: *text*
+  `This note is empty. Tap the pencil to start writing.`
+- Tag row under the title: `Filter by tag #<tag>` chips (tap = set filter and open drawer) and `Manage tags for this note` (visible `Edit tags` when the note
+  has tags, else `Add tags`).
+- Inline images/embeds render; a missing image shows `Image not found · <alt/label>`. Wiki-links `[[Target]]` open the resolved note; unresolved shows
+  `Note not found: <target>` with `Dismiss notice`; external links open the browser. `Reading view` / `Edit note` are labels; controls are icons.
 
 ### Source control (`GitPanel`, full-screen modal)
 
 - `Back`, title *text* `Source control`, `Refresh git state`.
-- Summary: current branch, relation (`no remote`, ahead/behind…), remote URL or
-  *text* `No remote yet. Attach one to sync across devices.`, and
-  `<N> uncommitted changes` / `Working tree clean`.
-- `New branch` / `Cancel new branch`, `New branch name` input (placeholder
-  `new-branch-name`), `Create branch` (text `Create`). Branch rows:
-  `Current branch <name>` or `Switch to branch <name>`.
-- `Fetch`, `Pull (<N>)`.
-- `Commit message` input (placeholder `Note update summary...`),
-  `Commit and push <N> changes` (text `Commit & Push (<N>)`), disabled while
-  busy or when conflicts exist. *text* `Resolve conflicted notes before
-  pushing.` when conflicted.
-- `Open changed note <path>` rows showing status code `M`/`U`/`C`;
-  `Abort rebase or merge` when a conflict is in progress; `Dismiss error`.
-- There is no "attach remote" control on mobile. A freshly created local vault
-  shows `no remote`; `Fetch` / pull / push on it surface an error in the panel.
+- Summary: branch; relation *text* `no remote`, `in-sync`, `ahead N`, `behind N` or `diverged`; remote URL or *text*
+  `No remote yet. Connect a GitHub repository to sync across devices.`; `<N> uncommitted change(s)` or *text* `Working tree clean`; `Connect GitHub remote` (no
+  remote) or `Change remote URL` (visible `Change remote`).
+- Error banner: `Dismiss error` + friendly message *text*.
+- **Remote form** (inline when open): title *text* `Connect a GitHub remote` or `Change remote repository`; `Remote URL` (label *text* `repository HTTPS URL`,
+  placeholder `https://github.com/you/notes.git`), `GitHub access token` (label *text* `access token (needed to push, and for private repos)` or
+  `access token (leave blank to keep the saved token)`; placeholder `ghp_… or github_pat_…`); checkbox `Commit and push my notes now` (visible
+  `Commit & push my notes now`, checked by default, new remote only); inline error; `Cancel remote setup` (visible `Cancel`); primary `Connect and push` (new
+  remote + checkbox on; visible `Connect & push`) or `Save remote`; busy *text* `Working…`; guide `Toggle Git & GitHub guide: How do I create a repo or token?`.
+- Branches: `New branch` / `Cancel new branch`, `New branch name` (placeholder `new-branch-name`), `Create branch` (visible `Create`); rows
+  `Current branch <name>` (current) or `Switch to branch <name>`. Switching with uncommitted changes opens Alert `Uncommitted changes` ("…will stash your
+  uncommitted changes. Switch anyway?") with `Cancel`, `Switch`.
+- `Fetch`, `Pull (<N>)` (N = behind count). Commit: `Commit message` (placeholder `Note update summary...`; empty sends "Mobile note update"),
+  `Commit and push <N> changes` (visible `Commit & Push (<N>)`), disabled busy or conflicts; *text* `Resolve conflicted notes before pushing.` when conflicted.
+- Changed notes: *text* `Changed notes`, hint `tap to view diff`; rows `View changes in <path>` with status `M`/`U`/`C`; tapping opens **Diff** (not the note);
+  empty card *text* `Working tree clean`; `Abort rebase or merge` (visible `Abort rebase / merge`) during a conflict. Guide:
+  `Toggle Git & GitHub guide: How syncing works & GitHub setup`.
+
+### Diff (`DiffViewer`, inside Source control)
+
+- Header: `Back to changed notes` (visible `Changes`), title *text* `Diff`, `Open note` (label and visible text).
+- Card: path *text*; status badge *text* `New` (U), `Modified` (M) or `Conflict` (C) — **no `Deleted` badge**; subtitle *text*
+  `New note — not in the last commit yet.`, `Working file compared with the last commit.`, `Conflicted — working file compared with the last commit.` or
+  `Deleted note — compared with the last commit.`; stats *text* `+<N> added` and `−<N> removed` (Unicode minus; shown when any line changed).
+- Body: `Loading changes…`; error card + `Retry loading diff` (visible `Try again`); *text* `No line changes since the last commit.`; rows show old line no. |
+  new line no. | `+`, `−` or blank | text; gap rows *text* `⋯ <N> unchanged line(s)`.
+- Error copy: *text* `Couldn’t load the previous version of this note from Git history, so the diff isn’t available.` or
+  `Couldn’t read this note to build a diff. Pull the latest changes and try again.`
 
 ### Conflict resolver (in the workspace when a note has conflict hunks)
 
-- Banner *text* `Two versions of this note conflict. Choose which version to
-  keep for each section.`
-- Per hunk: *text* `This device (<label>)`, `Remote (<label>)`; buttons
-  `Keep local for this section`, `Keep remote for this section`,
-  `Both for this section`; resolved segments show *text* `Resolved — <choice>`.
+- Banner *text* `Two versions of this note conflict. Choose which version to keep for each section.`
+- Per hunk: *text* `This device (<label>)`, `Remote (<label>)`; buttons `Keep local for this section`, `Keep remote for this section`, `Both for this section`;
+  resolved segments show *text* `Resolved — <choice>`.
 
 ## Coordinates (Pixel_9, 1080×2424, px)
 
-Prefer labels; use these when a label is ambiguous (multiple `New note`) or a
-tap gets dropped during an animation.
+Prefer labels; use these when a label is ambiguous (multiple `New note`) or a tap gets dropped during an animation. Measured on alpha.2 — re-measure with
+`Show-Ui` after alpha.3 layout changes.
 
 | Control | x, y | Notes |
 |---|---|---|
 | Top bar: hamburger / sync / edit-read / new note | 64,214 · 795,214 · 905,214 · 1016,214 | measured with sync badge and edit toggle visible |
-| Onboarding: Create new vault button | 540,1246 | when dialog closed |
+| Onboarding: Create new vault button | 540,1246 | alpha.2 measurement; guide sits below |
 | Add vault dialog: Create vault | 761,1381 | after typing a name |
 | Drawer search field | near top of panel | use label `Search notes` |
-| Drawer tree rows | — | labels; long trees need a scroll swipe first |
-
-Re-measure with `Show-Ui` after layout changes; coordinates are the fallback,
-not the primary selector.
+| Drawer tree rows | — | labels; row ⋯ button is at the right edge |
+| Long trees / dialogs | — | scroll first; labels over coordinates |
 
 ## Gestures (gesture navigation)
 
 | Gesture | Command | Expected |
 |---|---|---|
-| Pull drawer open from the left edge (bottom 200 dp zone, excluded from system back) | `Swipe 2 2050 520 2050 280` | drawer slides open; `Close drawer` appears |
+| Pull drawer open from the left edge (bottom 200 dp, excluded from back) | `Swipe 2 2050 520 2050 280` | drawer slides open; `Close drawer` appears |
 | Pull drawer open starting inside the edge (mid-height) | `Swipe 80 1200 580 1200 280` | drawer opens |
 | Close drawer by dragging panel/scrim left | `Swipe 500 1200 30 1200 250` | drawer closes; `Close drawer` gone |
 | Close drawer by tapping the scrim | `Tap-Text 'Close drawer'` | drawer closes |
 | System back gesture (right edge) with drawer open | `Swipe 1075 1200 650 1200 250` | drawer closes; `Get-ForegroundPackage` stays `com.clickca.md` |
-| System back gesture with Source control open | same swipe | modal closes; app stays foreground |
+| System back gesture with Source control open | same swipe | Diff→list→close, or close modal; app stays foreground |
 | Negative: tiny slow edge drag | `Swipe 2 2050 60 2050 1200` | drawer stays closed |
 | Negative: mid-screen rightward drag | `Swipe 500 1300 900 1300 280` | drawer stays closed |
 
-Opening the drawer while editing must dismiss the keyboard and the native
-cursor-handle popup; blur is handled in `MobileWorkspace` (`editorRef.blur()`
-when `drawerOpen || gitOpen`). Drag gestures and system back handling live in
-`AppDrawer.tsx` / `native-gesture`.
+Opening the drawer while editing must dismiss the keyboard and native cursor-handle popup; blur is in `MobileWorkspace` (`editorRef.blur()` when
+`drawerOpen || gitOpen`). Drag gestures and system back handling live in `AppDrawer.tsx` / `native-gesture`.
+
+**Device quirks:** release cold start can take >5 s after `Start-App`; wait for `Open drawer` / `Source control` label before tapping (don't assume immediate
+foreground). `Press-Back` exits the app when the keyboard is not shown; check `adb -s emulator-5554 shell dumpsys input_method | grep mInputShown` before
+`Press-Back`, or use in-app `Cancel`/`Back`/backdrop and system back gestures. Dialogs use `KeyboardAvoidingView`; confirm inputs, errors and buttons clear the
+IME.
 
 ## Scenario checklist
 
-Use this as the starting matrix for any md release or feature change. Add a
-row with steps, observed assertion, screenshot name and pass/fail/not-verified.
+Use this as the starting matrix for any md release or feature change. Add a row with steps, observed assertion, screenshot name and pass/fail/not-verified.
+Unchecked boxes below are **not yet verified on `v0.1.0-alpha.3`**.
 
 ### A. Fresh install and onboarding
 
-- [ ] A1 Fresh install (`-Fresh`) → onboarding appears (no stale workspace),
-      fonts loaded and centred text not clipped; screenshot.
-- [ ] A2 `Create new vault` → dialog opens; blank name disables `Create vault`,
-      `Cancel` and backdrop `Dismiss dialog` close it.
-- [ ] A3 Create `my-vault` → workspace with Welcome note open in reading view;
-      top bar title `Welcome`, sync status `3 unsynced` (or expected count),
-      badge visible; screenshot.
-- [ ] A4 Welcome note shows the current copy (`Open Source control to connect…`),
-      rendered markdown, lists inline.
-- [ ] A5 `Clone from URL` → empty URL keeps `Generate GitHub code` disabled;
-      with a URL and placeholder OAuth id an error appears in the dialog;
-      dismiss and cancel work.
-- [ ] A6 Back handled cleanly on onboarding/dialogs (app does not crash).
+- [ ] A1 Fresh install (`-Fresh`) → onboarding appears (no stale workspace), fonts loaded, centred text not clipped, guide toggle below buttons; screenshot.
+- [ ] A2 `Create new vault` → dialog opens; blank name disables `Create vault`; `Cancel` and backdrop `Dismiss dialog` close it.
+- [ ] A3 Create `my-vault` → Welcome open in reading view; title `Welcome`; `Source control: 1 unsynced` (only `Welcome.md`; `.gitignore`/`.gitattributes`
+      hidden), badge `1`; drawer footer `Sync: 1 unsynced` / `1 unsynced · Git sync`; tree shows only Welcome; screenshot.
+- [ ] A4 Welcome note shows current copy: headings/lists with `[[` links, "Add #ideas or #project/alpha…", "Use the ⋯ menu … rename, move or delete", `assets/`
+      images, and the bullet "Open Source control to connect a Git remote or switch branches" (note copy, not an onboarding step); rendered markdown, lists
+      inline; reader chips `Filter by tag #ideas` and `Filter by tag #project/alpha` + `Manage tags for this note` (visible `Edit tags`). Source yields both
+      chips; verify on device.
+- [ ] A5 Git guide: `Toggle Git & GitHub guide: New to Git or GitHub? Set up syncing` expands; sections `The 30-second version`,
+      `1 · Create an empty repository on GitHub`, `2 · Create an access token`, `3 · Clone an existing repository`, `Everyday sync`; opening one closes the
+      other; `Open github.com/new`, `Open Create a token with the repo scope`, `Open Manage your GitHub tokens`, `Open GitHub getting-started guide` open the
+      browser; toggle collapses cleanly.
+- [ ] A6 `Clone from URL` → `Clone repository` disabled while URL blank; `not-a-url` → inline "That doesn’t look like a repository URL…"; no
+      `Use GitHub login`/`Generate GitHub code` with placeholder id; `Create a GitHub token` opens browser; `Vault name (optional)` updates
+      `saved on this device as <folder>`; `Cancel`/`Dismiss dialog` close and clear the error; usable with keyboard open.
+- [ ] A7 Clone failure copy (local daemon, see `docs/LOCAL_GIT_DAEMON.md`): `git://10.0.2.2:9418/missing.git` + empty token → in-dialog "Repository not found,
+      or the server isn’t sharing it…"; daemon stopped → "Couldn't reach GitHub. Check your internet connection and that the repository URL is correct, then try
+      again."; GitHub HTTPS with bad token → sign-in message; none contain `Exception`, `org.eclipse`, `java.`, stack traces.
+- [ ] A8 Back handled cleanly on onboarding/dialogs (no crash); when the keyboard is hidden Back may exit the app — check `mInputShown` first.
 
 ### B. Workspace shell and top bar
 
-- [ ] B1 Top bar layout: title, icon-only sync state, edit/read toggle, new
-      note; 44 dp targets, no crowding/overlap (light + dark screenshots).
-- [ ] B2 Sync icon states: green check `Synced` / amber upload + count badge
-      `<N> unsynced` / red cross `Conflict`; label matches `Source control: …`.
-- [ ] B3 Empty state (no note open): copy, file count, `New note` action.
+- [ ] B1 Top bar layout: title, icon-only sync state, edit/read toggle, new note; 44 dp targets, no crowding/overlap (light + dark screenshots).
+- [ ] B2 Sync icon states: green check `Synced` / amber upload + count badge `<N> unsynced` / red cross `Conflict`; label matches `Source control: …`. Pill
+      ignores `ahead`/`no remote` (see Known gaps).
+- [ ] B3 Empty state (no note open): copy, `<N> files in this vault` (visible notes only; `1 file` on a fresh vault), `New note` action.
 - [ ] B4 Switch notes from drawer; title, mode and content update.
-- [ ] B5 Drawer layout: brand, search, Files header, tree, footer vault name
-      and status; vault name is not duplicated in the top bar.
+- [ ] B5 Drawer layout: brand, search, Tags section (`Tags`, `Toggle tags list`, `Filter by tag #<tag>` chips), Files header (`New folder`, `New note`,
+      `Collapse folders`), tree rows with `More actions for <path>`, footer vault name and `Sync: …`; vault name not in top bar.
 
 ### C. Notes: create, edit, persist
 
-- [ ] C1 `New note` (top bar) creates `Untitled.md`, opens editor with
-      `# Untitled`; title shows `Untitled`; unsynced count rises.
-- [ ] C2 Type/append with `Type-Text`; `Reading view` renders the new text;
-      `Edit note` returns to editor with content intact.
+- [ ] C1 `New note` (top bar) creates `Untitled.md`, opens editor with `# Untitled`; title shows `Untitled`; unsynced count rises (1 → 2).
+- [ ] C2 Type/append with `Type-Text`; `Reading view` renders the new text; `Edit note` returns to editor with content intact.
 - [ ] C3 Create a second note → `Untitled 2.md`; open both from drawer.
 - [ ] C4 Autosave: edit, switch to another note, switch back; edits are kept.
-- [ ] C5 Persistence: force-stop + `Start-App -ClearLogs` → vault reopens
-      (`my-vault`), notes and unsynced count survive.
+- [ ] C5 Persistence: force-stop + `Start-App -ClearLogs` → vault reopens (`my-vault`), notes and unsynced count survive; hidden dotfiles still absent from the
+      tree.
 - [ ] C6 Reinstall over (`Install-Apk -Path $apk -r`) preserves data.
-- [ ] C7 Special characters (`& < > ' " ( )` etc.) typed via `Type-Text`
-      arrive intact; non-ASCII requires seeded fixture (not `Type-Text`).
+- [ ] C7 Special characters (`& < > ' " ( )` etc.) typed via `Type-Text` arrive intact; non-ASCII requires seeded fixture (not `Type-Text`).
 - [ ] C8 Empty note shows the empty-note hint in reading view.
+- [ ] C9 Autosave race — New note: type an append marker, then immediately tap `New note` (well under 500 ms) → the first note keeps the marker when reopened;
+      the new note does not contain it.
+- [ ] C10 Autosave race — switch note: type a marker then immediately open the drawer and `Open note <other>` → both notes have their own latest text.
+- [ ] C11 Autosave race — rename/delete: type a marker then immediately open `More actions for <path>` → `Rename` (or `Delete` + confirm) → renamed note keeps
+      the marker and old path is gone; deleted note stays deleted (tree, Source control + `Refresh git state`, relaunch — no ghost file). Deleting another note
+      preserves the active note's edit.
+- [ ] C12 Autosave race — tag edit: type a marker then immediately `Manage tags for this note` / `Edit tags` and add `race` → marker intact and `#race` appended
+      at the end; removing the tag keeps the marker.
 
 ### D. Reader and content
 
-- [ ] D1 Markdown: headings, bold/italic, lists, task lists, blockquotes,
-      inline code, fenced code, tables, horizontal rule; inspect screenshot.
+- [ ] D1 Markdown: headings, bold/italic, lists, task lists, blockquotes, inline code, fenced code, tables, horizontal rule; inspect screenshot.
 - [ ] D2 Inline image `![](assets/...)` renders and keeps aspect ratio.
-- [ ] D3 Obsidian embed `![[file.png]]` renders; missing embed/file shows
-      `Image not found — …`.
-- [ ] D4 Wiki-link to an existing note opens it; unresolved link shows
-      `Note not found: …` with dismiss; external link opens browser.
-- [ ] D5 Long note scrolls smoothly; reader padding and title spacing are
-      correct at the end of the note.
-- [ ] D6 Backlinks/notice UI if present in the current build (check
-      `NoteReader`/`indexer` state before marking not verified).
+- [ ] D3 Obsidian embed `![[file.png]]` renders; missing embed/file shows `Image not found · <alt/label>` (middle dot, not an em dash).
+- [ ] D4 Wiki-link to an existing note opens it; unresolved link shows `Note not found: …` with dismiss; external link opens browser.
+- [ ] D5 Long note scrolls smoothly; reader padding and title spacing are correct at the end.
+- [ ] D6 Backlinks/notice UI if present in the current build (check `NoteReader`/`indexer` state before marking not verified).
 - [ ] D7 Dark and light reading themes: contrast, code blocks, tables, links.
 
-### E. Drawer search and tree
+### E. Drawer: search, tree, folders, tags
 
-- [ ] E1 Type in `Search notes` → results appear; tapping opens the note and
-      closes the drawer.
-- [ ] E2 No-hit query offers `Create note <query>`; creating from search opens
-      the new note.
+- [ ] E1 Type in `Search notes` → results appear; tapping opens the note and closes the drawer.
+- [ ] E2 No-hit query offers `Create note <query>`; creating from search opens the new note.
 - [ ] E3 `Clear search` restores the tree.
-- [ ] E4 Folders expand/collapse (`Toggle folder <path>`,
-      `Collapse folders`); nested notes open.
-- [ ] E5 Folder management (new folder, rename/move, delete) — **not
-      implemented yet**; do not mark verified until the feature exists.
+- [ ] E4 Folders expand/collapse (`Toggle folder <path>`, `Collapse folders`); nested notes open; row ⋯ buttons are present.
+- [ ] E5 Create root folder: `New folder` → title `New folder`; `Create folder` disabled blank; create `Projects` → `Toggle folder Projects` appears (empty
+      folder stays visible), file and unsynced counts unchanged; expand/collapse works; `Cancel`/backdrop create nothing.
+- [ ] E6 Nested folder: `More actions for Projects` → sheet `Folder “Projects”`; `New folder here` → title `New folder in “Projects”`; create `Alpha` → nested
+      row appears and parent auto-expands.
+- [ ] E7 New note here: `More actions for Projects` → `New note here` → drawer closes, `Projects/Untitled.md` is created with `# Untitled` and opens in editor;
+      repeat → `Projects/Untitled 2.md`; root `New note` still creates root `Untitled.md`.
+- [ ] E8 Rename note + folder: note sheet shows `Note “<name>”` and rows `Edit tags`, `Rename`, `Move`, `Delete`, `Cancel` (no "here" rows); `Rename` →
+      `Rename note` / `Note name` prefilled without `.md` / `Rename` → title and active path update, content/tags intact, old row gone. Folder `Rename` →
+      `Rename folder` / `Folder name` → child paths follow, open child stays open.
+- [ ] E9 Move note + folder: `Move` → `Move “<name>”`, `Choose a destination folder`; root entries list folders only; a nested note also offers
+      `Move to vault root` (not its current parent); moving updates the active path and content; moving a folder omits itself and its descendants;
+      `Cancel`/`Cancel move` changes nothing. With no other folders the empty-target hint appears.
+- [ ] E10 Delete cancel + confirm: note `Delete` → Alert `Delete note “<name>”?` with `Cancel`/`Delete`; `Cancel` keeps it; `Delete` removes it (uncommitted
+      message warns it cannot be recovered from Git), selection falls to the next visible note or empty state. Folder `Delete` → Alert `Delete folder “<name>”?`
+      (mentions note count inside); confirm removes children, clears expansion, no stale rows; Source control count updates.
+- [ ] E11 Collision + invalid names: create `Projects` again → inline `A note or folder named “Projects” already exists here.`; rename to an existing sibling →
+      `Something named “<name>” already exists here.`; `.hidden`, `a/b`, `bad?`, `CON`, trailing dot/space and >120 chars each show their inline message; dialog
+      stays open with error visible above the IME; blank keeps the primary disabled.
+- [ ] E12 Hidden files/folders not listed: fresh vault tree shows no `.gitignore`, `.gitattributes`, `.app-cache`; with a debug fixture containing `.secret.md`,
+      `.obsidian/`, `.hidden/note.md`, none appear in tree, search, tags, move targets or Source control changes.
+- [ ] E13 Move targets exclude invalid destinations: with visible `A`, `B`, nested `A/Inner`, a colliding name and hidden `.secret/` (fixture), moving `A`
+      offers `B` but not `A`, `A/Inner`, `.secret` or colliding targets; moving `A/Inner` offers root and `B`; root entries never show `Move to vault root`.
+- [ ] E14 Persistence after relaunch: empty folder, nested folder/note, rename and move survive force-stop + `Start-App -ClearLogs`; tree lists them after
+      expanding (expansion resets); first visible note reopens; unsynced count matches changes.
+- [ ] E15 Reader add tags: note without tags shows `Manage tags for this note` (visible `Add tags`) → `Tags` dialog (empty hint, `New tag` input, `Add tag`
+      disabled blank, `Cancel`/`Dismiss dialog`); add `ideas` → `#ideas` row appears, dialog stays open, reader chip `Filter by tag #ideas` and `Edit tags`
+      appear, drawer shows `#ideas` count 1; note ends with a `#ideas` line (verify in editor).
+- [ ] E16 Nested + typed tags: add `Project/Alpha` → normalized `project/alpha` (`#project/alpha` row/chips, no separate `project` tag); `#Work` → `work`; type
+      `#frombody` into a note, let it autosave (or reopen the note), then switch to reading view → chip and drawer entry appear; `# heading`, `#123`, and tags
+      inside code fences/inline code do not appear.
+- [ ] E17 Duplicate/invalid tags: adding `ideas` or `#IDEAS` → inline `#ideas is already on this note.` (input retained); `bad tag`, `#123`, `!!` and a 65-char
+      tag → invalid-tag message; `Add tag`/remove disabled while busy; dialog remains usable; dismiss/reopen clears input and error.
+- [ ] E18 Remove tag: note with a marker line, fenced code containing `#ideas`, inline code `` `#ideas` ``, and another tag → `Remove tag ideas` drops only the
+      real tag (row + chip gone); marker, prose, code fence, inline code and other tags remain; removing `project/alpha` does not touch a separate `#project`
+      tag; changes persist after relaunch.
+- [ ] E19 Filter from reader + drawer: reader chip `Filter by tag #project/alpha` opens the drawer with banner `Tagged #project/alpha · N note(s)` and only
+      matching notes (no folders); drawer chip toggles the filter; `Clear tag filter` restores the full tree/folders; `Toggle tags list` collapses/expands
+      chips; `New note` clears the filter; search works while filtered and `Clear search` returns to the filtered tree; selected chip state visible in
+      screenshots.
 
 ### F. Gestures, overlays and keyboard
 
@@ -280,75 +334,107 @@ row with steps, observed assertion, screenshot name and pass/fail/not-verified.
 - [ ] F3 Drag panel/scrim left closes drawer; settle state is fully closed.
 - [ ] F4 Scrim tap (`Close drawer`) closes drawer.
 - [ ] F5 System back gesture closes drawer, app stays foreground.
-- [ ] F6 System back gesture closes Source control modal, app stays foreground.
-- [ ] F7 Opening drawer/panel while editing dismisses the keyboard and no
-      cursor handle floats over the drawer.
+- [ ] F6 System back gesture: Diff → Source control list → closes modal, app stays foreground.
+- [ ] F7 Opening drawer/panel while editing dismisses the keyboard and no cursor handle floats over the drawer.
 - [ ] F8 Negative gestures: tiny slow edge drag and mid-screen drag do nothing.
-- [ ] F9 Taps on drawer rows still work (gesture handlers do not swallow taps).
-- [ ] F10 `New note`/`Edit note`/`Reading view`/sync buttons all respond at
-      their measured targets (no dead zones after top-bar changes).
+- [ ] F9 Taps on drawer rows and ⋯ buttons still work (gesture handlers do not swallow taps).
+- [ ] F10 `New note`/`Edit note`/`Reading view`/sync buttons all respond at their measured targets (no dead zones after top-bar changes).
+- [ ] F11 Keyboard-open dialogs (`New folder`, `Rename`, `Tags`, clone): card avoids the IME, error text and primary button stay reachable, backdrop
+      `Dismiss dialog` still works.
 
 ### G. Source control
 
 - [ ] G1 Open from top-bar sync icon and from drawer footer (`Sync: …`).
-- [ ] G2 Local-only state: `no remote`, `No remote yet…`, changed notes list,
-      `Commit & Push (N)` count matches changes.
-- [ ] G3 Commit on a local-only vault: succeeds locally or reports a clear
-      error; working tree/state updates truthfully (verify before release).
-- [ ] G4 Branch: `New branch` → enter name → `Create branch`; branch appears and
-      becomes current; switching branches (`Switch to branch <name>`) works;
-      empty branch name cannot be submitted.
-- [ ] G5 `Fetch` / pull with no network (airplane mode) → readable error
-      banner, `Dismiss error` clears it; recover after restoring network.
-- [ ] G6 Open changed note from the panel → closes panel and loads note.
-- [ ] G7 Real remote push/pull after cloning requires a real OAuth client id
-      (see Known gaps); fixture/remote testing only with a debug build and a
-      prepared repository.
-- [ ] G8 Conflict: red `Conflict` state, `Resolve conflicted notes before
-      pushing.`, `Abort rebase or merge`; resolver choices update the note.
-      (UI path still needs an end-to-end device run — mark not verified until
-      exercised.)
+- [ ] G2 Local-only state: `no remote`, `No remote yet. Connect a GitHub repository to sync across devices.`, `Connect GitHub remote`, `1 uncommitted change`
+      (`Welcome.md`), `View changes in Welcome.md` with `U`, `Commit & Push (1)`, `Fetch`, `Pull (0)`.
+- [ ] G3 Commit on local-only vault: `Commit & Push (1)` with empty message commits locally, push is skipped; panel shows `Working tree clean`, relation
+      `no remote`, empty changed card; top bar flips to `Source control: Synced` (pill counts uncommitted changes only — confirm intended). `Fetch`/`Pull` here
+      shows a friendly not-connected error with `Dismiss error` (verify copy).
+- [ ] G4 Branch: `New branch` → `New branch name` → `Create branch` becomes current (`Current branch <name>`, text `current`); `Switch to branch <name>` works;
+      with uncommitted changes Alert `Uncommitted changes` → `Cancel`/`Switch` (stash); empty name disables `Create branch`; duplicate → friendly "already
+      exists" copy; invalid name → friendly branch-name copy.
+- [ ] G5 Network/offline errors: airplane mode `Fetch`/`Pull` → readable banner (`Couldn't reach GitHub…` or fetch/pull fallback) + `Dismiss error`; clears and
+      recovers after restoring network.
+- [ ] G6 Changed rows open Diff: `View changes in <path>` opens Diff, not the note; `Back to changed notes` returns with state intact; `Open note` on an
+      existing note closes Source control and loads it; system back from Diff returns to the list, from the list closes.
+- [ ] G7 Remote form + guides: `Connect GitHub remote` opens the inline form (`Connect a GitHub remote`, `Remote URL`, `GitHub access token`, checked
+      `Commit and push my notes now`); blank URL submit → `Enter the repository HTTPS URL first.`; `not-a-url` → URL validation copy; `Cancel remote setup`
+      closes without attaching; form guide toggle works. With an existing remote `Change remote URL` → `Change remote repository` (no checkbox, primary
+      `Save remote`). Panel guide `Toggle Git & GitHub guide: How syncing works & GitHub setup` expands connect steps (one section at a time).
+- [ ] G8 Connect local vault via `git://` + initial push: daemon with `--enable=receive-pack` (see `docs/LOCAL_GIT_DAEMON.md`); `Connect GitHub remote` →
+      `git://10.0.2.2:9418/<repo>.git`, empty token, checkbox on, `Connect and push` → form closes; summary shows URL, `in-sync`, `Working tree clean`; bare
+      repo `main` has a commit with `Welcome.md`; top bar `Synced`. With checkbox off (`Save remote`) only origin is attached and local changes stay
+      uncommitted.
+- [ ] G9 Initial push with existing commits + uncommitted notes: local vault with an earlier local commit (G3) plus a new uncommitted note → connect to a fresh
+      empty bare remote with checkbox on → earlier commit and newer uncommitted notes are all on remote `main`; tree clean, `in-sync`. (Unit/compile-only path
+      so far.)
+- [ ] G10 Failed initial connect + token rollback (needs real GitHub HTTPS repo + PAT): on a local vault with no remote, keep `Commit and push my notes now`
+      checked and connect with a wrong token → initial push fails with the friendly sign-in/write-access error inline (no class names), form stays open;
+      `Cancel remote setup` clears the field. The rejected token is not kept: with no previous token it is cleared; with a previous saved token (e.g. from an
+      earlier clone on the device) the previous token still works for `Pull` / `Commit & Push`. If no real GitHub repo/token is available, mark not verified.
+      (`Change remote` / `Save remote` on an existing remote only rewrites origin — no push, no token check.)
+- [ ] G11 Clone from `git://` daemon: `Clone from URL` → `git://10.0.2.2:9418/<repo>.git`, empty token, vault name `my-vault` (so it auto-reopens) →
+      `Clone repository` → workspace opens a cloned note; `Source control: Synced`; panel shows `git://…`, branch `main`, `in-sync`, `Change remote`; tree
+      matches remote. Earlier device run verified clone + `Synced`; re-verify on alpha.3.
+- [ ] G12 Commit & push to daemon: edit note, optionally type `Note update summary...`, `Commit & Push (<N>)` → commit appears on bare remote `main`; panel
+      `in-sync`, `Working tree clean`, top bar `Synced`. Earlier run verified the commit on remote `main`.
+- [ ] G13 Ahead-1 retry with receive-pack disabled: daemon with upload-pack only; edit + `Commit & Push` → local commit created, push fails; banner shows
+      read-only copy mentioning `--enable=receive-pack` and no `Exception`/`org.eclipse`/`java.`; `Dismiss error` / `Refresh git state` → summary `ahead 1` (top
+      bar can still read `Synced` because tree is clean); restart daemon with `--enable=receive-pack`, `Commit & Push (0)` → succeeds, `in-sync`. Earlier run
+      verified local commit, `ahead 1`, error and retry.
+- [ ] G14 Friendly JGit error matrix (`packages/core/src/git-errors.ts`): clone of missing repo, clone/fetch with daemon down, push to read-only daemon, wrong
+      GitHub token, invalid URL, non-fast-forward (two clones, remote moved on) → plain-language copy (read-only mentions `--enable=receive-pack`; auth says
+      GitHub rejected the sign-in/token; missing repo "Repository not found, or the server isn’t sharing it."; unreachable "Couldn't reach GitHub…";
+      non-fast-forward "The remote has changes this device doesn’t have yet. Pull first, then commit and push again."); no `Exception`, `org.eclipse`, `java.`,
+      stack traces.
+- [ ] G15 New-note diff: untracked note → `View changes in <path>` → `New` badge, `New note — not in the last commit yet.`, `+N added`, `−0 removed`; every row
+      `+` with new line numbers starting at 1 and blank old numbers.
+- [ ] G16 Modified committed note diff: commit a multi-line note, edit a line, add a line and change a distant line → `Modified` badge,
+      `Working file compared with the last commit.`, stats match; `−` row shows old line number, `+` row shows new line number, context rows show both; distant
+      edits show gap `⋯ <N> unchanged line(s)`; screenshot light/dark.
+- [ ] G17 Deleted committed note diff: delete a committed note via row menu + `Delete` → changed row `View changes in <path>` still shows `M`; diff badge
+      `Modified` + subtitle `Deleted note — compared with the last commit.`, `+0 added`, `−N removed`, only `−` rows. `Open note` on the deleted path closes the
+      panel and shows a friendly workspace error banner (verify), no crash.
+- [ ] G18 Diff empty/error states: no-change case shows `No line changes since the last commit.`; loading shows `Loading changes…`; error card shows unavailable
+      copy + `Retry loading diff` (`Try again`) and never fakes an all-new diff. Android may not reproduce the error path (iOS template does: no
+      `readFileAtHead`); mark not verified if unexercised.
+- [ ] G19 Autosave flush before Git: type a marker, immediately open Source control and `Commit & Push` → marker is in the pushed commit;
+      `View changes in <path>` once the edit has autosaved shows the latest text.
+- [ ] G20 Conflict: red `Conflict` state, `Resolve conflicted notes before pushing.`, `Abort rebase or merge`; resolver choices update the note. (UI path still
+      needs a device run — mark not verified until exercised.)
 
 ### H. System states and lifecycle
 
-- [ ] H1 Dark mode toggle while app is running (`Set-DarkMode $true`/`$false`):
-      workspace, drawer, Source control, dialogs, onboarding all legible.
-- [ ] H2 Font scale 1.3 (`Set-FontScale 1.3`, relaunch, restore `1.0`): no
-      clipped onboarding/top-bar/drawer text; controls still reachable.
-- [ ] H3 Background → foreground (`KEYCODE_HOME`, relaunch from recents or
-      `Start-App` without clear) keeps state.
-- [ ] H4 Orientation is locked portrait (rotate emulator; layout does not
-      break).
-- [ ] H5 Fresh vs upgrade install: `-Fresh` returns to onboarding; `-r` keeps
-      the vault and opens the workspace.
-- [ ] H6 Launch time and no crash (`Get-CrashLog` empty) on cold start.
+- [ ] H1 Dark mode toggle while running (`Set-DarkMode $true`/`$false`): workspace, drawer, Source control, Diff, dialogs, onboarding all legible.
+- [ ] H2 Font scale 1.3 (`Set-FontScale 1.3`, relaunch, restore `1.0`): no clipped onboarding/top-bar/drawer/dialog text; controls still reachable.
+- [ ] H3 Background → foreground (`KEYCODE_HOME`, relaunch from recents or `Start-App` without clear) keeps state.
+- [ ] H4 Orientation is locked portrait (rotate emulator; layout does not break).
+- [ ] H5 Fresh vs upgrade install: `-Fresh` returns to onboarding; `-r` keeps the vault and opens the workspace.
+- [ ] H6 Launch time and no crash (`Get-CrashLog` empty) on cold start; allow >5 s after `Start-App` and wait for `Open drawer` / `Source control:`.
 
 ### I. Release artifact (pipeline) verification
 
 - [ ] I1 Release workflow run for the tag is green (build + publish).
-- [ ] I2 `gh release view` shows expected assets; `.sha256` matches the
-      downloaded APK and release notes show the real hash.
-- [ ] I3 Install the downloaded APK (`-Fresh`), launch, onboarding renders.
-- [ ] I4 Smoke: create vault → top bar/title/badge → open drawer (button and
-      edge swipe) → create/edit note → reading view → Source control opens and
-      closes with back gesture → `Get-CrashLog` empty.
+- [ ] I2 `gh release view` shows expected assets; `.sha256` matches the downloaded APK and release notes show the real hash.
+- [ ] I3 Install the downloaded APK (`-Fresh`), launch, onboarding renders (incl. guide toggle, `Create new vault`, `Clone from URL`).
+- [ ] I4 Smoke: create vault → title/`1 unsynced` → open drawer (button and edge swipe) with Tags/Files headers → create folder + note → editor and reading view
+      → reader tag chip → Source control → `View changes in …` → Diff → `Back to changed notes` → close with back gesture → `Get-CrashLog` empty.
 - [ ] I5 Screenshot of the release build workspace and drawer for the record.
 - [ ] I6 Report release URL, run id, commit, tag, asset size and sha256.
 
-## Known gaps and limitations (as of `v0.1.0-alpha.2`)
+## Known gaps and limitations (as of `v0.1.0-alpha.3`)
 
-- **Folder management is not implemented.** Folders render in the tree when
-  files exist under them (and search/reader work), but there is no UI to create,
-  rename, move or delete folders or notes.
-- **Only `my-vault` reopens on relaunch.** Root checks `my-vault/.git`
-  specifically; a vault created with another name works for that session but
-  is not auto-opened after a force-stop. Use `my-vault` in persistence tests.
-- **No attach-remote UI on mobile.** Local-only vaults cannot be linked to a
-  remote from Source control; remote features require cloning, and the GitHub
-  device flow needs a real `GITHUB_CLIENT_ID` (currently a placeholder).
-- **Conflict resolver E2E** is covered by core unit tests but has not been
-  driven end-to-end on the device here.
-- **Release signing** uses the template debug keystore; fine for alpha
-  sideloads, not for store upload. Release builds are not debuggable.
-- **iOS** is still a template; **desktop** bundles are not part of the release.
-- **Portrait only**, no tablet-specific layout.
+- **New alpha.3 features are not yet device-verified.** Folder management, note tags/filtering, diff viewer, Git/GitHub guide, PAT clone, remote connect form
+  and friendly errors exist in source (unit/typecheck coverage); run the E/G/A/F items on device before checking them off.
+- **Only `my-vault` reopens on relaunch.** Root checks `my-vault/.git` specifically; a vault created or cloned with another name works for that session but is
+  not auto-opened after a force-stop. Use `my-vault` in persistence tests.
+- **GitHub device flow needs a real `GITHUB_CLIENT_ID`.** With the placeholder the PAT clone path is used (works for public repos and `git://` daemons; private
+  HTTPS repos need a PAT with `repo` access).
+- **Top-bar sync pill counts uncommitted changes only.** It reads `Synced` when the tree is clean even if relation is `no remote` or `ahead N` (e.g. after a
+  failed push or local-only commit); Source control shows the real relation.
+- **Conflict resolver E2E** is covered by core unit tests but not yet driven end-to-end on device. **Initial-push with existing commits** and **token rollback
+  on failed connect** are unit/compile-only until exercised against a real remote.
+- **iOS** is still a template: the pinned SwiftGit2 lacks `readFileAtHead` (tracked-note diffs show a clear unavailable message) and rebase; **desktop** bundles
+  are not part of the release.
+- **Release signing** uses the template debug keystore; fine for alpha sideloads, not for store upload. Release builds are not debuggable. **Portrait only**, no
+  tablet-specific layout.

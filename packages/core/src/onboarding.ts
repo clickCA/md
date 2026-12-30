@@ -21,6 +21,8 @@ export const WELCOME_NOTE = [
   '',
   'Your notes live as plain Markdown files on your device.',
   '- Type `[[` to link notes together',
+  '- Add #ideas or #project/alpha to group notes across folders',
+  '- Use the ⋯ menu on any note or folder to rename, move or delete it',
   '- Attach images and keep them in `assets/`',
   '- Open Source control to connect a Git remote or switch branches',
   '',
@@ -57,6 +59,17 @@ export class VaultOnboardingController {
     );
     await this.credentials.saveToken(token);
     await this.actions.cloneRepo(repoUrl.trim(), targetPath, token);
+  }
+
+  /**
+   * Clones with a pasted personal access token (or none for public repos).
+   * The token is saved to the credential store only after the clone succeeds.
+   */
+  async cloneRepository(repoUrl: string, targetPath: string, token: string): Promise<void> {
+    const trimmedUrl = repoUrl.trim();
+    const trimmedToken = token.trim();
+    await this.actions.cloneRepo(trimmedUrl, targetPath, trimmedToken);
+    if (trimmedToken) await this.credentials.saveToken(trimmedToken);
   }
 
   async createLocalVault(targetPath: string): Promise<void> {

@@ -4,6 +4,44 @@ md changelog
 Plain-text log of delivered changes. Newest entry first. One block per version;
 never rewrite an older block.
 
+0.1.0-alpha.3 - 2026-12-30
+--------------------------
+- Folder management: create folders (at the vault root or inside a folder via
+  a tree row's ⋯ menu), create notes in folders, rename, move and delete notes
+  and folders. Names are validated for Windows/macOS/Android/iOS portability
+  (including Windows reserved device names), collisions are checked case-
+  insensitively, hidden dotfiles/folders are excluded from the tree, search
+  and move targets, and empty folders stay visible.
+- Note tag management: inline #tag and #parent/child tags plus YAML
+  frontmatter tags; tag chips in the reading view; a Tags section in the
+  drawer with note counts and filtering; add/remove tags from the reader or a
+  note's ⋯ menu. Removing a tag only rewrites that tag occurrence and leaves
+  code blocks, hard breaks and unrelated whitespace untouched.
+- Diff viewer: every changed note in Source control opens a line-by-line diff
+  against HEAD (new, modified, deleted and conflicted files) with added/removed
+  stats, line numbers and collapsed context gaps; "Open note" jumps to the note.
+- Git & GitHub onboarding: collapsible in-app guide on onboarding and in
+  Source control; clone via HTTPS + personal access token (token is stored only
+  after a successful clone; optional for git:// test remotes); GitHub
+  device-flow login remains available once a real GITHUB_CLIENT_ID is set.
+- Connect a local vault to a remote: inline "Connect GitHub remote" form in
+  Source control with URL, token and optional "Commit & push my notes now";
+  failed attempts keep the previous token. "Commit & push my notes now" now
+  commits newer uncommitted notes even when the vault already has commits.
+- Friendly Git errors: central friendlyGitError mapping replaces raw JGit/git2
+  exceptions (auth, not found, network, non-fast-forward, read-only/daemon
+  push disabled, branch names, empty remote, vault name) with plain-language
+  steps; no Java class names or stack traces in the UI.
+- Autosave safety: pending edits are flushed before switching notes, tag
+  edits, rename/move/delete and Git actions; file writes are serialized so an
+  in-flight autosave cannot overwrite or recreate files. Diff loading surfaces
+  read failures instead of mislabelling a tracked note as new.
+- Docs: docs/FEATURES.md (feature map and roadmap for the note-taking app)
+  and docs/LOCAL_GIT_DAEMON.md (local git:// hosting on Windows for emulator
+  and LAN testing, addressing 10.0.2.2 vs LAN/VPN 10.x, and enterprise
+  network security guidance).
+- Replaces v0.1.0-alpha.2 as the single maintained alpha release.
+
 0.1.0-alpha.2 - 2026-12-30
 --------------------------
 - Sidebar gestures: swipe in from the left edge to pull the drawer open, drag

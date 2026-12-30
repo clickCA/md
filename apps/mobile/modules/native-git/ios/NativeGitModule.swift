@@ -27,7 +27,9 @@ public class NativeGitModule: Module {
           entry.indexToWorkDir?.newFile?.path
           ?? entry.headToIndex?.newFile?.path
           ?? ""
-        if path.isEmpty || path.hasPrefix(".app-cache") { continue }
+        if path.isEmpty || path.split(separator: "/").contains(where: { $0.hasPrefix(".") }) {
+          continue
+        }
 
         if entry.status.contains(.conflicted) {
           hasConflicts = true

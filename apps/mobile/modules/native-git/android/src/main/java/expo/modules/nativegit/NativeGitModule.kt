@@ -12,7 +12,9 @@ import org.eclipse.jgit.lib.PersonIdent
 import org.eclipse.jgit.lib.RefUpdate
 import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.lib.RepositoryState
+import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.transport.RefSpec
+import org.eclipse.jgit.treewalk.TreeWalk
 import org.eclipse.jgit.transport.URIish
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
 import java.io.File
@@ -23,6 +25,23 @@ class NativeGitModule : Module() {
 
     AsyncFunction("getRepoState") { vaultPath: String ->
       withGit(vaultPath) { git -> repoState(git) }
+    }
+
+    // Last committed version of one file, used by the mobile diff viewer.
+    // Returns null for untracked files or a repository with no commits yet.
+    AsyncFunction("readFileAtHead") { vaultPath: String, relPath: String ->
+      withGit(vaultPath) { git ->
+        val repo = git.repository
+        val headId = repo.resolve(Constants.HEAD) ?: return@withGit null
+        val treeId = RevWalk(repo).use { walk -> walk.parseTree(headId) }
+          ?: return@withGit null
+        val treeWalk = TreeWalk.forPath(repo, relPath, treeId)
+          ?: return@withGit null
+        treeWalk.use { walk ->
+          val bytes = repo.open(walk.getObjectId(0), Constants.OBJ_BLOB).cachedBytes
+          String(bytes, Charsets.UTF_8)
+        }
+      }
     }
 
     AsyncFunction("fetch") { vaultPath: String, token: String ->
@@ -172,9 +191,19 @@ class NativeGitModule : Module() {
         }
 
         if (initialPush) {
-          if (repo.resolve("HEAD") == null) {
-            git.add().addFilepattern(".").call()
+          // "Commit & push my notes now" must include uncommitted notes even
+          // when the vault already has earlier commits, not just a first commit.
+          val hasHead = repo.resolve(Constants.HEAD) != null
+          git.add().addFilepattern(".").call()
+          if (hasHead) {
+            git.add().setUpdate(true).addFilepattern(".").call()
+            git.reset().addPath(".app-cache/vault-index.json").call()
+          }
+          val dirty = git.status().call().hasUncommittedChanges()
+          if (!hasHead) {
             commit(git, "Initial vault commit")
+          } else if (dirty) {
+            commit(git, "Update notes")
           }
 
           val branch = repo.branch ?: "main"
@@ -272,7 +301,9 @@ class NativeGitModule : Module() {
 
     val seen = linkedMapOf<String, String>()
     fun record(path: String, code: String) {
-      if (path.startsWith(".app-cache")) return
+      // Hidden files (.gitignore, .gitattributes, .app-cache, .DS_Store, …) are
+      // not notes: keep them out of the change badge, changed list and diffs.
+      if (path.split('/').any { it.startsWith(".") }) return
       val previous = seen[path]
       seen[path] = when {
         previous == "C" || code == "C" -> "C"

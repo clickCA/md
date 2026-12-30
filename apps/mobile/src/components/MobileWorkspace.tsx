@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   BackHandler,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -12,10 +14,12 @@ import {
 
 import { Directory, Paths } from "expo-file-system";
 // Solar Icons (Linear), the same set and weight the groundwork shell uses.
+import { AddFolderIcon } from "@solar-icons/react-native/linear/add-folder";
 import { AddIcon } from "@solar-icons/react-native/linear/add";
 import { AltArrowRightIcon } from "@solar-icons/react-native/linear/alt-arrow-right";
 import { BookIcon } from "@solar-icons/react-native/linear/book";
 import { CloseCircleIcon } from "@solar-icons/react-native/linear/close-circle";
+import { CloseIcon } from "@solar-icons/react-native/linear/close";
 import { CloudCheckIcon } from "@solar-icons/react-native/linear/cloud-check";
 import { CloudCrossIcon } from "@solar-icons/react-native/linear/cloud-cross";
 import { CloudUploadIcon } from "@solar-icons/react-native/linear/cloud-upload";
@@ -28,14 +32,31 @@ import { Notebook2Icon } from "@solar-icons/react-native/linear/notebook-2";
 import { PenIcon } from "@solar-icons/react-native/linear/pen";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  addTagToContent,
+  availableMoveTargets,
   buildObsidianTree,
   compileResolvedMarkdown,
+  ensureNoteExtension,
+  extractTags,
+  friendlyGitError,
+  hasPathCollision,
   hasUnresolvedConflicts,
+  joinVaultPath,
+  nameOf,
+  nextUntitledNotePath,
+  normalizeTag,
+  parentOf,
   parseConflictedMarkdown,
+  removeTagFromContent,
+  replacePathPrefix,
   resolveConflict,
+  validateEntryName,
   VaultIndexer,
   type ChangeStatus,
+  type CredentialStore,
   type DocumentSegment,
+  type FileNode,
+  type GitErrorContext,
   type NativeGitPort,
   type RepoState,
 } from "@md/core";
@@ -43,23 +64,54 @@ import {
 import { useTheme } from "../theme/ThemeProvider";
 import { AppDrawer, useDrawerGesture } from "./AppDrawer";
 import { ConflictResolver, type ConflictChoice } from "./ConflictResolver";
+import type { GitDiffData } from "./DiffViewer";
 import { GitPanel } from "./GitPanel";
 import { NoteReader } from "./NoteReader";
 import { NoteTree, SearchHits } from "./NoteTree";
+import {
+  EntryActionsDialog,
+  MoveDialog,
+  NameDialog,
+  TagEditorDialog,
+  type EntryAction,
+} from "./VaultDialogs";
 
-const errorMessage = (err: unknown): string =>
-  err instanceof Error ? err.message : String(err);
+const errorMessage = (err: unknown): string => friendlyGitError(err, "generic");
+
+const firstVisibleNote = (allPaths: string[]): string => {
+  // Prefer the first real note: skip dotfiles and hidden folders such as
+  // Syncthing's `.DS_Store.conflict-*.md` copies.
+  const notes = allPaths.filter((path) => path.toLowerCase().endsWith(".md"));
+  return (
+    notes.find((path) => !path.split("/").some((part) => part.startsWith("."))) ??
+    notes[0] ??
+    ""
+  );
+};
+
+type DialogState =
+  | { kind: "new-folder"; parent: string }
+  | { kind: "rename"; path: string; isFolder: boolean }
+  | { kind: "move"; path: string; isFolder: boolean }
+  | { kind: "tags" }
+  | null;
 
 interface MobileWorkspaceProps {
   git: NativeGitPort;
+  credentials: CredentialStore;
   vaultName?: string;
 }
 
-export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspaceProps) {
+export function MobileWorkspace({
+  git,
+  credentials,
+  vaultName = "my-vault",
+}: MobileWorkspaceProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
   const [paths, setPaths] = useState<string[]>([]);
+  const [folders, setFolders] = useState<string[]>([]);
   const [repoState, setRepoState] = useState<RepoState | null>(null);
   const [activePath, setActivePath] = useState("");
   const [content, setContent] = useState("");
@@ -68,13 +120,27 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [tagsOpen, setTagsOpen] = useState(true);
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [tagVersion, setTagVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [remoteUrl, setRemoteUrl] = useState<string | null>(null);
   const [mode, setMode] = useState<"read" | "edit">("read");
 
+  const [selectedNode, setSelectedNode] = useState<FileNode | null>(null);
+  const [dialog, setDialog] = useState<DialogState>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [dialogBusy, setDialogBusy] = useState(false);
+
   const savedContent = useRef("");
+  const contentRef = useRef("");
+  const activePathRef = useRef("");
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Serialises file writes so an in-flight autosave can never land after a tag
+  // edit, rename, move, delete or Git action.
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const editorRef = useRef<TextInputInstance>(null);
   // 0 = sidebar closed, 1 = open; shared by the drawer and the edge-swipe gesture.
   const drawerProgress = useRef(new Animated.Value(0)).current;
@@ -90,27 +156,98 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
     [vaultName],
   );
 
-  const refresh = useCallback(async () => {
-    const [nextPaths, nextState] = await Promise.all([
+  const loadVault = useCallback(async () => {
+    const [nextPaths, nextFolders, nextState] = await Promise.all([
       git.listAllPaths(),
+      git.listFolders(),
       git.getRepoState(),
     ]);
     setPaths(nextPaths);
+    setFolders(nextFolders);
     setRepoState(nextState);
+    return { paths: nextPaths, folders: nextFolders, state: nextState };
   }, [git]);
+
+  const refresh = useCallback(async () => {
+    try {
+      await loadVault();
+      await indexer.syncIndex();
+      setTagVersion((value) => value + 1);
+    } catch (err) {
+      setError(friendlyGitError(err, "generic"));
+    }
+  }, [loadVault, indexer]);
+
+  const cancelPendingSave = useCallback(() => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+  }, []);
+
+  const persistNote = useCallback(
+    (path: string, text: string): Promise<void> => {
+      const run = async () => {
+        await git.writeFile(path, text);
+        await indexer.updateSingleNote(path, text);
+        if (activePathRef.current === path) {
+          savedContent.current = text;
+          setRepoState(await git.getRepoState());
+        }
+        setTagVersion((value) => value + 1);
+      };
+      const next = saveChainRef.current.then(run, run);
+      saveChainRef.current = next.catch(() => {});
+      return next;
+    },
+    [git, indexer],
+  );
+
+  const applyLoadedNote = useCallback(
+    (path: string, text: string, nextSegments: DocumentSegment[]) => {
+      activePathRef.current = path;
+      contentRef.current = text;
+      savedContent.current = text;
+      setActivePath(path);
+      setContent(text);
+      setSegments(nextSegments);
+    },
+    [],
+  );
+
+  const clearActiveNote = useCallback(() => {
+    activePathRef.current = "";
+    contentRef.current = "";
+    savedContent.current = "";
+    setActivePath("");
+    setContent("");
+    setSegments([]);
+  }, []);
+
+  const flushActiveSave = useCallback(async () => {
+    cancelPendingSave();
+    const path = activePathRef.current;
+    const text = contentRef.current;
+    if (!path || text === savedContent.current) {
+      await saveChainRef.current;
+      return;
+    }
+    await persistNote(path, text);
+  }, [cancelPendingSave, persistNote]);
 
   const openFile = useCallback(
     async (path: string) => {
       try {
+        // Never drop a debounced edit when switching notes.
+        await flushActiveSave();
         const [text, state] = await Promise.all([
           git.readFile(path),
           git.getRepoState(),
         ]);
         setRepoState(state);
-        savedContent.current = text;
-        setActivePath(path);
-        setContent(text);
-        setSegments(
+        applyLoadedNote(
+          path,
+          text,
           state.changes.some(
             (change) => change.path === path && change.status === "C",
           )
@@ -122,50 +259,53 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
         setError(errorMessage(err));
       }
     },
-    [git],
+    [applyLoadedNote, flushActiveSave, git],
   );
 
   useEffect(() => {
     void (async () => {
       try {
-        const [nextPaths, nextState] = await Promise.all([
-          git.listAllPaths(),
-          git.getRepoState(),
-        ]);
-        setPaths(nextPaths);
-        setRepoState(nextState);
+        const { paths: nextPaths, state: nextState } = await loadVault();
         await indexer.syncIndex();
-        // Prefer the first real note: skip dotfiles and hidden folders such as
-        // Syncthing's `.DS_Store.conflict-*.md` copies.
-        const notes = nextPaths.filter((path) => path.toLowerCase().endsWith(".md"));
-        const firstNote =
-          notes.find((path) => !path.split("/").some((part) => part.startsWith("."))) ?? notes[0];
-        if (firstNote) await openFile(firstNote);
+        setTagVersion((value) => value + 1);
+        const first = firstVisibleNote(nextPaths);
+        if (first) await openFile(first);
+        else if (nextState.changes.some((change) => change.status === "C")) {
+          setError("A note has conflicts. Open it from the drawer to resolve them.");
+        }
       } catch (err) {
         setError(errorMessage(err));
       } finally {
         setLoading(false);
       }
     })();
-  }, [git, openFile, indexer]);
+  }, [git, loadVault, openFile, indexer]);
 
-  // Debounced autosave.
-  useEffect(() => {
-    if (!activePath || content === savedContent.current) return;
-    const timer = setTimeout(() => {
-      void (async () => {
-        try {
-          await git.writeFile(activePath, content);
-          savedContent.current = content;
-          await indexer.updateSingleNote(activePath, content);
-          setRepoState(await git.getRepoState());
-        } catch (err) {
-          setError(errorMessage(err));
-        }
-      })();
+  // Debounced autosave, scheduled directly from editor input so every direct
+  // write path can cancel the timer synchronously.
+  const scheduleSave = useCallback(() => {
+    cancelPendingSave();
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      const path = activePathRef.current;
+      const text = contentRef.current;
+      if (!path || text === savedContent.current) return;
+      void persistNote(path, text).catch((err) => {
+        setError(errorMessage(err));
+      });
     }, 500);
-    return () => clearTimeout(timer);
-  }, [content, activePath, git, indexer]);
+  }, [cancelPendingSave, persistNote]);
+
+  const handleEditorChange = useCallback(
+    (text: string) => {
+      contentRef.current = text;
+      setContent(text);
+      scheduleSave();
+    },
+    [scheduleSave],
+  );
+
+  useEffect(() => cancelPendingSave, [cancelPendingSave]);
 
   // Opening an overlay while the editor is focused leaves the keyboard (and its
   // native cursor handle popup, which draws above the drawer) on screen. Blur
@@ -209,42 +349,123 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
     return map;
   }, [repoState]);
 
-  const tree = useMemo(() => buildObsidianTree(paths, statusMap), [paths, statusMap]);
+  const allTags = useMemo(
+    () => indexer.getAllTags(),
+    // `tagVersion` and `paths` re-run this after indexing; the indexer is not React state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [indexer, tagVersion, paths],
+  );
+  const activeTagFilter =
+    tagFilter && allTags.some((entry) => entry.tag === tagFilter) ? tagFilter : null;
+  const visiblePaths = useMemo(() => {
+    if (!activeTagFilter) return paths;
+    return paths.filter(
+      (path) =>
+        path.toLowerCase().endsWith(".md") &&
+        indexer.getTagsForNote(path).includes(activeTagFilter),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paths, activeTagFilter, indexer, tagVersion]);
+  const tree = useMemo(
+    () => buildObsidianTree(visiblePaths, statusMap, activeTagFilter ? [] : folders),
+    [visiblePaths, statusMap, activeTagFilter, folders, tagVersion],
+  );
+  const visibleNoteCount = useMemo(
+    () => visiblePaths.filter((path) => path.toLowerCase().endsWith(".md")).length,
+    [visiblePaths],
+  );
+  const activeTags = useMemo(
+    () => (activePath ? indexer.getTagsForNote(activePath) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [indexer, activePath, tagVersion, content],
+  );
+  const moveTargets = useMemo(
+    () =>
+      dialog?.kind === "move"
+        ? availableMoveTargets(dialog.path, folders, [...paths, ...folders])
+        : [],
+    [dialog, folders, paths],
+  );
+
+  useEffect(() => {
+    if (tagFilter && !allTags.some((entry) => entry.tag === tagFilter)) {
+      setTagFilter(null);
+    }
+  }, [tagFilter, allTags]);
+
   const searching = query.trim() !== "";
   const hits = useMemo(
     () => (searching ? indexer.search(query, 20) : []),
     // `paths` re-runs the query after a vault refresh; the indexer map is not React state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, searching, indexer, activePath, paths],
+    [query, searching, indexer, activePath, paths, tagVersion],
   );
   const hasConflictHunks = segments.length > 0;
 
-  const runRepoAction = async (action: () => Promise<RepoState>) => {
+  const closeDialog = () => {
+    setDialog(null);
+    setDialogError(null);
+    setDialogBusy(false);
+  };
+
+  const runRepoAction = async (
+    action: () => Promise<RepoState>,
+    context: GitErrorContext = "generic",
+  ) => {
     setBusy(true);
     try {
-      setRepoState(await action());
-      setPaths(await git.listAllPaths());
+      // Persist pending typing before stash/commit/checkout/pull can run.
+      await flushActiveSave();
+      const nextState = await action();
+      setRepoState(nextState);
+      const [nextPaths, nextFolders] = await Promise.all([
+        git.listAllPaths(),
+        git.listFolders(),
+      ]);
+      setPaths(nextPaths);
+      setFolders(nextFolders);
+      await indexer.syncIndex();
+      setTagVersion((value) => value + 1);
       setError(null);
+
+      // Refresh the open note after pull / checkout / push (it may now carry
+      // conflicts or new content), or fall back to another note if it vanished.
+      const current = activePathRef.current;
+      if (current && nextPaths.includes(current)) {
+        await openFile(current);
+      } else {
+        const fallback = firstVisibleNote(nextPaths);
+        if (fallback) {
+          await openFile(fallback);
+        } else {
+          clearActiveNote();
+        }
+      }
     } catch (err) {
-      setError(errorMessage(err));
+      setError(friendlyGitError(err, context));
     } finally {
       setBusy(false);
     }
   };
 
+  const openCreatedNote = async (folder: string) => {
+    await flushActiveSave();
+    // Folders can share a file's name (e.g. an empty `Untitled.md` folder), so
+    // avoid both when picking the new note's path.
+    const name = nextUntitledNotePath(folder, [...paths, ...folders]);
+    const initial = "# Untitled\n";
+    await persistNote(name, initial);
+    if (folder) setExpanded((previous) => ({ ...previous, [folder]: true }));
+    await loadVault();
+    await openFile(name);
+    // A fresh note opens straight in the editor, as in Obsidian.
+    setMode("edit");
+  };
+
   const createNote = async () => {
     try {
-      const taken = new Set(paths);
-      let name = "Untitled.md";
-      let counter = 2;
-      while (taken.has(name)) name = `Untitled ${counter++}.md`;
-
-      await git.writeFile(name, "# Untitled\n");
-      await indexer.updateSingleNote(name, "# Untitled\n");
-      await refresh();
-      await openFile(name);
-      // A fresh note opens straight in the editor, as in Obsidian.
-      setMode("edit");
+      setTagFilter(null);
+      await openCreatedNote("");
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -253,17 +474,28 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
   const createNoteFromTitle = async (title: string) => {
     const trimmed = title.trim();
     if (!trimmed) return;
-    const slug = trimmed.endsWith(".md") ? trimmed : `${trimmed}.md`;
+    const heading = trimmed.replace(/\.md$/i, "");
+    const nameError = validateEntryName(heading);
+    if (nameError) {
+      setError(nameError);
+      return;
+    }
+    const slug = ensureNoteExtension(heading);
 
     try {
-      if (paths.includes(slug)) {
-        await openFile(slug);
+      setTagFilter(null);
+      const existing = paths.find((path) => path.toLowerCase() === slug.toLowerCase());
+      if (existing) {
+        await openFile(existing);
         return;
       }
-      const heading = trimmed.replace(/\.md$/i, "");
+      if (hasPathCollision(slug, [...paths, ...folders])) {
+        setError(`A folder named “${heading}” already exists here. Choose another title.`);
+        return;
+      }
+      await flushActiveSave();
       const initial = `# ${heading}\n\n`;
-      await git.writeFile(slug, initial);
-      await indexer.updateSingleNote(slug, initial);
+      await persistNote(slug, initial);
       setPaths(await git.listAllPaths());
       await openFile(slug);
       setMode("edit");
@@ -272,7 +504,379 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
     }
   };
 
+  const createNoteInFolder = async (folder: string) => {
+    setSelectedNode(null);
+    setDrawerOpen(false);
+    setTagFilter(null);
+    try {
+      await openCreatedNote(folder);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  const applyPathChange = (oldPath: string, newPath: string) => {
+    const current = activePathRef.current;
+    if (current && (current === oldPath || current.startsWith(`${oldPath}/`))) {
+      const nextActive = replacePathPrefix(current, oldPath, newPath);
+      activePathRef.current = nextActive;
+      setActivePath(nextActive);
+    }
+    setExpanded((previous) => {
+      const next: Record<string, boolean> = {};
+      for (const [key, value] of Object.entries(previous)) {
+        next[replacePathPrefix(key, oldPath, newPath)] = value;
+      }
+      return next;
+    });
+  };
+
+  const submitNewFolder = async (rawName: string) => {
+    if (dialog?.kind !== "new-folder") return;
+    const nameError = validateEntryName(rawName);
+    if (nameError) {
+      setDialogError(nameError);
+      return;
+    }
+    const name = rawName.trim();
+    const folderPath = joinVaultPath(dialog.parent, name);
+    if (hasPathCollision(folderPath, [...paths, ...folders])) {
+      setDialogError(`A note or folder named “${name}” already exists here.`);
+      return;
+    }
+    setDialogBusy(true);
+    try {
+      await git.createFolder(folderPath);
+      if (dialog.parent) {
+        setExpanded((previous) => ({ ...previous, [dialog.parent]: true }));
+      }
+      await loadVault();
+      closeDialog();
+    } catch (err) {
+      setDialogError(errorMessage(err));
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+
+  const submitRename = async (rawName: string) => {
+    if (dialog?.kind !== "rename") return;
+    const oldPath = dialog.path;
+    const trimmed = rawName.trim();
+    const nameError = validateEntryName(trimmed);
+    if (nameError) {
+      setDialogError(nameError);
+      return;
+    }
+    const finalName = dialog.isFolder ? trimmed : ensureNoteExtension(trimmed);
+    const newPath = joinVaultPath(parentOf(oldPath), finalName);
+    if (newPath === oldPath) {
+      closeDialog();
+      return;
+    }
+    if (hasPathCollision(newPath, [...paths, ...folders], oldPath)) {
+      setDialogError(`Something named “${finalName}” already exists here.`);
+      return;
+    }
+    setDialogBusy(true);
+    try {
+      await flushActiveSave();
+      await git.renamePath(oldPath, newPath);
+      applyPathChange(oldPath, newPath);
+      await indexer.syncIndex();
+      setTagVersion((value) => value + 1);
+      await loadVault();
+      closeDialog();
+    } catch (err) {
+      setDialogError(errorMessage(err));
+      await refresh();
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+
+  const submitMove = async (destination: string) => {
+    if (dialog?.kind !== "move") return;
+    const oldPath = dialog.path;
+    const newPath = joinVaultPath(destination, nameOf(oldPath));
+    if (newPath === oldPath) {
+      closeDialog();
+      return;
+    }
+    if (hasPathCollision(newPath, [...paths, ...folders], oldPath)) {
+      setDialogError(
+        `A note or folder named “${nameOf(oldPath)}” already exists in ${
+          destination ? `“${destination}”` : "the vault root"
+        }.`,
+      );
+      return;
+    }
+    setDialogBusy(true);
+    try {
+      await flushActiveSave();
+      await git.renamePath(oldPath, newPath);
+      applyPathChange(oldPath, newPath);
+      if (destination) {
+        setExpanded((previous) => ({ ...previous, [destination]: true }));
+      }
+      await indexer.syncIndex();
+      setTagVersion((value) => value + 1);
+      await loadVault();
+      closeDialog();
+    } catch (err) {
+      setDialogError(errorMessage(err));
+      await refresh();
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+
+  const deleteEntry = async (target: string) => {
+    const current = activePathRef.current;
+    const removesActive =
+      current !== "" && (current === target || current.startsWith(`${target}/`));
+    const previousActive = removesActive ? current : null;
+    let cleared = false;
+    try {
+      // Flush pending edits first (and settle any in-flight write) so the
+      // autosave timer cannot recreate a deleted file. If this fails, abort
+      // before touching the active note.
+      await flushActiveSave();
+      if (removesActive) {
+        clearActiveNote();
+        cleared = true;
+      }
+      await git.deletePath(target);
+      await indexer.syncIndex();
+      setTagVersion((value) => value + 1);
+      const { paths: nextPaths } = await loadVault();
+      setExpanded((previous) =>
+        Object.fromEntries(
+          Object.entries(previous).filter(
+            ([key]) => key !== target && !key.startsWith(`${target}/`),
+          ),
+        ),
+      );
+      if (removesActive) {
+        const next = firstVisibleNote(nextPaths);
+        if (next) await openFile(next);
+        else setMode("read");
+      }
+    } catch (err) {
+      setError(errorMessage(err));
+      await refresh();
+      if (previousActive && cleared) await openFile(previousActive);
+    }
+  };
+
+  const confirmDelete = (node: FileNode) => {
+    const isFolder = node.type === "folder";
+    const affected = paths.filter(
+      (path) =>
+        path.toLowerCase().endsWith(".md") &&
+        (path === node.path || path.startsWith(`${node.path}/`)),
+    ).length;
+    const title = isFolder
+      ? `Delete folder “${node.name}”?`
+      : `Delete note “${node.name.replace(/\.md$/i, "")}”?`;
+    const message = isFolder
+      ? `This removes the folder${
+          affected > 0 ? ` and ${affected} note${affected === 1 ? "" : "s"} inside it` : ""
+        } from this device. Committed notes can be recovered from Git history.`
+      : node.status === "U"
+        ? "This note has not been committed yet, so it cannot be recovered from Git."
+        : "It will be removed from this device. Earlier commits still keep a copy in Git history.";
+    Alert.alert(title, message, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => void deleteEntry(node.path) },
+    ]);
+  };
+
+  const openEntryAction = (action: EntryAction) => {
+    const node = selectedNode;
+    if (!node) return;
+    setSelectedNode(null);
+    setDialogError(null);
+    switch (action) {
+      case "new-note":
+        void createNoteInFolder(node.path);
+        break;
+      case "new-folder":
+        setDialog({ kind: "new-folder", parent: node.path });
+        break;
+      case "rename":
+        setDialog({ kind: "rename", path: node.path, isFolder: node.type === "folder" });
+        break;
+      case "move":
+        setDialog({ kind: "move", path: node.path, isFolder: node.type === "folder" });
+        break;
+      case "tags":
+        setDrawerOpen(false);
+        void (async () => {
+          if (node.path !== activePath) await openFile(node.path);
+          setDialog({ kind: "tags" });
+        })();
+        break;
+      case "delete":
+        confirmDelete(node);
+        break;
+    }
+  };
+
+  /**
+   * Applies a synchronous transform to the latest note text (not the render
+   * closure), cancels any pending autosave, and marks the note saved only after
+   * the write and index update succeed. Transform-based updates keep rapid tag
+   * additions/removals from overwriting each other.
+   */
+  const applyActiveContent = async (mutate: (current: string) => string) => {
+    const path = activePathRef.current;
+    if (!path) return;
+    cancelPendingSave();
+    const previous = contentRef.current;
+    const next = mutate(previous);
+    if (next === previous) return;
+    contentRef.current = next;
+    setContent(next);
+    try {
+      await persistNote(path, next);
+    } catch (err) {
+      if (activePathRef.current === path && contentRef.current === next) {
+        contentRef.current = previous;
+        setContent(previous);
+      }
+      throw err;
+    }
+  };
+
+  const addTagToActive = async (raw: string): Promise<boolean> => {
+    if (!activePathRef.current) return false;
+    const tag = normalizeTag(raw);
+    if (!tag) {
+      setDialogError(
+        "That isn’t a valid tag. Use letters, numbers, “_”, “-” or “/” — for example ideas or project/alpha.",
+      );
+      return false;
+    }
+    if (extractTags(contentRef.current).includes(tag) || activeTags.includes(tag)) {
+      setDialogError(`#${tag} is already on this note.`);
+      return false;
+    }
+    try {
+      await applyActiveContent((current) => addTagToContent(current, tag));
+      setDialogError(null);
+      return true;
+    } catch (err) {
+      setDialogError(errorMessage(err));
+      return false;
+    }
+  };
+
+  const removeTagFromActive = async (tag: string) => {
+    if (!activePathRef.current) return;
+    try {
+      await applyActiveContent((current) => removeTagFromContent(current, tag));
+      setDialogError(null);
+    } catch (err) {
+      setDialogError(errorMessage(err));
+    }
+  };
+
+  const loadDiff = async (path: string, status: ChangeStatus): Promise<GitDiffData> => {
+    const [oldResult, newResult] = await Promise.allSettled([
+      git.readFileAtHead(path),
+      git.readFile(path),
+    ]);
+
+    if (oldResult.status === "fulfilled") {
+      if (newResult.status === "fulfilled") {
+        return { oldText: oldResult.value, newText: newResult.value, deleted: false };
+      }
+      // The file exists in HEAD but not in the working tree: a deleted note.
+      return { oldText: oldResult.value, newText: "", deleted: true };
+    }
+
+    if (newResult.status === "fulfilled" && status === "U") {
+      // Untracked notes simply have no HEAD version yet.
+      return { oldText: null, newText: newResult.value, deleted: false };
+    }
+
+    // A tracked note whose HEAD version can't be read (e.g. unsupported on
+    // this platform) would otherwise look like an all-new file. Surface it.
+    if (newResult.status === "fulfilled") {
+      throw new Error(
+        "Couldn’t load the previous version of this note from Git history, so the diff isn’t available.",
+      );
+    }
+    throw new Error(
+      "Couldn’t read this note to build a diff. Pull the latest changes and try again.",
+    );
+  };
+
+  const connectRemote = async (url: string, token: string, pushNow: boolean) => {
+    setBusy(true);
+    const trimmedToken = token.trim();
+    let previousToken: string | null = null;
+    try {
+      await flushActiveSave();
+      previousToken = await credentials.getToken();
+      if (trimmedToken) await credentials.saveToken(trimmedToken);
+
+      let nextState: RepoState;
+      try {
+        nextState = await git.setRemoteUrl(url.trim(), pushNow);
+      } catch (err) {
+        // A failed URL or push must not overwrite a previously working token.
+        if (trimmedToken) {
+          try {
+            if (previousToken) await credentials.saveToken(previousToken);
+            else await credentials.clearToken();
+          } catch {
+            // Keep the original Git failure; the token is still recoverable.
+          }
+        }
+        throw err;
+      }
+
+      setRepoState(nextState);
+      const [nextPaths, nextFolders, nextRemote] = await Promise.all([
+        git.listAllPaths(),
+        git.listFolders(),
+        git.getRemoteUrl(),
+      ]);
+      setPaths(nextPaths);
+      setFolders(nextFolders);
+      setRemoteUrl(nextRemote);
+      await indexer.syncIndex();
+      setTagVersion((value) => value + 1);
+      setError(null);
+      const current = activePathRef.current;
+      if (current && nextPaths.includes(current)) {
+        await openFile(current);
+      }
+    } catch (err) {
+      // A push attempted during connect may already have created a local
+      // commit (or attached the remote) before failing. Refresh state so the
+      // panel shows the real branch/change state; GitPanel maps the error.
+      try {
+        const [state, currentRemote] = await Promise.all([
+          git.getRepoState(),
+          git.getRemoteUrl(),
+        ]);
+        setRepoState(state);
+        setRemoteUrl(currentRemote);
+      } catch {
+        // Keep the original connect error.
+      }
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const resolveHunk = async (hunkId: string, choice: ConflictChoice) => {
+    const path = activePathRef.current;
+    if (!path) return;
     const updated = segments.map((segment) =>
       segment.kind === "conflict" && segment.id === hunkId
         ? resolveConflict(segment, choice)
@@ -280,35 +884,34 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
     );
     const compiled = compileResolvedMarkdown(updated);
 
+    cancelPendingSave();
+    contentRef.current = compiled;
     setSegments(updated);
     setContent(compiled);
-    savedContent.current = compiled;
 
     try {
-      await git.writeFile(activePath, compiled);
-      await indexer.updateSingleNote(activePath, compiled);
+      await persistNote(path, compiled);
       if (!hasUnresolvedConflicts(updated)) {
-        await git.markResolved(activePath, compiled);
+        await git.markResolved(path, compiled);
         const nextState = await git.continueRebaseOrMerge();
         setRepoState(nextState);
         await refresh();
 
-        const text = await git.readFile(activePath);
-        savedContent.current = text;
-        setContent(text);
-        await indexer.updateSingleNote(activePath, text);
-        setSegments(
-          nextState.changes.some(
-            (change) => change.path === activePath && change.status === "C",
-          )
-            ? parseConflictedMarkdown(text)
-            : [],
-        );
+        const text = await git.readFile(path);
+        const nextSegments = nextState.changes.some(
+          (change) => change.path === path && change.status === "C",
+        )
+          ? parseConflictedMarkdown(text)
+          : [];
+        if (activePathRef.current === path) {
+          applyLoadedNote(path, text, nextSegments);
+          setTagVersion((value) => value + 1);
+        }
       } else {
         setRepoState(await git.getRepoState());
       }
     } catch (err) {
-      setError(errorMessage(err));
+      setError(friendlyGitError(err, "generic"));
     }
   };
 
@@ -454,13 +1057,22 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
             notes={paths}
             vaultUri={vaultUri}
             onOpenNote={(path) => void openFile(path)}
+            tags={activeTags}
+            onTagPress={(tag) => {
+              setTagFilter(tag);
+              setDrawerOpen(true);
+            }}
+            onManageTags={() => {
+              setDialogError(null);
+              setDialog({ kind: "tags" });
+            }}
           />
         ) : (
           <View className="flex-1">
             <TextInput
               ref={editorRef}
               value={content}
-              onChangeText={setContent}
+              onChangeText={handleEditorChange}
               placeholder="Start writing…"
               placeholderTextColor={theme["muted-foreground"]}
               multiline
@@ -525,11 +1137,93 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
             ) : null}
           </View>
 
+          {allTags.length > 0 ? (
+            <View className="px-3.5 pb-1">
+              <View className="h-8 flex-row items-center pl-2.5">
+                <Text className="flex-1 font-ui-semibold text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Tags
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Toggle tags list"
+                  accessibilityState={{ expanded: tagsOpen }}
+                  onPress={() => setTagsOpen((value) => !value)}
+                  className="h-8 w-8 items-center justify-center rounded-[7px]"
+                  style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
+                >
+                  <AltArrowRightIcon
+                    color={theme["muted-foreground"]}
+                    size={16}
+                    style={{ transform: [{ rotate: tagsOpen ? "90deg" : "0deg" }] }}
+                  />
+                </Pressable>
+              </View>
+              {tagsOpen ? (
+                <ScrollView
+                  style={{ maxHeight: 104 }}
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator={false}
+                >
+                  <View className="flex-row flex-wrap gap-1.5 px-1 pb-1">
+                    {allTags.map((entry) => {
+                      const selected = activeTagFilter === entry.tag;
+                      return (
+                        <Pressable
+                          key={entry.tag}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Filter by tag #${entry.tag}`}
+                          accessibilityState={{ selected }}
+                          onPress={() =>
+                            setTagFilter((previous) =>
+                              previous === entry.tag ? null : entry.tag,
+                            )
+                          }
+                          className={`h-7 flex-row items-center gap-1 rounded-full border px-2.5 ${
+                            selected
+                              ? "border-primary-line bg-primary-soft"
+                              : "border-border bg-card"
+                          }`}
+                        >
+                          <Text
+                            className={`font-ui-medium text-[12px] ${
+                              selected ? "text-primary" : "text-sidebar-foreground"
+                            }`}
+                          >
+                            #{entry.tag}
+                          </Text>
+                          <Text
+                            className={`font-code text-[10px] ${
+                              selected ? "text-primary" : "text-muted-foreground"
+                            }`}
+                          >
+                            {entry.count}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+              ) : null}
+            </View>
+          ) : null}
+
           <View className="flex-1 px-3.5">
             <View className="h-8 flex-row items-center pl-2.5">
               <Text className="flex-1 font-ui-semibold text-[11px] uppercase tracking-wider text-muted-foreground">
                 Files
               </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="New folder"
+                onPress={() => {
+                  setDialogError(null);
+                  setDialog({ kind: "new-folder", parent: "" });
+                }}
+                className="h-8 w-8 items-center justify-center rounded-[7px]"
+                style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
+              >
+                <AddFolderIcon color={theme["muted-foreground"]} size={18} />
+              </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="New note"
@@ -552,6 +1246,27 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
                 <DoubleAltArrowUpIcon color={theme["muted-foreground"]} size={18} />
               </Pressable>
             </View>
+
+            {activeTagFilter ? (
+              <View className="mx-1 mb-1 h-9 flex-row items-center justify-between rounded-lg bg-primary-soft px-2.5">
+                <Text
+                  className="min-w-0 flex-1 font-ui-medium text-[12px] text-primary"
+                  numberOfLines={1}
+                >
+                  Tagged #{activeTagFilter} · {visibleNoteCount} note
+                  {visibleNoteCount === 1 ? "" : "s"}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear tag filter"
+                  onPress={() => setTagFilter(null)}
+                  className="h-8 w-8 items-center justify-center rounded-full"
+                >
+                  <CloseIcon color={theme.primary} size={16} />
+                </Pressable>
+              </View>
+            ) : null}
+
             {searching ? (
               <SearchHits
                 query={query}
@@ -567,6 +1282,10 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
                   void createNoteFromTitle(title);
                 }}
               />
+            ) : activeTagFilter && tree.length === 0 ? (
+              <Text className="px-2 py-6 text-center font-ui text-[13px] text-muted-foreground">
+                No notes with this tag.
+              </Text>
             ) : (
               <NoteTree
                 tree={tree}
@@ -578,6 +1297,10 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
                 onOpenNote={(path) => {
                   setDrawerOpen(false);
                   void openFile(path);
+                }}
+                onEntryActions={(node) => {
+                  setDialogError(null);
+                  setSelectedNode(node);
                 }}
               />
             )}
@@ -643,16 +1366,85 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
         busy={busy}
         onDismissError={() => setError(null)}
         onRefresh={() => void refresh()}
-        onFetch={() => void runRepoAction(() => git.fetch())}
-        onPull={() => void runRepoAction(() => git.pullRebase())}
-        onCommitPush={(message) => void runRepoAction(() => git.commitAndPush(message))}
-        onCheckout={(branch) => void runRepoAction(() => git.checkoutBranch(branch, true))}
-        onCreateBranch={(name) => void runRepoAction(() => git.createBranch(name))}
-        onAbort={() => void runRepoAction(() => git.abortRebaseOrMerge())}
+        onFetch={() => void runRepoAction(() => git.fetch(), "fetch")}
+        onPull={() => void runRepoAction(() => git.pullRebase(), "pull")}
+        onCommitPush={(message) => void runRepoAction(() => git.commitAndPush(message), "push")}
+        onCheckout={(branch) => void runRepoAction(() => git.checkoutBranch(branch, true), "branch")}
+        onCreateBranch={(name) => void runRepoAction(() => git.createBranch(name), "branch")}
+        onAbort={() => void runRepoAction(() => git.abortRebaseOrMerge(), "generic")}
         onOpenNote={(path) => {
           setGitOpen(false);
           void openFile(path);
         }}
+        onLoadDiff={loadDiff}
+        onConnectRemote={connectRemote}
+      />
+
+      <EntryActionsDialog
+        node={selectedNode}
+        onClose={() => setSelectedNode(null)}
+        onAction={openEntryAction}
+      />
+      <NameDialog
+        open={dialog?.kind === "new-folder"}
+        title={
+          dialog?.kind === "new-folder" && dialog.parent
+            ? `New folder in “${dialog.parent}”`
+            : "New folder"
+        }
+        label="Folder name"
+        initialValue=""
+        placeholder="Projects"
+        confirmLabel="Create folder"
+        error={dialogError}
+        busy={dialogBusy}
+        onCancel={closeDialog}
+        onSubmit={(value) => void submitNewFolder(value)}
+      />
+      <NameDialog
+        open={dialog?.kind === "rename"}
+        title={dialog?.kind === "rename" && dialog.isFolder ? "Rename folder" : "Rename note"}
+        label={dialog?.kind === "rename" && dialog.isFolder ? "Folder name" : "Note name"}
+        initialValue={
+          dialog?.kind === "rename"
+            ? dialog.isFolder
+              ? nameOf(dialog.path)
+              : nameOf(dialog.path).replace(/\.md$/i, "")
+            : ""
+        }
+        placeholder="Name"
+        confirmLabel="Rename"
+        error={dialogError}
+        busy={dialogBusy}
+        onCancel={closeDialog}
+        onSubmit={(value) => void submitRename(value)}
+      />
+      <MoveDialog
+        node={
+          dialog?.kind === "move"
+            ? {
+                id: dialog.path,
+                name: nameOf(dialog.path),
+                path: dialog.path,
+                type: dialog.isFolder ? "folder" : "file",
+              }
+            : null
+        }
+        currentParent={dialog?.kind === "move" ? parentOf(dialog.path) : ""}
+        targets={moveTargets}
+        error={dialogError}
+        busy={dialogBusy}
+        onCancel={closeDialog}
+        onMove={(destination) => void submitMove(destination)}
+      />
+      <TagEditorDialog
+        open={dialog?.kind === "tags"}
+        noteTitle={activePath ? (nameOf(activePath).replace(/\.md$/i, "")) : ""}
+        tags={activeTags}
+        error={dialogError}
+        onCancel={closeDialog}
+        onAdd={addTagToActive}
+        onRemove={(tag) => void removeTagFromActive(tag)}
       />
     </View>
   );

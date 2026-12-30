@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from "react-native";
 
 import { useTheme } from "../theme/ThemeProvider";
 
@@ -22,29 +22,34 @@ export function DialogShell({
       animationType="fade"
       onRequestClose={() => onOpenChange(false)}
     >
-      <View
-        className="flex-1 items-center justify-center px-4"
-        style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss dialog"
-          className="absolute inset-0"
-          onPress={() => onOpenChange(false)}
-        />
         <View
-          className="max-h-[86%] w-full max-w-sm rounded-xl border border-border bg-popover p-5"
-          style={{
-            elevation: 12,
-            shadowColor: "#000000",
-            shadowOpacity: 0.25,
-            shadowRadius: 24,
-            shadowOffset: { width: 0, height: 12 },
-          }}
+          className="flex-1 items-center justify-center px-4"
+          style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
         >
-          {children}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss dialog"
+            className="absolute inset-0"
+            onPress={() => onOpenChange(false)}
+          />
+          <View
+            className="max-h-[86%] w-full max-w-sm rounded-xl border border-border bg-popover p-5"
+            style={{
+              elevation: 12,
+              shadowColor: "#000000",
+              shadowOpacity: 0.25,
+              shadowRadius: 24,
+              shadowOffset: { width: 0, height: 12 },
+            }}
+          >
+            {children}
+          </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

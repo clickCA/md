@@ -99,9 +99,17 @@ function Root() {
           <ActivityIndicator size="small" color={theme.primary} />
         </View>
       ) : gitAdapter ? (
-        <MobileWorkspace git={gitAdapter} vaultName={vaultFolder ?? DEFAULT_VAULT} />
+        <MobileWorkspace
+          git={gitAdapter}
+          credentials={credentials}
+          vaultName={vaultFolder ?? DEFAULT_VAULT}
+        />
       ) : (
-        <MobileVaultOnboarding controller={onboardingController} onReady={setVaultFolder} />
+        <MobileVaultOnboarding
+          controller={onboardingController}
+          githubClientId={GITHUB_CLIENT_ID}
+          onReady={setVaultFolder}
+        />
       )}
     </>
   );

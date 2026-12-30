@@ -17,6 +17,7 @@ import Markdown, {
 } from "@ronradtke/react-native-markdown-display";
 import { CloseIcon } from "@solar-icons/react-native/linear/close";
 import { GalleryOffIcon } from "@solar-icons/react-native/linear/gallery-off";
+import { TagIcon } from "@solar-icons/react-native/linear/tag";
 
 import { useTheme } from "../theme/ThemeProvider";
 import {
@@ -125,12 +126,18 @@ export function NoteReader({
   notes,
   vaultUri,
   onOpenNote,
+  tags = [],
+  onTagPress,
+  onManageTags,
 }: {
   path: string;
   content: string;
   notes: string[];
   vaultUri: string;
   onOpenNote(path: string): void;
+  tags?: string[];
+  onTagPress?(tag: string): void;
+  onManageTags?(): void;
 }) {
   const { theme, isDark } = useTheme();
   const [notice, setNotice] = useState<string | null>(null);
@@ -402,6 +409,34 @@ export function NoteReader({
         >
           {title}
         </Text>
+        {tags.length > 0 || onManageTags ? (
+          <View className="flex-row flex-wrap items-center gap-1.5 pb-2 pt-1">
+            {tags.map((tag) => (
+              <Pressable
+                key={tag}
+                accessibilityRole="button"
+                accessibilityLabel={`Filter by tag #${tag}`}
+                onPress={() => onTagPress?.(tag)}
+                className="h-7 flex-row items-center rounded-full border border-border bg-muted px-2.5"
+              >
+                <Text className="font-ui-medium text-[12px] text-muted-foreground">#{tag}</Text>
+              </Pressable>
+            ))}
+            {onManageTags ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Manage tags for this note"
+                onPress={onManageTags}
+                className="h-7 flex-row items-center gap-1 rounded-full border border-dashed border-border px-2.5"
+              >
+                <TagIcon color={theme["muted-foreground"]} size={13} />
+                <Text className="font-ui-medium text-[12px] text-muted-foreground">
+                  {tags.length > 0 ? "Edit tags" : "Add tags"}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
         {content.trim() === "" ? (
           <Text className="py-6 font-ui text-[14px] text-muted-foreground">
             This note is empty. Tap the pencil to start writing.

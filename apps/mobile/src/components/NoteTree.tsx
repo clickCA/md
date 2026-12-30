@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { AltArrowRightIcon } from "@solar-icons/react-native/linear/alt-arrow-right";
 import { FilePlusIcon } from "@solar-icons/react-native/linear/file-plus";
+import { MenuDotsIcon } from "@solar-icons/react-native/linear/menu-dots";
 import type { ChangeStatus, FileNode, SearchHit } from "@md/core";
 
 import { useTheme } from "../theme/ThemeProvider";
@@ -20,12 +21,14 @@ export function NoteTree({
   expanded,
   onToggleFolder,
   onOpenNote,
+  onEntryActions,
 }: {
   tree: FileNode[];
   activePath: string;
   expanded: Record<string, boolean>;
   onToggleFolder(path: string): void;
   onOpenNote(path: string): void;
+  onEntryActions?(node: FileNode): void;
 }) {
   const { theme } = useTheme();
 
@@ -38,51 +41,65 @@ export function NoteTree({
 
       return (
         <View key={node.id}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              isFolder ? `Toggle folder ${node.path}` : `Open note ${node.path}`
-            }
-            accessibilityState={isFolder ? { expanded: isOpen } : { selected: isActive }}
-            onPress={() => (isFolder ? onToggleFolder(node.path) : onOpenNote(node.path))}
-            className={`h-9 flex-row items-center rounded-[9px] pr-2.5 ${isActive ? "bg-primary-soft" : ""}`}
-            style={({ pressed }) => [
-              { paddingLeft: 4 + depth * 14 },
-              pressed && !isActive && { backgroundColor: theme["sidebar-accent"] },
-            ]}
-          >
-            {/* Indent guides: one hairline per ancestor folder level. */}
-            {Array.from({ length: depth }).map((_, level) => (
-              <View
-                key={level}
-                className="absolute bottom-0 top-0 w-px bg-border"
-                style={{ left: 11 + level * 14 }}
-              />
-            ))}
-            {isFolder ? (
-              <AltArrowRightIcon
-                color={theme["muted-foreground"]}
-                size={16}
-                style={{ transform: [{ rotate: isOpen ? "90deg" : "0deg" }] }}
-              />
-            ) : null}
-            <Text
-              className={`min-w-0 flex-1 text-[14px] ${
-                isActive
-                  ? "font-ui-medium text-primary"
-                  : isFolder
-                    ? "font-ui-medium text-sidebar-foreground"
-                    : "font-ui text-sidebar-foreground"
-              }`}
-              style={{ marginLeft: isFolder ? 2 : 21 }}
-              numberOfLines={1}
+          <View className="flex-row items-center">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                isFolder ? `Toggle folder ${node.path}` : `Open note ${node.path}`
+              }
+              accessibilityState={isFolder ? { expanded: isOpen } : { selected: isActive }}
+              onPress={() => (isFolder ? onToggleFolder(node.path) : onOpenNote(node.path))}
+              className={`h-9 flex-1 flex-row items-center rounded-[9px] pr-2 ${isActive ? "bg-primary-soft" : ""}`}
+              style={({ pressed }) => [
+                { paddingLeft: 4 + depth * 14 },
+                pressed && !isActive && { backgroundColor: theme["sidebar-accent"] },
+              ]}
             >
-              {name}
-            </Text>
-            {node.status ? (
-              <View className={`ml-2 size-1.5 rounded-full ${STATUS_DOT[node.status]}`} />
+              {/* Indent guides: one hairline per ancestor folder level. */}
+              {Array.from({ length: depth }).map((_, level) => (
+                <View
+                  key={level}
+                  className="absolute bottom-0 top-0 w-px bg-border"
+                  style={{ left: 11 + level * 14 }}
+                />
+              ))}
+              {isFolder ? (
+                <AltArrowRightIcon
+                  color={theme["muted-foreground"]}
+                  size={16}
+                  style={{ transform: [{ rotate: isOpen ? "90deg" : "0deg" }] }}
+                />
+              ) : null}
+              <Text
+                className={`min-w-0 flex-1 text-[14px] ${
+                  isActive
+                    ? "font-ui-medium text-primary"
+                    : isFolder
+                      ? "font-ui-medium text-sidebar-foreground"
+                      : "font-ui text-sidebar-foreground"
+                }`}
+                style={{ marginLeft: isFolder ? 2 : 21 }}
+                numberOfLines={1}
+              >
+                {name}
+              </Text>
+              {node.status ? (
+                <View className={`ml-2 size-1.5 rounded-full ${STATUS_DOT[node.status]}`} />
+              ) : null}
+            </Pressable>
+            {onEntryActions ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`More actions for ${node.path}`}
+                onPress={() => onEntryActions(node)}
+                hitSlop={4}
+                className="h-9 w-8 items-center justify-center rounded-[7px]"
+                style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
+              >
+                <MenuDotsIcon color={theme["muted-foreground"]} size={17} />
+              </Pressable>
             ) : null}
-          </Pressable>
+          </View>
           {isFolder && isOpen && node.children
             ? renderNodes(node.children, depth + 1)
             : null}

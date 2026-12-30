@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  friendlyGitError,
   pollGitHubDeviceToken,
   startGitHubDeviceAuth,
   type CredentialStore,
@@ -88,7 +89,7 @@ export function RemoteSettingsModal({
       onStateUpdated(nextState);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to connect GitHub remote');
+      setError(friendlyGitError(err, 'connect'));
     } finally {
       setSaving(false);
     }
@@ -110,7 +111,7 @@ export function RemoteSettingsModal({
       onStateUpdated(nextState);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save or push to remote');
+      setError(friendlyGitError(err, 'connect'));
     } finally {
       setSaving(false);
     }

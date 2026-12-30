@@ -25,6 +25,7 @@ import {
   compileResolvedMarkdown,
   extractWikiLinks,
   hasUnresolvedConflicts,
+  friendlyGitError,
   parseConflictedMarkdown,
   parseWikiHref,
   preprocessWikiLinks,
@@ -41,8 +42,7 @@ import {
 import { QuickSwitcherModal } from './components/QuickSwitcherModal';
 import { RemoteSettingsModal } from './components/RemoteSettingsModal';
 
-const errorMessage = (err: unknown): string =>
-  err instanceof Error ? err.message : String(err);
+const errorMessage = (err: unknown): string => friendlyGitError(err, 'generic');
 
 const STATUS_TEXT: Record<ChangeStatus, string> = {
   M: 'text-muted-foreground',
@@ -70,6 +70,7 @@ interface WorkspaceProps {
 
 export function Workspace({ git, credentials, githubClientId }: WorkspaceProps) {
   const [paths, setPaths] = useState<string[]>([]);
+  const [folders, setFolders] = useState<string[]>([]);
   const [repoState, setRepoState] = useState<RepoState | null>(null);
   const [activePath, setActivePath] = useState('');
   const [content, setContent] = useState('');
@@ -92,11 +93,13 @@ export function Workspace({ git, credentials, githubClientId }: WorkspaceProps) 
 
   const refresh = useCallback(async () => {
     try {
-      const [nextPaths, nextState] = await Promise.all([
+      const [nextPaths, nextFolders, nextState] = await Promise.all([
         git.listAllPaths(),
+        git.listFolders(),
         git.getRepoState(),
       ]);
       setPaths(nextPaths);
+      setFolders(nextFolders);
       setRepoState(nextState);
     } catch (err) {
       setError(errorMessage(err));
@@ -216,7 +219,10 @@ export function Workspace({ git, credentials, githubClientId }: WorkspaceProps) 
     return map;
   }, [repoState]);
 
-  const tree = useMemo(() => buildObsidianTree(paths, statusMap), [paths, statusMap]);
+  const tree = useMemo(
+    () => buildObsidianTree(paths, statusMap, folders),
+    [paths, statusMap, folders]
+  );
   const isConflictedFile = activePath !== '' && statusMap[activePath] === 'C';
 
   const isDirty = content !== savedContent.current;

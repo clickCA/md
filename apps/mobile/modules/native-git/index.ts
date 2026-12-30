@@ -9,6 +9,7 @@ import type { RepoState } from '@md/core';
  */
 export interface NativeGitModule {
   getRepoState(vaultPath: string): Promise<RepoState>;
+  readFileAtHead(vaultPath: string, relPath: string): Promise<string | null>;
   fetch(vaultPath: string, token: string): Promise<RepoState>;
   pullRebase(vaultPath: string, token: string): Promise<RepoState>;
   commitAndPush(vaultPath: string, message: string, token: string): Promise<RepoState>;

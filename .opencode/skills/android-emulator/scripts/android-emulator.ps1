@@ -266,18 +266,21 @@ function Build-AndroidApk {
 
     $log = Join-Path $script:LogDir "gradle-$($Mode.ToLower()).log"
     $sw = [Diagnostics.Stopwatch]::StartNew()
+    $exitCode = 1
     Push-Location (Join-Path $script:RepoRoot 'apps\mobile\android')
     try {
-      & $script:Gradle "assemble$Mode" "-PreactNativeArchitectures=$Abis" --console=plain 2>&1 |
-        Tee-Object -FilePath $log |
+      $gradleOutput = & $script:Gradle "assemble$Mode" "-PreactNativeArchitectures=$Abis" --console=plain 2>&1 |
+        Tee-Object -FilePath $log
+      $exitCode = $LASTEXITCODE
+      $gradleOutput |
         Select-String -Pattern 'BUILD (SUCCESSFUL|FAILED)|FAILURE|What went wrong|^e: |ERROR:|error:' |
         Select-Object -Last 12 |
-        ForEach-Object { $_.Line }
+        ForEach-Object { Write-Host $_.Line }
     } finally {
       Pop-Location
     }
-    if ($LASTEXITCODE -ne 0) {
-      throw "gradlew assemble$Mode failed (exit $LASTEXITCODE). Full log: $log"
+    if ($exitCode -ne 0) {
+      throw "gradlew assemble$Mode failed (exit $exitCode). Full log: $log"
     }
 
     $lower = $Mode.ToLower()

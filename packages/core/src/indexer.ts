@@ -1,4 +1,5 @@
 import type { NativeGitPort } from './port';
+import { collectTags, extractTags, type TagSummary } from './tags';
 import { extractWikiLinks } from './wikilinks';
 
 export interface IndexedNote {
@@ -179,6 +180,19 @@ export class VaultIndexer {
   /** Notes that link to `targetPath` via [[wiki-links]]. */
   getBacklinks(targetPath: string): BacklinkEntry[] {
     return this.backlinks.get(targetPath) ?? [];
+  }
+
+  /** Tags of one indexed note (frontmatter + inline `#tags`). */
+  getTagsForNote(path: string): string[] {
+    const note = this.notes.get(path);
+    return note ? extractTags(note.content) : [];
+  }
+
+  /** Every tag in the vault with note counts, most used first. */
+  getAllTags(): TagSummary[] {
+    return collectTags(
+      Array.from(this.notes.values()).map((note) => ({ path: note.path, content: note.content }))
+    );
   }
 
   private resolveOutgoingLinks(content: string, knownPaths: string[]): string[] {

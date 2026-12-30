@@ -10,7 +10,7 @@ shared contract (`NativeGitPort`) implemented by every host.
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/onboarding.png" width="240" alt="md onboarding screen with Create new vault and Clone from URL"> | <img src="docs/screenshots/workspace.png" width="240" alt="Welcome note in the reading view with the md top bar"> | <img src="docs/screenshots/drawer.png" width="240" alt="Sidebar open over the workspace"> |
 
-Android build from `v0.1.0-alpha.2` on a Pixel 9 emulator (Android 16). See the
+Android build from `v0.1.0-alpha.3` on a Pixel 9 emulator (Android 16). See the
 [Releases](https://github.com/clickCA/md/releases) page to download the APK.
 
 ## What is here
@@ -18,13 +18,18 @@ Android build from `v0.1.0-alpha.2` on a Pixel 9 emulator (Android 16). See the
 ```
 packages/core/          Shared TypeScript domain logic
   src/tree.ts           Raw file paths -> Obsidian-style nested folder tree
+  src/vault-paths.ts    Portable name/path validation, collisions, move targets
+  src/tags.ts           Inline #tag / #parent/child + YAML frontmatter tags
+  src/diff.ts           LCS line diff with numbered rows, gaps and stats
   src/conflict.ts       3-way conflict parser / reassembler
   src/port.ts           NativeGitPort contract shared by every host
   src/auth.ts           GitHub device flow + CredentialStore contract
+  src/github.ts         GitHub onboarding links + OAuth configuration check
+  src/git-errors.ts     Friendly, actionable JGit/git2/network error mapping
   src/wikilinks.ts      [[wiki-link]] parsing, resolution and Markdown rewriting
-  src/indexer.ts        Incremental full-text search + backlinks (.app-cache)
+  src/indexer.ts        Incremental full-text search, tags + backlinks (.app-cache)
   src/asset-gc.ts       Orphaned image scanner for assets/
-  src/onboarding.ts     Clone-via-GitHub or create-local-vault controller
+  src/onboarding.ts     Clone-with-token / GitHub device-flow / create-vault controller
 
 apps/desktop/           React + Tailwind writing UI (Vite), demoable in a browser
   src/Workspace.tsx     Three-zone layout: sidebar, canvas, Git drawer
@@ -41,7 +46,7 @@ apps/mobile/modules/native-git/
 ```bash
 pnpm install
 pnpm dev        # http://localhost:1420 - browser demo backed by the mock port
-pnpm test       # core tree + conflict parser tests
+pnpm test       # core tests: tree, paths, tags, diff, conflicts, errors, onboarding
 pnpm build      # typecheck + production build
 pnpm --filter @md/mobile typecheck   # Expo app typecheck
 ```
@@ -81,16 +86,26 @@ in the OS keychain and select the vault through a native dialog.
   desktop app), `ThemeProvider` (follows the system scheme) and the Inter /
   JetBrains Mono font setup
 - `src/components/VaultOnboarding.tsx` - welcome screen with create-vault and
-  clone (GitHub device flow) dialogs
+  clone dialogs: clone a GitHub repo with a personal access token (the token
+  is stored only after a successful clone; it is optional for `git://` test
+  remotes), or use GitHub device-flow login when a real `GITHUB_CLIENT_ID` is
+  configured; collapsible Git/GitHub guide (`GitHelp`) with repo/token links
 - `src/components/MobileWorkspace.tsx` - 64px top bar with the note title, a
   sync-state icon (cloud check / upload with change count / conflict cross)
-  and note actions; reading view (`NoteReader`) with inline images and
-  Obsidian-style embeds; editor; 3-way resolver (`ConflictResolver`)
+  and note actions; reading view (`NoteReader`) with inline images,
+  Obsidian-style embeds and tag chips; editor; 3-way resolver
+  (`ConflictResolver`); folder and note management (new folder, new note here,
+  rename, move, delete) with validated portable names; tag sidebar with counts
+  and filtering; `VaultDialogs` for name/move/tag/action dialogs
 - `src/components/AppDrawer.tsx` - slide-in sidebar and its drag gestures:
   swipe in from the left edge (`useDrawerGesture`), drag the panel or the
-  scrim left to close. Note tree and inline search live in `NoteTree`
+  scrim left to close. Tags, note tree and inline search live in the drawer;
+  tree rows have a `⋯` actions menu
 - `src/components/GitPanel.tsx` - Source control panel: branch card, branch
-  list/create/switch, fetch, pull, commit & push, changed notes, abort
+  list/create/switch, fetch, pull, commit & push, changed notes with a
+  line-by-line diff viewer (`DiffViewer`), inline "Connect GitHub remote" form
+  (URL, token, optional first commit & push), the Git/GitHub guide, abort;
+  JGit/network errors are mapped by `friendlyGitError` to actionable copy
 - Icons are Solar Icons (`@solar-icons/react-native`, Linear style), the same
   set and weight the groundwork shell uses
 - Styling is NativeWind (Tailwind) over the same `--color-*` tokens as the
@@ -122,7 +137,7 @@ release APK for `arm64-v8a` + `x86_64`, writes its `.sha256` file and
 publishes the GitHub pre-release from `.github/release-notes.md`:
 
 ```bash
-git tag v0.1.0-alpha.2 && git push origin v0.1.0-alpha.2
+git tag v0.1.0-alpha.3 && git push origin v0.1.0-alpha.3
 ```
 
 `workflow_dispatch` re-runs the same pipeline for an existing tag. The release
@@ -142,10 +157,20 @@ not for a store upload).
   `MD_ANDROID_CMAKE_VERSION` to force one anywhere).
 
 Set `GITHUB_CLIENT_ID` in `App.tsx` to your OAuth app's client id - device flow
-needs no client secret and no redirect URI. iOS is currently a template: the
-pinned SwiftGit2 exposes no rebase API, so `pullRebase` there only fetches, and
-continue/abort throw until a libgit2 shim is added. Android (JGit) implements
-the full port.
+needs no client secret and no redirect URI; until it is set, onboarding uses
+the token-based clone flow. iOS is currently a template: the pinned SwiftGit2
+exposes no rebase API, and `readFileAtHead` is not implemented there, so diffs
+of tracked notes show an unavailable message instead of a diff. Android (JGit)
+implements the full port.
+
+### Docs
+
+- [`docs/FEATURES.md`](docs/FEATURES.md) - feature map and roadmap for the
+  note-taking app (what exists now, next priorities, later ideas)
+- [`docs/LOCAL_GIT_DAEMON.md`](docs/LOCAL_GIT_DAEMON.md) - how to host a
+  throwaway `git://` remote on Windows for emulator/LAN testing (including
+  why the emulator uses `10.0.2.2`, export/push flags, and corporate network /
+  enterprise security guidance)
 
 ### Testing on Android
 

@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
@@ -12,7 +20,13 @@ import { GitForkIcon } from "@solar-icons/react-native/linear/git-fork";
 import { Notebook2Icon } from "@solar-icons/react-native/linear/notebook-2";
 import { SquareTopUpIcon } from "@solar-icons/react-native/linear/square-top-up";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { DeviceCodeResponse, VaultOnboardingController } from "@md/core";
+import {
+  friendlyGitError,
+  GITHUB_URLS,
+  isGithubOAuthConfigured,
+  type DeviceCodeResponse,
+  type VaultOnboardingController,
+} from "@md/core";
 
 import { useTheme } from "../theme/ThemeProvider";
 import {
@@ -23,11 +37,13 @@ import {
   DialogShell,
   DialogTitle,
 } from "./DialogShell";
+import { GitHelp } from "./GitHelp";
 
 interface MobileVaultOnboardingProps {
   controller: VaultOnboardingController;
+  githubClientId: string;
   /** Called with the vault folder name once it exists on disk. */
-  onReady: (vaultFolderName: string) => void;
+  onReady(vaultFolderName: string): void;
 }
 
 const sanitizeFolder = (name: string): string =>
@@ -42,17 +58,23 @@ const nameFromUrl = (url: string): string =>
 const nativePathFor = (folder: string): string =>
   new Directory(Paths.document, folder).uri.replace(/^file:\/\//, "");
 
-const errorMessage = (err: unknown): string =>
-  err instanceof Error ? err.message : String(err);
+const URL_PATTERN = /^(https?:\/\/|ssh:\/\/|git@|git:\/\/|file:\/\/)/i;
 
-export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboardingProps) {
+export function MobileVaultOnboarding({
+  controller,
+  githubClientId,
+  onReady,
+}: MobileVaultOnboardingProps) {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const oauthEnabled = isGithubOAuthConfigured(githubClientId);
 
   const [dialog, setDialog] = useState<"create" | "clone" | null>(null);
   const [vaultName, setVaultName] = useState("my-vault");
   const [repoUrl, setRepoUrl] = useState("");
   const [cloneName, setCloneName] = useState("");
+  const [authMode, setAuthMode] = useState<"token" | "github">("token");
+  const [token, setToken] = useState("");
   const [deviceCode, setDeviceCode] = useState<DeviceCodeResponse | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -70,6 +92,8 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
     setError(null);
     setBusy(false);
     setCopied(false);
+    setToken("");
+    setAuthMode("token");
   };
 
   const createLocal = async () => {
@@ -81,40 +105,53 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
       await controller.createLocalVault(nativePathFor(folder));
       onReady(folder);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(friendlyGitError(err, "clone"));
       setBusy(false);
     }
   };
 
   const startClone = async () => {
-    if (!repoUrl.trim()) {
+    const url = repoUrl.trim();
+    if (!url) {
       setError("Enter your GitHub repository HTTPS URL first.");
       return;
     }
+    if (!URL_PATTERN.test(url)) {
+      setError(
+        "That doesn’t look like a repository URL. Copy the HTTPS URL from GitHub, like https://github.com/you/notes.git.",
+      );
+      return;
+    }
+
     setError(null);
     setBusy(true);
+    const folder = sanitizeFolder(cloneName.trim() || nameFromUrl(url) || "my-vault");
 
     try {
-      const codeRes = await controller.requestDeviceCode();
-      setDeviceCode(codeRes);
-      setBusy(false);
+      if (authMode === "github" && oauthEnabled) {
+        const codeRes = await controller.requestDeviceCode();
+        setDeviceCode(codeRes);
+        setBusy(false);
 
-      const folder = sanitizeFolder(cloneName.trim() || nameFromUrl(repoUrl) || "my-vault");
-      const abort = new AbortController();
-      pollAbort.current = abort;
-      await controller.waitAndCloneGitHubRepo(
-        codeRes.device_code,
-        codeRes.interval,
-        repoUrl,
-        nativePathFor(folder),
-        { signal: abort.signal },
-      );
-      onReady(folder);
+        const abort = new AbortController();
+        pollAbort.current = abort;
+        await controller.waitAndCloneGitHubRepo(
+          codeRes.device_code,
+          codeRes.interval,
+          url,
+          nativePathFor(folder),
+          { signal: abort.signal },
+        );
+        onReady(folder);
+      } else {
+        await controller.cloneRepository(url, nativePathFor(folder), token);
+        onReady(folder);
+      }
     } catch (err) {
       setBusy(false);
       setDeviceCode(null);
       if (err instanceof Error && err.name === "AbortError") return;
-      setError(errorMessage(err));
+      setError(friendlyGitError(err, "clone"));
     } finally {
       pollAbort.current = null;
     }
@@ -129,66 +166,82 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
 
   const derivedName = sanitizeFolder(nameFromUrl(repoUrl));
   const folderHint = sanitizeFolder(cloneName.trim() || derivedName);
+  const useGithubLogin = authMode === "github" && oauthEnabled;
 
   return (
-    <View
-      className="flex-1 bg-background"
-      style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
-    >
-      <View className="flex-1 items-center justify-center px-6 pb-16">
+    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{
+          flexGrow: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          paddingHorizontal: 24,
+          paddingTop: 24,
+          paddingBottom: insets.bottom + 32,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Brand block, same anatomy as the groundwork sidebar brand. */}
-        <View className="flex-row items-center gap-3">
-          <View className="h-11 w-11 items-center justify-center rounded-[11px] bg-primary">
-            <Notebook2Icon color={theme["primary-foreground"]} size={23} />
+        <View className="w-full max-w-[340px] items-center">
+          <View className="flex-row items-center gap-3">
+            <View className="h-11 w-11 items-center justify-center rounded-[11px] bg-primary">
+              <Notebook2Icon color={theme["primary-foreground"]} size={23} />
+            </View>
+            <View>
+              <Text className="font-code-bold text-[24px] tracking-tight text-heading">md</Text>
+              <Text className="mt-0.5 font-ui text-[11px] text-muted-foreground">
+                Local-first vault
+              </Text>
+            </View>
           </View>
-          <View>
-            <Text className="font-code-bold text-[24px] tracking-tight text-heading">md</Text>
-            <Text className="mt-0.5 font-ui text-[11px] text-muted-foreground">
-              Local-first vault
-            </Text>
+          <Text className="mt-5 max-w-[280px] text-center font-ui text-[14px] leading-6 text-muted-foreground">
+            A local-first markdown vault — plain files on disk, git-backed sync underneath.
+          </Text>
+
+          <View className="mt-8 w-full max-w-[300px] gap-2.5">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Create new vault"
+              disabled={busy}
+              onPress={() => {
+                setError(null);
+                setDialog("create");
+              }}
+              className={`h-12 flex-row items-center justify-center gap-2 rounded-lg bg-primary px-4 ${busy ? "opacity-40" : ""}`}
+            >
+              <FolderPlusIcon color={theme["primary-foreground"]} size={18} />
+              <Text className="font-ui-semibold text-[15px] text-primary-foreground">
+                Create new vault
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clone from URL"
+              disabled={busy}
+              onPress={() => {
+                setError(null);
+                setAuthMode("token");
+                setDialog("clone");
+              }}
+              className={`h-12 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 ${busy ? "opacity-40" : ""}`}
+            >
+              <GitForkIcon color={theme.foreground} size={18} />
+              <Text className="font-ui-medium text-[15px] text-foreground">
+                Clone from URL…
+              </Text>
+            </Pressable>
           </View>
-        </View>
-        <Text className="mt-5 max-w-[280px] text-center font-ui text-[14px] leading-6 text-muted-foreground">
-          A local-first markdown vault — plain files on disk, git-backed sync underneath.
-        </Text>
 
-        <View className="mt-8 w-full max-w-[300px] gap-2.5">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Create new vault"
-            disabled={busy}
-            onPress={() => {
-              setError(null);
-              setDialog("create");
-            }}
-            className={`h-12 flex-row items-center justify-center gap-2 rounded-lg bg-primary px-4 ${busy ? "opacity-40" : ""}`}
-          >
-            <FolderPlusIcon color={theme["primary-foreground"]} size={18} />
-            <Text className="font-ui-semibold text-[15px] text-primary-foreground">
-              Create new vault
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Clone from URL"
-            disabled={busy}
-            onPress={() => {
-              setError(null);
-              setDialog("clone");
-            }}
-            className={`h-12 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 ${busy ? "opacity-40" : ""}`}
-          >
-            <GitForkIcon color={theme.foreground} size={18} />
-            <Text className="font-ui-medium text-[15px] text-foreground">
-              Clone from URL…
-            </Text>
-          </Pressable>
+          <Text className="mt-6 text-center font-code text-[11px] text-muted-foreground">
+            vaults are stored on this device
+          </Text>
         </View>
 
-        <Text className="mt-6 text-center font-code text-[11px] text-muted-foreground">
-          vaults are stored on this device
-        </Text>
-      </View>
+        <View className="mt-7 w-full max-w-[340px]">
+          <GitHelp mode="clone" label="New to Git or GitHub? Set up syncing" />
+        </View>
+      </ScrollView>
 
       <DialogShell
         open={dialog === "create"}
@@ -210,6 +263,10 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
           autoCorrect={false}
           className={dialogInputClass}
         />
+        <Text className="mb-1 font-ui text-[12px] leading-5 text-muted-foreground">
+          A local Git repository is created in this folder on your device. You can push it
+          to GitHub later from Source control.
+        </Text>
         <DialogActions
           primaryLabel="Create vault"
           primaryIcon={<FolderPlusIcon color={theme["primary-foreground"]} size={15} />}
@@ -254,6 +311,79 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
               keyboardType="url"
               className={dialogInputClass}
             />
+
+            {oauthEnabled ? (
+              <View className="mb-3 flex-row rounded-lg bg-secondary p-1">
+                {(
+                  [
+                    { mode: "token" as const, label: "Access token" },
+                    { mode: "github" as const, label: "GitHub login" },
+                  ]
+                ).map((option) => {
+                  const active = authMode === option.mode;
+                  return (
+                    <Pressable
+                      key={option.mode}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Use ${option.label}`}
+                      accessibilityState={{ selected: active }}
+                      onPress={() => setAuthMode(option.mode)}
+                      className={`h-9 flex-1 items-center justify-center rounded-md ${
+                        active ? "bg-card" : ""
+                      }`}
+                    >
+                      <Text
+                        className={`font-ui-medium text-[13px] ${
+                          active ? "text-heading" : "text-muted-foreground"
+                        }`}
+                      >
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {useGithubLogin ? (
+              <Text className="mb-1 font-ui text-[12px] leading-5 text-muted-foreground">
+                md will show a one-time code to enter on GitHub, then clone the repository.
+              </Text>
+            ) : (
+              <>
+                <DialogLabel>access token</DialogLabel>
+                <TextInput
+                  value={token}
+                  onChangeText={setToken}
+                  placeholder="ghp_… or github_pat_…"
+                  placeholderTextColor={theme["muted-foreground"]}
+                  accessibilityLabel="Access token"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  secureTextEntry
+                  className={dialogInputClass}
+                />
+                <Text className="font-ui text-[12px] leading-5 text-muted-foreground">
+                  Optional for public repositories. Private repositories need a token with{" "}
+                  <Text className="font-code text-[11px]">repo</Text> access.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Create a GitHub token"
+                  onPress={() => void Linking.openURL(GITHUB_URLS.newToken).catch(() => undefined)}
+                  className="mb-1 h-8 flex-row items-center gap-1.5 self-start"
+                >
+                  <Text
+                    className="font-ui-medium text-[12px] text-primary"
+                    style={{ textDecorationLine: "underline" }}
+                  >
+                    Create a token on GitHub
+                  </Text>
+                  <SquareTopUpIcon color={theme.primary} size={13} />
+                </Pressable>
+              </>
+            )}
+
             <DialogLabel>vault name (optional)</DialogLabel>
             <TextInput
               value={cloneName}
@@ -269,8 +399,12 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
               saved on this device as {folderHint}
             </Text>
             <DialogActions
-              primaryLabel="Generate GitHub code"
-              primaryIcon={<GitForkIcon color={theme["primary-foreground"]} size={15} />}
+              primaryLabel={useGithubLogin ? "Generate GitHub code" : "Clone repository"}
+              primaryIcon={
+                useGithubLogin ? (
+                  <GitForkIcon color={theme["primary-foreground"]} size={15} />
+                ) : undefined
+              }
               primaryDisabled={busy || !repoUrl.trim()}
               onPrimary={() => void startClone()}
               onClose={closeDialog}

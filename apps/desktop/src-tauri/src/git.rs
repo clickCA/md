@@ -92,6 +92,11 @@ pub(crate) fn repo_state(repo: &Repository) -> Result<RepoStateDto, String> {
         };
 
         if let Some(path) = entry.path() {
+            // Hidden files (.gitignore, .gitattributes, .app-cache, …) are not
+            // notes: keep them out of the badge, changed list and diffs.
+            if path.split('/').any(|part| part.starts_with('.')) {
+                continue;
+            }
             changes.push(FileStatusItem {
                 path: path.to_string(),
                 status: code.to_string(),
@@ -436,6 +441,28 @@ pub fn abort_rebase_or_merge(vault_path: String) -> Result<RepoStateDto, String>
     repo_state(&repo)
 }
 
+/// Content of `rel_path` at HEAD, or `None` when the file is untracked or the
+/// repository has no commits yet. Powers the diff viewer.
+#[tauri::command]
+pub fn read_file_at_head(vault_path: String, rel_path: String) -> Result<Option<String>, String> {
+    let repo = Repository::open(&vault_path).map_err(str_err)?;
+    let head = match repo.head() {
+        Ok(head) => head,
+        Err(_) => return Ok(None),
+    };
+    let tree = head.peel_to_tree().map_err(str_err)?;
+    let entry = match tree.get_path(Path::new(&rel_path)) {
+        Ok(entry) => entry,
+        Err(_) => return Ok(None),
+    };
+    let object = entry.to_object(&repo).map_err(str_err)?;
+    let blob = match object.as_blob() {
+        Some(blob) => blob,
+        None => return Ok(None),
+    };
+    Ok(Some(String::from_utf8_lossy(blob.content()).into_owned()))
+}
+
 #[tauri::command]
 pub fn get_remote_url(vault_path: String) -> Result<Option<String>, String> {
     let repo = Repository::open(&vault_path).map_err(str_err)?;
@@ -466,19 +493,32 @@ pub fn set_remote_url(
     }
 
     if initial_push {
-        // A fresh local vault may have no commits yet; push needs one.
-        if repo.head().is_err() {
-            let mut index = repo.index().map_err(str_err)?;
-            index
-                .add_all(["*"].iter(), IndexAddOption::DEFAULT, None)
-                .map_err(str_err)?;
-            index.write().map_err(str_err)?;
+        // "Commit & push my notes now" covers both a fresh vault with no
+        // commits and a local-only vault that already has earlier commits plus
+        // newer uncommitted notes.
+        let mut index = repo.index().map_err(str_err)?;
+        index
+            .add_all(["*"].iter(), IndexAddOption::DEFAULT, None)
+            .map_err(str_err)?;
+        index.write().map_err(str_err)?;
+        if index.has_conflicts() {
+            return Err("Cannot commit while the index has unresolved conflicts".to_string());
+        }
 
-            let tree_id = index.write_tree().map_err(str_err)?;
-            let tree = repo.find_tree(tree_id).map_err(str_err)?;
-            let sig = signature()?;
-            repo.commit(Some("HEAD"), &sig, &sig, "Initial vault commit", &tree, &[])
-                .map_err(str_err)?;
+        let tree_id = index.write_tree().map_err(str_err)?;
+        let tree = repo.find_tree(tree_id).map_err(str_err)?;
+        let sig = signature()?;
+        let parent = repo.head().ok().and_then(|head| head.peel_to_commit().ok());
+        match parent {
+            None => {
+                repo.commit(Some("HEAD"), &sig, &sig, "Initial vault commit", &tree, &[])
+                    .map_err(str_err)?;
+            }
+            Some(parent) if parent.tree_id() != tree_id => {
+                repo.commit(Some("HEAD"), &sig, &sig, "Update notes", &tree, &[&parent])
+                    .map_err(str_err)?;
+            }
+            Some(_) => {}
         }
 
         let branch = current_branch(&repo)?;

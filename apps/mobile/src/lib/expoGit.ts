@@ -48,7 +48,9 @@ export class ExpoGitAdapter implements NativeGitPort {
 
     const walk = (dir: Directory, prefix: string) => {
       for (const entry of dir.list()) {
-        if (entry.name === '.git' || entry.name === '.app-cache') continue;
+        // Hidden files/folders (.git, .app-cache, .obsidian, dotfiles) are not
+        // notes and are kept out of search, move targets and change lists.
+        if (entry.name.startsWith('.')) continue;
         const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
         if (entry instanceof Directory) {
           walk(entry, rel);
@@ -60,6 +62,30 @@ export class ExpoGitAdapter implements NativeGitPort {
 
     walk(this.vaultDir, '');
     return results;
+  }
+
+  async listFolders(): Promise<string[]> {
+    const results: string[] = [];
+    if (!this.vaultDir.exists) return results;
+
+    const walk = (dir: Directory, prefix: string) => {
+      for (const entry of dir.list()) {
+        if (entry.name.startsWith('.')) continue;
+        if (entry instanceof Directory) {
+          const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+          results.push(rel);
+          walk(entry, rel);
+        }
+      }
+    };
+
+    walk(this.vaultDir, '');
+    return results.sort((a, b) => a.localeCompare(b));
+  }
+
+  async createFolder(path: string): Promise<void> {
+    const dir = this.directoryFor(path);
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   }
 
   async readFile(path: string): Promise<string> {
@@ -103,6 +129,10 @@ export class ExpoGitAdapter implements NativeGitPort {
 
   async getRepoState(): Promise<RepoState> {
     return NativeGit.getRepoState(this.rawVaultPath);
+  }
+
+  async readFileAtHead(path: string): Promise<string | null> {
+    return NativeGit.readFileAtHead(this.rawVaultPath, path);
   }
 
   async fetch(): Promise<RepoState> {

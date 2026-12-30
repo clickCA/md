@@ -89,4 +89,39 @@ describe('buildObsidianTree', () => {
   it('returns an empty tree for empty input', () => {
     expect(buildObsidianTree([])).toEqual([]);
   });
+
+  it('hides dotfiles and hidden folders anywhere in the tree', () => {
+    const tree = buildObsidianTree([
+      '.gitignore',
+      '.gitattributes',
+      'Projects/.DS_Store',
+      'Projects/.hidden/note.md',
+      '.obsidian/app.json',
+      'Welcome.md',
+    ]);
+    expect(flatten(tree)).toEqual(['file:Welcome.md']);
+  });
+
+  it('includes empty folders from the folders list, sorted with other folders', () => {
+    const tree = buildObsidianTree(
+      ['Welcome.md', 'Projects/Alpha.md'],
+      { 'Projects/Alpha.md': 'M' },
+      ['Projects', 'Archive', 'Archive/2025', 'Empty', '.git', '.app-cache']
+    );
+    expect(flatten(tree)).toEqual([
+      'folder:Archive',
+      'folder:Archive/2025',
+      'folder:Empty',
+      'folder:Projects',
+      'file:Projects/Alpha.md',
+      'file:Welcome.md',
+    ]);
+    const archive = tree.find((node) => node.path === 'Archive');
+    expect(archive?.children?.map((node) => node.name)).toEqual(['2025']);
+  });
+
+  it('treats a folder path with a matching file path as a folder', () => {
+    const tree = buildObsidianTree(['Inbox', 'Inbox/Note.md'], { 'Inbox/Note.md': 'U' }, ['Inbox']);
+    expect(flatten(tree)).toEqual(['folder:Inbox', 'file:Inbox/Note.md']);
+  });
 });

@@ -53,6 +53,41 @@ describe('VaultOnboardingController', () => {
     );
   });
 
+  it('clones with a pasted token and saves it only after the clone succeeds', async () => {
+    const credentials = makeCredentials();
+    const actions = makeActions();
+    const controller = new VaultOnboardingController('client-id', credentials, actions);
+
+    await controller.cloneRepository(' https://github.com/me/notes.git ', '/vault', ' ghp_abc ');
+
+    expect(actions.cloneRepo).toHaveBeenCalledWith(
+      'https://github.com/me/notes.git',
+      '/vault',
+      'ghp_abc'
+    );
+    expect(credentials.saveToken).toHaveBeenCalledWith('ghp_abc');
+  });
+
+  it('does not save a token when the clone fails or no token was given', async () => {
+    const credentials = makeCredentials();
+    const actions = makeActions();
+    const controller = new VaultOnboardingController('client-id', credentials, actions);
+
+    await controller.cloneRepository('https://github.com/me/public.git', '/vault', '');
+    expect(actions.cloneRepo).toHaveBeenCalledWith(
+      'https://github.com/me/public.git',
+      '/vault',
+      ''
+    );
+    expect(credentials.saveToken).not.toHaveBeenCalled();
+
+    actions.cloneRepo.mockRejectedValueOnce(new Error('not authorized'));
+    await expect(
+      controller.cloneRepository('https://github.com/me/private.git', '/vault', 'bad-token')
+    ).rejects.toThrow('not authorized');
+    expect(credentials.saveToken).not.toHaveBeenCalled();
+  });
+
   it('saves the device-flow token and clones the repo', async () => {
     vi.stubGlobal(
       'fetch',

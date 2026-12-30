@@ -31,7 +31,9 @@ fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) -> Result<(), String> {
     for entry in entries {
         let entry = entry.map_err(|err| err.to_string())?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name == ".git" || name == ".app-cache" {
+        // Hidden files/folders (.git, .app-cache, .obsidian, dotfiles) are not
+        // notes and are kept out of search, move targets and change lists.
+        if name.starts_with('.') {
             continue;
         }
         let path = entry.path();
@@ -53,6 +55,42 @@ pub fn list_all_paths(vault_path: String) -> Result<Vec<String>, String> {
     walk(root, root, &mut paths)?;
     paths.sort();
     Ok(paths)
+}
+
+fn walk_folders(dir: &Path, root: &Path, out: &mut Vec<String>) -> Result<(), String> {
+    let entries = std::fs::read_dir(dir).map_err(|err| err.to_string())?;
+    for entry in entries {
+        let entry = entry.map_err(|err| err.to_string())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let file_type = entry.file_type().map_err(|err| err.to_string())?;
+        if file_type.is_dir() {
+            let relative = path.strip_prefix(root).map_err(|err| err.to_string())?;
+            out.push(to_slash(relative));
+            walk_folders(&path, root, out)?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_folders(vault_path: String) -> Result<Vec<String>, String> {
+    let root = Path::new(&vault_path);
+    let mut folders = Vec::new();
+    if root.exists() {
+        walk_folders(root, root, &mut folders)?;
+    }
+    folders.sort();
+    Ok(folders)
+}
+
+#[tauri::command]
+pub fn create_folder(vault_path: String, path: String) -> Result<(), String> {
+    let full_path = safe_join(Path::new(&vault_path), &path)?;
+    std::fs::create_dir_all(full_path).map_err(|err| err.to_string())
 }
 
 #[tauri::command]

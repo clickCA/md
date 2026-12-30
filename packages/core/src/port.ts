@@ -23,13 +23,22 @@ export interface RepoState {
 export interface NativeGitPort {
   // Filesystem
   listAllPaths(): Promise<string[]>;
+  /** Every folder path in the vault (including empty folders), `/`-separated. */
+  listFolders(): Promise<string[]>;
   readFile(path: string): Promise<string>;
   writeFile(path: string, content: string): Promise<void>;
+  /** Creates a folder and any missing parents; idempotent. */
+  createFolder(path: string): Promise<void>;
   deletePath(path: string): Promise<void>;
   renamePath(oldPath: string, newPath: string): Promise<void>;
 
   // Git operations
   getRepoState(): Promise<RepoState>;
+  /**
+   * Content of `path` at the last commit (HEAD). `null` when the file is new
+   * and not committed yet, or when the repository has no commits.
+   */
+  readFileAtHead(path: string): Promise<string | null>;
   fetch(): Promise<RepoState>;
   pullRebase(): Promise<RepoState>;
   commitAndPush(message: string): Promise<RepoState>;
