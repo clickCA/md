@@ -19,6 +19,14 @@ Built and published by the `Release` workflow for tag `__TAG__`, signed with the
 - **Source control** — branch card, create/switch branches, fetch, pull with rebase, commit & push, changed-note list, abort; a 3-way conflict resolver appears when a pull leaves conflicts (keep local / keep remote / both per section). The `.app-cache/` search index is never committed.
 - **Look & feel** — Inter + JetBrains Mono, system light and dark theme, layout aligned with the groundwork shell: a 64 px top bar with the note title, an icon-only sync state (cloud check / upload with change count / conflict cross) and note actions; Solar Icons (Linear) in the same set and weight groundwork uses; 8 px controls and 12 px panels.
 
+## Screenshots
+
+| Onboarding | Reading view | Sidebar |
+|:---:|:---:|:---:|
+| <img src="https://raw.githubusercontent.com/clickCA/md/__TAG__/docs/screenshots/onboarding.png" width="240" alt="md onboarding screen with Create new vault and Clone from URL"> | <img src="https://raw.githubusercontent.com/clickCA/md/__TAG__/docs/screenshots/workspace.png" width="240" alt="Welcome note in the reading view with the md top bar"> | <img src="https://raw.githubusercontent.com/clickCA/md/__TAG__/docs/screenshots/drawer.png" width="240" alt="Sidebar open over the workspace"> |
+
+Captured on a Pixel 9 emulator (Android 16) from the `__APK__` build in this release.
+
 ## Known limitations
 
 - iOS is a template only (no rebase API wired yet in the pinned SwiftGit2).
