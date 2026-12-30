@@ -4,6 +4,15 @@ A local-first Markdown vault with Git-backed sync, rebuilt from the technical
 blueprint. Plain `.md` files on disk, an ordinary Git remote for sync, and one
 shared contract (`NativeGitPort`) implemented by every host.
 
+## Screenshots
+
+| Onboarding | Reading view | Sidebar |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/onboarding.png" width="240" alt="md onboarding screen with Create new vault and Clone from URL"> | <img src="docs/screenshots/workspace.png" width="240" alt="Welcome note in the reading view with the md top bar"> | <img src="docs/screenshots/drawer.png" width="240" alt="Sidebar open over the workspace"> |
+
+Android build from `v0.1.0-alpha.2` on a Pixel 9 emulator (Android 16). See the
+[Releases](https://github.com/clickCA/md/releases) page to download the APK.
+
 ## What is here
 
 ```
