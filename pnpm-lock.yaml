@@ -108,6 +108,9 @@ importers:
         specifier: 15.16.0
         version: 15.16.0(react-native@0.88.2(@babel/core@7.29.21)(@react-native/metro-config@0.89.1(@babel/core@7.29.21))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
     devDependencies:
+      '@babel/plugin-transform-react-jsx':
+        specifier: 7.29.17
+        version: 7.29.17(@babel/core@7.29.21)
       '@expo/config-plugins':
         specifier: ~58.0.14
         version: 58.0.14(typescript@6.0.3)
