@@ -2,7 +2,7 @@ import { requireNativeModule } from 'expo-modules-core';
 import type { RepoState } from '@md/core';
 
 /**
- * Methods exposed by modules/native-git (JGit on Android, SwiftGit2 on iOS).
+ * Methods exposed by modules/native-git (Kotlin + JGit on Android).
  * Git state crosses the bridge as the shared RepoState shape; paths are plain
  * filesystem paths (no file:// scheme) because native git libraries operate on
  * paths, not content URIs.

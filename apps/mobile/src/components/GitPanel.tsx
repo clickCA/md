@@ -1,15 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, View } from "react-native";
 
 import { AddIcon } from "@solar-icons/react-native/linear/add";
 import { AltArrowRightIcon } from "@solar-icons/react-native/linear/alt-arrow-right";
@@ -21,7 +11,6 @@ import { FolderPlusIcon } from "@solar-icons/react-native/linear/folder-plus";
 import { GitBranchIcon } from "@solar-icons/react-native/linear/git-branch";
 import { LinkCircleIcon } from "@solar-icons/react-native/linear/link-circle";
 import { RefreshIcon } from "@solar-icons/react-native/linear/refresh";
-import { SquareTopUpIcon } from "@solar-icons/react-native/linear/square-top-up";
 import { UploadIcon } from "@solar-icons/react-native/linear/upload";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -29,8 +18,9 @@ import {
   friendlyGitError,
   friendlyGitHubError,
   GitHubApiError,
-  GITHUB_URLS,
+  redactRemoteUrl,
   sanitizeRepoName,
+  validateRemoteUrl,
   type ChangeStatus,
   type RepoState,
 } from "@md/core";
@@ -38,6 +28,7 @@ import {
 import { useTheme } from "../theme/ThemeProvider";
 import { DiffViewer, type GitDiffData } from "./DiffViewer";
 import { GitHelp } from "./GitHelp";
+import { Button, FieldInput, IconButton, panelInputClass, TokenHelpLink } from "./ui";
 
 const STATUS_TEXT: Record<ChangeStatus, string> = {
   M: "text-modified",
@@ -47,8 +38,6 @@ const STATUS_TEXT: Record<ChangeStatus, string> = {
 
 const SECTION_LABEL =
   "font-ui-semibold text-[11px] uppercase tracking-wider text-muted-foreground";
-const INPUT =
-  "h-11 rounded-lg border border-input bg-background px-3 py-0 font-ui text-[14px] text-foreground";
 
 function relationOf(
   state: RepoState | null,
@@ -133,15 +122,21 @@ export function GitPanel({
     if (visible) return;
     diffRequest.current += 1;
     setView({ kind: "list" });
+    setDiffData(null);
+    setDiffLoading(false);
+    setDiffError(null);
     setRemoteOpen(false);
+    setRemoteUrlInput("");
+    setRemoteToken("");
+    setPushNow(true);
     setRemoteError(null);
     setRemoteBusy(false);
-    setRemoteToken("");
     setNewRepoName("md-notes");
     setCreatingRepo(false);
     setCreatedRepo(null);
     setCreating(false);
     setBranchName("");
+    setCommitMsg("");
   }, [visible]);
 
   const changes = repoState?.changes ?? [];
@@ -201,7 +196,7 @@ export function GitPanel({
   };
 
   const openRemoteForm = () => {
-    setRemoteUrlInput(remoteUrl ?? "");
+    setRemoteUrlInput(redactRemoteUrl(remoteUrl));
     setRemoteToken("");
     setRemoteError(null);
     setPushNow(true);
@@ -240,7 +235,7 @@ export function GitPanel({
           name: sanitizeRepoName(newRepoName),
           private: true,
         });
-        repoUrl = repo.cloneUrl;
+        repoUrl = validateRemoteUrl(repo.cloneUrl, { token: rawToken });
         setCreatedRepo(repo.fullName);
         setRemoteUrlInput(repoUrl);
       } catch (err) {
@@ -264,21 +259,23 @@ export function GitPanel({
   };
 
   const submitRemote = async () => {
-    const url = remoteUrlInput.trim();
-    if (!url) {
+    const rawUrl = remoteUrlInput.trim();
+    if (!rawUrl) {
       setRemoteError("Enter the repository HTTPS URL first.");
       return;
     }
-    if (!/^(https?:\/\/|ssh:\/\/|git@|git:\/\/|file:\/\/)/i.test(url)) {
-      setRemoteError(
-        "That doesn’t look like a repository URL. Copy the HTTPS URL from GitHub, like https://github.com/you/notes.git.",
-      );
+    const rawToken = remoteToken.trim();
+    let url: string;
+    try {
+      url = validateRemoteUrl(rawUrl, { token: rawToken });
+    } catch (err) {
+      setRemoteError(err instanceof Error ? err.message : String(err));
       return;
     }
     setRemoteError(null);
     setRemoteBusy(true);
     try {
-      await onConnectRemote(url, remoteToken.trim(), pushNow && !remoteUrl);
+      await onConnectRemote(url, rawToken, pushNow && !remoteUrl);
       setRemoteOpen(false);
       setRemoteToken("");
     } catch (err) {
@@ -303,46 +300,27 @@ export function GitPanel({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={handleRequestClose}>
       {view.kind === "diff" ? (
-        <DiffViewer
-          path={view.path}
-          status={view.status}
-          data={diffData}
-          loading={diffLoading}
-          error={diffError}
-          onBack={backToList}
-          onOpenNote={() => onOpenNote(view.path)}
-          onRetry={() => void openDiff(view.path, view.status)}
-        />
+        <DiffViewer path={view.path} status={view.status} data={diffData} loading={diffLoading}
+          error={diffError} onBack={backToList} onOpenNote={() => onOpenNote(view.path)}
+          onRetry={() => void openDiff(view.path, view.status)} />
       ) : (
         <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
           <View className="h-12 flex-row items-center border-b border-border pl-1 pr-2">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-              onPress={onClose}
-              className="h-11 flex-row items-center gap-0.5 rounded-full pr-3"
-              style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-            >
-              <ArrowLeftIcon color={theme.foreground} size={20} />
-              <Text className="font-ui text-[15px] text-foreground">Back</Text>
-            </Pressable>
+            <Button label="Back" variant="ghost" pressed="accent" pill onPress={onClose}
+              icon={<ArrowLeftIcon color={theme.foreground} size={20} />}
+              className="h-11 gap-0.5 pr-3" textClassName="font-ui text-[15px]" />
             <Text className="flex-1 font-ui-semibold text-[17px] text-heading" numberOfLines={1}>
               Source control
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Refresh git state"
-              disabled={busy}
-              onPress={onRefresh}
+            <IconButton label="Refresh git state" disabled={busy} onPress={onRefresh}
               className={`h-11 w-11 items-center justify-center rounded-full ${busy ? "opacity-40" : ""}`}
-              style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
             >
               {busy ? (
                 <ActivityIndicator size="small" color={theme["muted-foreground"]} />
               ) : (
                 <RefreshIcon color={theme.foreground} size={20} />
               )}
-            </Pressable>
+            </IconButton>
           </View>
 
           <ScrollView
@@ -363,11 +341,10 @@ export function GitPanel({
                   {relation.label}
                 </Text>
               </View>
-              <Text
-                className="mt-1.5 font-code text-[12px] text-muted-foreground"
-                numberOfLines={2}
-              >
-                {remoteUrl ?? "No remote yet. Connect a GitHub repository to sync across devices."}
+              <Text className="mt-1.5 font-code text-[12px] text-muted-foreground" numberOfLines={2}>
+                {remoteUrl
+                  ? redactRemoteUrl(remoteUrl)
+                  : "No remote yet. Connect a GitHub repository to sync across devices."}
               </Text>
               <Text
                 className={`mt-2 font-ui-medium text-[12px] ${
@@ -380,40 +357,20 @@ export function GitPanel({
               </Text>
               <View className="mt-3 flex-row items-center">
                 {!remoteUrl ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Connect GitHub remote"
-                    onPress={openRemoteForm}
-                    className="h-10 flex-1 flex-row items-center justify-center gap-2 rounded-lg bg-action px-3"
-                    style={({ pressed }) => [pressed && { opacity: 0.85 }]}
-                  >
-                    <LinkCircleIcon color={theme["action-foreground"]} size={16} />
-                    <Text className="font-ui-medium text-[13px] text-action-foreground">
-                      Connect GitHub remote
-                    </Text>
-                  </Pressable>
+                  <Button label="Connect GitHub remote" onPress={openRemoteForm} pressed="dim"
+                    icon={<LinkCircleIcon color={theme["action-foreground"]} size={16} />}
+                    className="h-10 flex-1 justify-center gap-2 px-3" textClassName="font-ui-medium text-[13px]" />
                 ) : (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Change remote URL"
-                    onPress={openRemoteForm}
-                    className="h-9 flex-row items-center gap-1.5 rounded-lg border border-border bg-background px-3"
-                    style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-                  >
-                    <LinkCircleIcon color={theme.foreground} size={14} />
-                    <Text className="font-ui-medium text-[12px] text-foreground">Change remote</Text>
-                  </Pressable>
+                  <Button label="Change remote" accessibilityLabel="Change remote URL" variant="outline"
+                    pressed="accent" icon={<LinkCircleIcon color={theme.foreground} size={14} />}
+                    onPress={openRemoteForm} className="h-9 gap-1.5 px-3" textClassName="font-ui-medium text-[12px]" />
                 )}
               </View>
             </View>
 
             {error ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss error"
-                onPress={onDismissError}
-                className="mx-4 mt-3 rounded-xl bg-destructive-soft px-3 py-2.5"
-              >
+              <Pressable accessibilityRole="button" accessibilityLabel="Dismiss error" onPress={onDismissError}
+                className="mx-4 mt-3 rounded-xl bg-destructive-soft px-3 py-2.5">
                 <Text className="font-ui text-[13px] leading-5 text-destructive">{error}</Text>
               </Pressable>
             ) : null}
@@ -429,122 +386,56 @@ export function GitPanel({
                     : "Link this local vault to an empty GitHub repository and push your notes to it."}
                 </Text>
 
-                <Text className="mb-1 mt-3 font-ui-medium text-[12px] text-muted-foreground">
-                  repository HTTPS URL
-                </Text>
-                <TextInput
-                  accessibilityLabel="Remote URL"
-                  value={remoteUrlInput}
-                  onChangeText={setRemoteUrlInput}
-                  placeholder="https://github.com/you/notes.git"
-                  placeholderTextColor={theme["muted-foreground"]}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  className={INPUT}
-                  style={{ includeFontPadding: false }}
-                />
+                <Text className="mb-1 mt-3 font-ui-medium text-[12px] text-muted-foreground">repository HTTPS URL</Text>
+                <FieldInput label="Remote URL" value={remoteUrlInput} onChangeText={setRemoteUrlInput}
+                  placeholder="https://github.com/you/notes.git" keyboardType="url"
+                  className={panelInputClass} style={{ includeFontPadding: false }} />
 
                 <Text className="mb-1 mt-3 font-ui-medium text-[12px] text-muted-foreground">
                   access token {remoteUrl ? "(leave blank to keep the saved token)" : "(needed to push, and for private repos)"}
                 </Text>
-                <TextInput
-                  accessibilityLabel="GitHub access token"
-                  value={remoteToken}
-                  onChangeText={setRemoteToken}
-                  placeholder="ghp_… or github_pat_…"
-                  placeholderTextColor={theme["muted-foreground"]}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  secureTextEntry
-                  className={INPUT}
-                  style={{ includeFontPadding: false }}
-                />
+                <FieldInput label="GitHub access token" value={remoteToken} onChangeText={setRemoteToken}
+                  placeholder="ghp_… or github_pat_…" secureTextEntry
+                  className={panelInputClass} style={{ includeFontPadding: false }} />
 
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Create a GitHub token"
-                  onPress={() => void Linking.openURL(GITHUB_URLS.newToken).catch(() => undefined)}
-                  className="mb-1 mt-2 h-8 flex-row items-center gap-1.5 self-start"
-                >
-                  <Text
-                    className="font-ui-medium text-[12px] text-primary"
-                    style={{ textDecorationLine: "underline" }}
-                  >
-                    Create a token on GitHub
-                  </Text>
-                  <SquareTopUpIcon color={theme.primary} size={13} />
-                </Pressable>
+                <TokenHelpLink className="mb-1 mt-2 h-8 flex-row items-center gap-1.5 self-start" />
 
                 {!remoteUrl ? (
                   <View className="mt-1 rounded-lg border border-border bg-background p-3">
-                    <Text className="font-ui-medium text-[12px] text-foreground">
-                      No repository on GitHub yet?
-                    </Text>
+                    <Text className="font-ui-medium text-[12px] text-foreground">No repository on GitHub yet?</Text>
                     <Text className="mt-0.5 font-ui text-[11.5px] leading-4 text-muted-foreground">
                       Paste a token above and md creates a private repository on your account, then
                       pushes this vault to it.
                     </Text>
                     <View className="mt-2 flex-row items-center gap-2">
-                      <TextInput
-                        accessibilityLabel="New repository name"
-                        value={newRepoName}
-                        onChangeText={setNewRepoName}
-                        placeholder="md-notes"
-                        placeholderTextColor={theme["muted-foreground"]}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        editable={!remoteBusy}
+                      <FieldInput label="New repository name" value={newRepoName} onChangeText={setNewRepoName}
+                        placeholder="md-notes" editable={!remoteBusy}
                         className="h-9 flex-1 rounded-lg border border-input bg-card px-2.5 py-0 font-code text-[13px] text-foreground"
-                        style={{ includeFontPadding: false }}
-                      />
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Create private repository and push"
-                        disabled={remoteBusy || !newRepoName.trim()}
-                        onPress={() => void createRepoAndPush()}
-                        className={`h-9 flex-row items-center gap-1.5 rounded-lg bg-action px-3 ${
-                          remoteBusy || !newRepoName.trim() ? "opacity-50" : ""
-                        }`}
-                      >
-                        {creatingRepo ? (
-                          <ActivityIndicator size="small" color={theme["action-foreground"]} />
-                        ) : (
-                          <FolderPlusIcon color={theme["action-foreground"]} size={14} />
-                        )}
-                        <Text className="font-ui-medium text-[12px] text-action-foreground">
-                          {creatingRepo ? "Working…" : "Create & push"}
-                        </Text>
-                      </Pressable>
+                        style={{ includeFontPadding: false }} />
+                      <Button label="Create & push" accessibilityLabel="Create private repository and push"
+                        icon={<FolderPlusIcon color={theme["action-foreground"]} size={14} />} busy={creatingRepo}
+                        busyLabel="Working…" disabled={remoteBusy || !newRepoName.trim()} disabledOpacity="opacity-50"
+                        onPress={() => void createRepoAndPush()} className="h-9 gap-1.5 px-3"
+                        textClassName="font-ui-medium text-[12px]" />
                     </View>
                     {createdRepo ? (
-                      <Text className="mt-2 font-ui text-[11.5px] leading-4 text-added">
-                        Created {createdRepo} on GitHub.
-                      </Text>
+                      <Text className="mt-2 font-ui text-[11.5px] leading-4 text-added">Created {createdRepo} on GitHub.</Text>
                     ) : null}
                   </View>
                 ) : null}
 
                 {!remoteUrl ? (
-                  <Pressable
-                    accessibilityRole="checkbox"
-                    accessibilityLabel="Commit and push my notes now"
-                    accessibilityState={{ checked: pushNow }}
-                    onPress={() => setPushNow((value) => !value)}
-                    className="mt-3 flex-row items-center gap-2.5 py-1"
-                  >
+                  <Pressable accessibilityRole="checkbox" accessibilityLabel="Commit and push my notes now"
+                    accessibilityState={{ checked: pushNow }} onPress={() => setPushNow((value) => !value)}
+                    className="mt-3 flex-row items-center gap-2.5 py-1">
                     <View
                       className={`h-5 w-5 items-center justify-center rounded ${
                         pushNow ? "bg-action" : "border border-input bg-background"
                       }`}
                     >
-                      {pushNow ? (
-                        <CheckIcon color={theme["action-foreground"]} size={14} />
-                      ) : null}
+                      {pushNow ? <CheckIcon color={theme["action-foreground"]} size={14} /> : null}
                     </View>
-                    <Text className="flex-1 font-ui text-[13px] leading-5 text-foreground">
-                      Commit & push my notes now
-                    </Text>
+                    <Text className="flex-1 font-ui text-[13px] leading-5 text-foreground">Commit & push my notes now</Text>
                   </Pressable>
                 ) : null}
 
@@ -555,42 +446,16 @@ export function GitPanel({
                 ) : null}
 
                 <View className="mt-3 flex-row justify-end gap-2">
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Cancel remote setup"
-                    disabled={remoteBusy}
-                    onPress={closeRemoteForm}
-                    className="h-10 items-center justify-center rounded-lg px-4"
-                    style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-                  >
-                    <Text className="font-ui-medium text-[13px] text-muted-foreground">Cancel</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      remoteUrl ? "Save remote" : pushNow ? "Connect and push" : "Save remote"
-                    }
-                    disabled={remoteBusy}
-                    onPress={() => void submitRemote()}
-                    className={`h-10 flex-row items-center gap-1.5 rounded-lg bg-action px-4 ${
-                      remoteBusy ? "opacity-50" : ""
-                    }`}
-                  >
-                    {remoteBusy ? (
-                      <ActivityIndicator size="small" color={theme["action-foreground"]} />
-                    ) : (
-                      <UploadIcon color={theme["action-foreground"]} size={15} />
-                    )}
-                    <Text className="font-ui-medium text-[13px] text-action-foreground">
-                      {remoteBusy
-                        ? "Working…"
-                        : remoteUrl
-                          ? "Save remote"
-                          : pushNow
-                            ? "Connect & push"
-                            : "Save remote"}
-                    </Text>
-                  </Pressable>
+                  <Button label="Cancel" accessibilityLabel="Cancel remote setup" variant="ghost"
+                    pressed="accent" disabled={remoteBusy} disabledOpacity="" onPress={closeRemoteForm}
+                    className="h-10 justify-center px-4" textClassName="font-ui-medium text-[13px]"
+                    toneClass="text-muted-foreground" />
+                  <Button label={remoteUrl || !pushNow ? "Save remote" : "Connect & push"}
+                    accessibilityLabel={remoteUrl ? "Save remote" : pushNow ? "Connect and push" : "Save remote"}
+                    icon={<UploadIcon color={theme["action-foreground"]} size={15} />} busy={remoteBusy}
+                    busyLabel="Working…" disabled={remoteBusy} disabledOpacity="opacity-50"
+                    onPress={() => void submitRemote()} className="h-10 gap-1.5 px-4"
+                    textClassName="font-ui-medium text-[13px]" />
                 </View>
 
                 <View className="mt-4">
@@ -606,47 +471,26 @@ export function GitPanel({
                   <Text className={SECTION_LABEL}>Branches</Text>
                   <Text className="font-code text-[12px] text-muted-foreground">{branch}</Text>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={creating ? "Cancel new branch" : "New branch"}
-                  disabled={busy}
-                  onPress={() => setCreating((value) => !value)}
-                  className="h-9 w-9 items-center justify-center rounded-full"
-                  style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-                >
+                <IconButton label={creating ? "Cancel new branch" : "New branch"}
+                  disabled={busy} onPress={() => setCreating((value) => !value)}
+                  className="h-9 w-9 items-center justify-center rounded-full">
                   {creating ? (
                     <CloseIcon color={theme["muted-foreground"]} size={18} />
                   ) : (
                     <AddIcon color={theme["muted-foreground"]} size={18} />
                   )}
-                </Pressable>
+                </IconButton>
               </View>
 
               {creating ? (
                 <View className="mt-1 flex-row items-center gap-2 px-4">
-                  <TextInput
-                    accessibilityLabel="New branch name"
-                    value={branchName}
-                    onChangeText={setBranchName}
-                    onSubmitEditing={submitBranch}
-                    placeholder="new-branch-name"
-                    placeholderTextColor={theme["muted-foreground"]}
-                    autoCapitalize="none"
-                    autoCorrect={false}
+                  <FieldInput label="New branch name" value={branchName} onChangeText={setBranchName}
+                    onSubmitEditing={submitBranch} placeholder="new-branch-name"
                     className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-0 font-code text-[13px] text-foreground"
-                    style={{ includeFontPadding: false }}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Create branch"
-                    disabled={busy || !branchName.trim()}
-                    onPress={submitBranch}
-                    className={`h-10 items-center justify-center rounded-lg bg-action px-4 ${
-                      busy || !branchName.trim() ? "opacity-40" : ""
-                    }`}
-                  >
-                    <Text className="font-ui-medium text-[13px] text-action-foreground">Create</Text>
-                  </Pressable>
+                    style={{ includeFontPadding: false }} />
+                  <Button label="Create" accessibilityLabel="Create branch"
+                    disabled={busy || !branchName.trim()} onPress={submitBranch}
+                    className="h-10 justify-center px-4" textClassName="font-ui-medium text-[13px]" />
                 </View>
               ) : null}
 
@@ -654,26 +498,16 @@ export function GitPanel({
                 {branches.map((name) => {
                   const isCurrent = name === branch;
                   return (
-                    <Pressable
-                      key={name}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        isCurrent ? `Current branch ${name}` : `Switch to branch ${name}`
-                      }
+                    <Pressable key={name} accessibilityRole="button" disabled={busy || isCurrent}
+                      accessibilityLabel={isCurrent ? `Current branch ${name}` : `Switch to branch ${name}`}
                       accessibilityState={{ disabled: busy || isCurrent, selected: isCurrent }}
-                      disabled={busy || isCurrent}
                       onPress={() => requestSwitch(name)}
                       className="h-10 flex-row items-center gap-2.5 rounded-lg px-2.5"
-                      style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-                    >
-                      <View
-                        className={`size-1.5 rounded-full ${isCurrent ? "bg-action" : "bg-transparent"}`}
-                      />
+                      style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}>
+                      <View className={`size-1.5 rounded-full ${isCurrent ? "bg-action" : "bg-transparent"}`} />
                       <Text
                         className={`flex-1 font-code text-[13px] ${
-                          isCurrent
-                            ? "font-code-medium text-foreground"
-                            : "text-muted-foreground"
+                          isCurrent ? "font-code-medium text-foreground" : "text-muted-foreground"
                         }`}
                         numberOfLines={1}
                       >
@@ -690,62 +524,28 @@ export function GitPanel({
 
             {/* Fetch / pull */}
             <View className="mx-4 mt-5 flex-row gap-2">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Fetch"
-                disabled={busy}
-                onPress={onFetch}
-                className={`h-11 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card ${busy ? "opacity-40" : ""}`}
-                style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-              >
-                <RefreshIcon color={theme.foreground} size={16} />
-                <Text className="font-ui-medium text-[14px] text-foreground">Fetch</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Pull (${repoState?.behind ?? 0})`}
-                disabled={busy}
-                onPress={onPull}
-                className={`h-11 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card ${busy ? "opacity-40" : ""}`}
-                style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-              >
-                <DownloadIcon color={theme.foreground} size={16} />
-                <Text className="font-ui-medium text-[14px] text-foreground">
-                  Pull ({repoState?.behind ?? 0})
-                </Text>
-              </Pressable>
+              <Button label="Fetch" variant="card" pressed="accent" disabled={busy} onPress={onFetch}
+                icon={<RefreshIcon color={theme.foreground} size={16} />}
+                className="h-11 flex-1 justify-center gap-2" textClassName="font-ui-medium text-[14px]" />
+              <Button label={`Pull (${repoState?.behind ?? 0})`} variant="card" pressed="accent"
+                disabled={busy} onPress={onPull} icon={<DownloadIcon color={theme.foreground} size={16} />}
+                className="h-11 flex-1 justify-center gap-2" textClassName="font-ui-medium text-[14px]" />
             </View>
 
             {/* Commit & push */}
             <View className="mx-4 mt-6 gap-2">
               <Text className={SECTION_LABEL}>Commit</Text>
-              <TextInput
-                accessibilityLabel="Commit message"
-                value={commitMsg}
-                onChangeText={setCommitMsg}
-                placeholder="Note update summary..."
-                placeholderTextColor={theme["muted-foreground"]}
-                className="h-11 rounded-lg border border-input bg-background px-3 py-0 font-ui text-[14px] text-foreground"
-                style={{ includeFontPadding: false }}
-              />
-              <Pressable
-                accessibilityRole="button"
+              <FieldInput label="Commit message" value={commitMsg} onChangeText={setCommitMsg}
+                placeholder="Note update summary..." autoCapitalize="sentences" autoCorrect
+                className={panelInputClass} style={{ includeFontPadding: false }} />
+              <Button label={`Commit & Push (${changes.length})`}
                 accessibilityLabel={`Commit and push ${changes.length} changes`}
+                icon={<UploadIcon color={theme["action-foreground"]} size={17} />}
                 disabled={busy || repoState?.hasConflicts}
                 onPress={() => onCommitPush(commitMsg.trim() || "Mobile note update")}
-                className={`mt-1 h-12 flex-row items-center justify-center gap-2 rounded-lg bg-action ${
-                  busy || repoState?.hasConflicts ? "opacity-40" : ""
-                }`}
-              >
-                <UploadIcon color={theme["action-foreground"]} size={17} />
-                <Text className="font-ui-semibold text-[15px] text-action-foreground">
-                  Commit &amp; Push ({changes.length})
-                </Text>
-              </Pressable>
+                className="mt-1 h-12 justify-center gap-2" textClassName="font-ui-semibold text-[15px]" />
               {repoState?.hasConflicts ? (
-                <Text className="font-ui text-[12px] text-modified">
-                  Resolve conflicted notes before pushing.
-                </Text>
+                <Text className="font-ui text-[12px] text-modified">Resolve conflicted notes before pushing.</Text>
               ) : null}
             </View>
 
@@ -753,36 +553,24 @@ export function GitPanel({
             <View className="mt-6">
               <View className="flex-row items-center justify-between px-4">
                 <Text className={SECTION_LABEL}>Changed notes</Text>
-                <Text className="font-ui text-[11px] text-muted-foreground">
-                  tap to view diff
-                </Text>
+                <Text className="font-ui text-[11px] text-muted-foreground">tap to view diff</Text>
               </View>
               <View className="mx-4 mt-2 overflow-hidden rounded-xl border border-border bg-card">
                 {changes.length === 0 ? (
-                  <Text className="py-5 text-center font-ui text-[13px] text-muted-foreground">
-                    Working tree clean
-                  </Text>
+                  <Text className="py-5 text-center font-ui text-[13px] text-muted-foreground">Working tree clean</Text>
                 ) : (
                   changes.map((change, index) => (
-                    <Pressable
-                      key={change.path}
-                      accessibilityRole="button"
+                    <Pressable key={change.path} accessibilityRole="button"
                       accessibilityLabel={`View changes in ${change.path}`}
                       onPress={() => void openDiff(change.path, change.status)}
                       className={`flex-row items-center justify-between gap-3 px-3 py-2.5 ${
                         index > 0 ? "border-t border-border" : ""
                       }`}
-                      style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-                    >
-                      <Text
-                        className="min-w-0 flex-1 font-code text-[12px] text-foreground"
-                        numberOfLines={1}
-                      >
+                      style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}>
+                      <Text className="min-w-0 flex-1 font-code text-[12px] text-foreground" numberOfLines={1}>
                         {change.path}
                       </Text>
-                      <Text
-                        className={`font-code-medium text-[12px] ${STATUS_TEXT[change.status]}`}
-                      >
+                      <Text className={`font-code-medium text-[12px] ${STATUS_TEXT[change.status]}`}>
                         {change.status}
                       </Text>
                       <AltArrowRightIcon color={theme["muted-foreground"]} size={14} />
@@ -793,17 +581,10 @@ export function GitPanel({
             </View>
 
             {repoState?.hasConflicts ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Abort rebase or merge"
-                disabled={busy}
-                onPress={onAbort}
-                className="mx-4 mt-4 h-11 items-center justify-center rounded-lg border border-destructive-line bg-destructive-soft"
-              >
-                <Text className="font-ui-medium text-[13px] text-destructive">
-                  Abort rebase / merge
-                </Text>
-              </Pressable>
+              <Button label="Abort rebase / merge" accessibilityLabel="Abort rebase or merge"
+                variant="ghost" disabled={busy} disabledOpacity="" onPress={onAbort}
+                className="mx-4 mt-4 h-11 justify-center border border-destructive-line bg-destructive-soft"
+                textClassName="font-ui-medium text-[13px]" toneClass="text-destructive" />
             ) : null}
 
             <View className="mx-4 mt-6">

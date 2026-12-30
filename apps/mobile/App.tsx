@@ -8,6 +8,11 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { VaultOnboardingController } from '@md/core';
 import { MobileCredentialStore } from './src/lib/mobileCredentials';
 import { loadAccentPreference, saveAccentPreference } from './src/lib/themePreferences';
+import {
+  DEFAULT_VAULT_FOLDER,
+  loadVaultFolderPreference,
+  saveVaultFolderPreference,
+} from './src/lib/vaultPreferences';
 import { ExpoGitAdapter, NativeGit } from './src/lib/expoGit';
 import { setLauncherIconVariant } from './modules/native-app-icon';
 import { MobileVaultOnboarding } from './src/components/VaultOnboarding';
@@ -15,11 +20,6 @@ import { MobileWorkspace } from './src/components/MobileWorkspace';
 import { DEFAULT_ACCENT_ID, type AccentId } from './src/theme/accents';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
 import { useAppFonts } from './src/theme/useAppFonts';
-
-// OAuth app client id from github.com/settings/developers. Device flow needs
-// no client secret and no redirect URI, so it is safe to ship in the app.
-const GITHUB_CLIENT_ID = 'YOUR_GITHUB_OAUTH_APP_CLIENT_ID';
-const DEFAULT_VAULT = 'my-vault';
 
 const toDirectory = (targetPath: string): Directory =>
   targetPath.startsWith('file://')
@@ -91,9 +91,14 @@ function Root({ onAccentChange }: { onAccentChange: (accent: AccentId) => Promis
   useEffect(() => {
     (async () => {
       try {
-        // Reopen the default vault if it was set up on a previous launch.
-        const gitDir = new Directory(Paths.document, DEFAULT_VAULT, '.git');
-        if (gitDir.exists) setVaultFolder(DEFAULT_VAULT);
+        // Reopen the vault used last time; fall back to the default vault when
+        // the saved folder is gone.
+        const saved = await loadVaultFolderPreference();
+        if (new Directory(Paths.document, saved, '.git').exists) {
+          setVaultFolder(saved);
+        } else if (new Directory(Paths.document, DEFAULT_VAULT_FOLDER, '.git').exists) {
+          setVaultFolder(DEFAULT_VAULT_FOLDER);
+        }
       } finally {
         setBooting(false);
       }
@@ -102,7 +107,7 @@ function Root({ onAccentChange }: { onAccentChange: (accent: AccentId) => Promis
 
   const onboardingController = useMemo(
     () =>
-      new VaultOnboardingController(GITHUB_CLIENT_ID, credentials, {
+      new VaultOnboardingController(credentials, {
         cloneRepo: async (url, targetPath, token) => {
           await NativeGit.cloneRepo(url, targetPath, token);
         },
@@ -129,6 +134,11 @@ function Root({ onAccentChange }: { onAccentChange: (accent: AccentId) => Promis
     [vaultFolder, credentials],
   );
 
+  const handleVaultReady = useCallback(async (folderName: string) => {
+    await saveVaultFolderPreference(folderName);
+    setVaultFolder(folderName);
+  }, []);
+
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
@@ -136,18 +146,17 @@ function Root({ onAccentChange }: { onAccentChange: (accent: AccentId) => Promis
         <View className="flex-1 items-center justify-center bg-background">
           <ActivityIndicator size="small" color={theme.primary} />
         </View>
-      ) : gitAdapter ? (
+      ) : vaultFolder && gitAdapter ? (
         <MobileWorkspace
           git={gitAdapter}
           credentials={credentials}
-          vaultName={vaultFolder ?? DEFAULT_VAULT}
+          vaultName={vaultFolder}
           onAccentChange={onAccentChange}
         />
       ) : (
         <MobileVaultOnboarding
           controller={onboardingController}
-          githubClientId={GITHUB_CLIENT_ID}
-          onReady={setVaultFolder}
+          onReady={(folderName) => void handleVaultReady(folderName)}
         />
       )}
     </>

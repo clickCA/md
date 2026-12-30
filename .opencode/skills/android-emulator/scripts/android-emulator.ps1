@@ -267,6 +267,11 @@ function Build-AndroidApk {
     $log = Join-Path $script:LogDir "gradle-$($Mode.ToLower()).log"
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $exitCode = 1
+    # Local test builds use the throwaway debug key unless a real release
+    # keystore is configured; published releases are signed by the Release workflow.
+    if ($Mode -eq 'Release' -and -not $env:ANDROID_KEYSTORE_FILE) {
+      $env:MD_ALLOW_DEBUG_SIGNING = '1'
+    }
     Push-Location (Join-Path $script:RepoRoot 'apps\mobile\android')
     try {
       $gradleOutput = & $script:Gradle "assemble$Mode" "-PreactNativeArchitectures=$Abis" --console=plain 2>&1 |

@@ -20,7 +20,7 @@ export const ACCENT_IDS = [
 
 export type AccentId = (typeof ACCENT_IDS)[number];
 
-export interface AccentIconColors {
+interface AccentIconColors {
   /** Highlight stroke: underline doodle, pen shine, paper tint interplay. */
   bright: string;
   /** Shaded side of the pencil barrel. */
@@ -57,7 +57,7 @@ export function accentById(id: AccentId): AccentDefinition {
 }
 
 /** Palette keys an accent overrides; the rest of the scheme stays as-is. */
-export interface AccentThemeOverrides {
+interface AccentThemeOverrides {
   primary: string;
   ring: string;
   "sidebar-primary": string;

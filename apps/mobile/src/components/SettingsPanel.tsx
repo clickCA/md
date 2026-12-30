@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ACCENTS, accentById, type AccentId } from "../theme/accents";
 import { useTheme } from "../theme/ThemeProvider";
 import { launcherIconVariantsSupported } from "../../modules/native-app-icon";
+import { Button } from "./ui";
 
 /**
  * Settings screen. Holds the Theme color picker: picking an accent recolours
@@ -54,16 +55,16 @@ export function SettingsPanel({
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
         <View className="h-12 flex-row items-center border-b border-border pl-1 pr-2">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
+          <Button
+            label="Back"
+            variant="ghost"
+            pressed="accent"
+            pill
+            icon={<ArrowLeftIcon color={theme.foreground} size={20} />}
             onPress={onClose}
-            className="h-11 flex-row items-center gap-0.5 rounded-full pr-3"
-            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-          >
-            <ArrowLeftIcon color={theme.foreground} size={20} />
-            <Text className="font-ui text-[15px] text-foreground">Back</Text>
-          </Pressable>
+            className="h-11 gap-0.5 pr-3"
+            textClassName="font-ui text-[15px]"
+          />
           <Text className="flex-1 font-ui-semibold text-[17px] text-heading">Settings</Text>
         </View>
 

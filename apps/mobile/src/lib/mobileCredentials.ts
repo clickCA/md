@@ -4,7 +4,7 @@ import type { CredentialStore } from '@md/core';
 // SecureStore keys allow only alphanumerics, ".", "-" and "_".
 const TOKEN_KEY = 'md.github-token';
 
-/** Keychain-backed token storage (iOS Keychain / Android Keystore). */
+/** Android Keystore-backed token storage. */
 export class MobileCredentialStore implements CredentialStore {
   async getToken(): Promise<string | null> {
     return SecureStore.getItemAsync(TOKEN_KEY);

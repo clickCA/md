@@ -84,7 +84,7 @@ export interface ReaderChunk {
   text: string;
 }
 
-export const READER_CHUNK_LINES = 250;
+const READER_CHUNK_LINES = 250;
 
 /** Splits content on blank lines (never inside a code fence) into bounded chunks. */
 export function chunkReaderContent(
@@ -146,7 +146,7 @@ export function decodeSafe(value: string): string {
   }
 }
 
-export function normalizeVaultPath(path: string): string | null {
+function normalizeVaultPath(path: string): string | null {
   const parts: string[] = [];
   for (const part of path.split("/")) {
     if (part === "" || part === ".") continue;
@@ -200,6 +200,37 @@ export function resolveNoteTarget(
   return titleHits.length === 1 ? titleHits[0] : null;
 }
 
+/**
+ * Turns an image src into a loadable URI: only `http:`/`https:` remote images
+ * and vault-relative asset paths are allowed. Any other URI scheme (`file:`,
+ * `data:`, `javascript:`, ...) returns null so it renders as a missing image
+ * instead of loading.
+ */
+export function resolveImageUri(
+  src: string,
+  notePath: string,
+  vaultUri: string,
+  notes: string[],
+): string | null {
+  const raw = src.trim().replace(/^<|>$/g, "");
+  if (!raw) return null;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return null;
+  const decoded = decodeSafe(raw).replace(/^\.\//, "");
+  const known = new Set(notes);
+  let resolved: string | null = null;
+  const direct = normalizeVaultPath(decoded);
+  if (direct && known.has(direct)) {
+    resolved = direct;
+  } else {
+    const base = notePath.includes("/") ? notePath.slice(0, notePath.lastIndexOf("/")) : "";
+    const relative = normalizeVaultPath(base ? `${base}/${decoded}` : decoded);
+    resolved = relative && known.has(relative) ? relative : (relative ?? direct);
+  }
+  if (!resolved) return null;
+  return `${vaultUri}/${resolved.split("/").map(encodeURIComponent).join("/")}`;
+}
+
 export type ReaderLink =
   | { type: "note"; path: string }
   | { type: "external"; url: string }
@@ -220,7 +251,11 @@ export function classifyReaderHref(
     return path ? { type: "note", path } : { type: "unresolved", target: parseLinkTarget(inner) };
   }
   if (trimmed.startsWith("#")) return { type: "ignore" };
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return { type: "external", url: trimmed };
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    return /^(?:https?|mailto):/i.test(trimmed)
+      ? { type: "external", url: trimmed }
+      : { type: "ignore" };
+  }
   const target = parseLinkTarget(trimmed.replace(/^<|>$/g, ""));
   if (!target) return { type: "ignore" };
   const path = resolveNoteTarget(target, fromPath, notes);

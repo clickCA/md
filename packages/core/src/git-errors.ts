@@ -1,5 +1,5 @@
 /**
- * Turns raw JGit / git2 / network exceptions into short, actionable messages
+ * Turns raw JGit / network exceptions into short, actionable messages
  * that are safe to show in the UI. Native Git libraries leak Java class names,
  * stack traces and transport internals; users should only see what went wrong
  * and what to try next.
@@ -31,7 +31,6 @@ const FALLBACKS: Record<GitErrorContext, string> = {
 interface Rule {
   pattern: RegExp;
   message: string | ((raw: string, context: GitErrorContext) => string);
-  contexts?: GitErrorContext[];
 }
 
 const AUTH_MESSAGE =
@@ -150,7 +149,7 @@ function cleanRaw(raw: string): string | null {
   return text;
 }
 
-export function rawErrorMessage(error: unknown): string {
+function rawErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message || error.name;
   return String(error ?? '');
 }
@@ -164,7 +163,6 @@ export function friendlyGitError(error: unknown, context: GitErrorContext = 'gen
   if (!raw) return FALLBACKS[context];
 
   for (const rule of RULES) {
-    if (rule.contexts && !rule.contexts.includes(context)) continue;
     if (rule.pattern.test(raw)) {
       return typeof rule.message === 'function' ? rule.message(raw, context) : rule.message;
     }

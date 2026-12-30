@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { AddFolderIcon } from "@solar-icons/react-native/linear/add-folder";
 import { CloseIcon } from "@solar-icons/react-native/linear/close";
@@ -18,8 +18,8 @@ import {
   DialogLabel,
   DialogShell,
   DialogTitle,
-  dialogInputClass,
 } from "./DialogShell";
+import { Button, FieldInput, IconButton } from "./ui";
 
 export type EntryAction =
   | "new-note"
@@ -49,49 +49,21 @@ export function EntryActionsDialog({
 
   const rows: { action: EntryAction; label: string; icon: ReactNode; danger?: boolean }[] = [];
   if (isFolder) {
-    rows.push({
-      action: "new-note",
-      label: "New note here",
-      icon: <FilePlusIcon color={theme.foreground} size={18} />,
-    });
-    rows.push({
-      action: "new-folder",
-      label: "New folder here",
-      icon: <AddFolderIcon color={theme.foreground} size={18} />,
-    });
+    rows.push(
+      { action: "new-note", label: "New note here", icon: <FilePlusIcon color={theme.foreground} size={18} /> },
+      { action: "new-folder", label: "New folder here", icon: <AddFolderIcon color={theme.foreground} size={18} /> },
+    );
   } else {
-    rows.push({
-      action: "tags",
-      label: "Edit tags",
-      icon: <TagIcon color={theme.foreground} size={18} />,
-    });
+    rows.push({ action: "tags", label: "Edit tags", icon: <TagIcon color={theme.foreground} size={18} /> });
   }
   rows.push(
-    {
-      action: "rename",
-      label: "Rename",
-      icon: <PenIcon color={theme.foreground} size={18} />,
-    },
-    {
-      action: "move",
-      label: "Move",
-      icon: <MoveToFolderIcon color={theme.foreground} size={18} />,
-    }
+    { action: "rename", label: "Rename", icon: <PenIcon color={theme.foreground} size={18} /> },
+    { action: "move", label: "Move", icon: <MoveToFolderIcon color={theme.foreground} size={18} /> },
+    { action: "delete", label: "Delete", icon: <TrashBinMinimalisticIcon color={theme.destructive} size={18} />, danger: true },
   );
-  rows.push({
-    action: "delete",
-    label: "Delete",
-    icon: <TrashBinMinimalisticIcon color={theme.destructive} size={18} />,
-    danger: true,
-  });
 
   return (
-    <DialogShell
-      open={node !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
+    <DialogShell open={node !== null} onClose={onClose}>
       {node ? (
         <>
           <DialogTitle>{title}</DialogTitle>
@@ -100,33 +72,15 @@ export function EntryActionsDialog({
           </Text>
           <View className="gap-0.5">
             {rows.map((row) => (
-              <Pressable
-                key={row.action}
-                accessibilityRole="button"
-                accessibilityLabel={row.label}
-                onPress={() => onAction(row.action)}
-                className="h-11 flex-row items-center gap-3 rounded-lg px-2"
-                style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-              >
-                {row.icon}
-                <Text
-                  className={`font-ui-medium text-[14px] ${
-                    row.danger ? "text-destructive" : "text-foreground"
-                  }`}
-                >
-                  {row.label}
-                </Text>
-              </Pressable>
+              <Button key={row.action} label={row.label} variant="ghost" pressed="accent"
+                icon={row.icon} onPress={() => onAction(row.action)}
+                className="h-11 justify-start gap-3 px-2" textClassName="font-ui-medium text-[14px]"
+                toneClass={row.danger ? "text-destructive" : "text-foreground"} />
             ))}
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Cancel"
-            onPress={onClose}
-            className="mt-3 h-11 items-center justify-center rounded-lg border border-border"
-          >
-            <Text className="font-ui-medium text-[14px] text-muted-foreground">Cancel</Text>
-          </Pressable>
+          <Button label="Cancel" variant="ghost" onPress={onClose}
+            className="mt-3 h-11 justify-center border border-border"
+            textClassName="font-ui-medium text-[14px]" toneClass="text-muted-foreground" />
         </>
       ) : null}
     </DialogShell>
@@ -141,7 +95,6 @@ export function NameDialog({
   initialValue,
   placeholder,
   confirmLabel,
-  hint,
   error,
   busy = false,
   onCancel,
@@ -153,7 +106,6 @@ export function NameDialog({
   initialValue: string;
   placeholder?: string;
   confirmLabel: string;
-  hint?: string;
   error: string | null;
   busy?: boolean;
   onCancel(): void;
@@ -171,37 +123,14 @@ export function NameDialog({
   };
 
   return (
-    <DialogShell
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onCancel();
-      }}
-    >
+    <DialogShell open={open} onClose={onCancel}>
       <DialogTitle>{title}</DialogTitle>
       <DialogError message={error} />
       <DialogLabel>{label}</DialogLabel>
-      <TextInput
-        value={value}
-        onChangeText={setValue}
-        onSubmitEditing={submit}
-        placeholder={placeholder}
-        placeholderTextColor={undefined}
-        accessibilityLabel={label}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoFocus
-        returnKeyType="done"
-        className={dialogInputClass}
-      />
-      {hint ? (
-        <Text className="mb-1 font-ui text-[12px] leading-5 text-muted-foreground">{hint}</Text>
-      ) : null}
-      <DialogActions
-        primaryLabel={confirmLabel}
-        primaryDisabled={busy || !value.trim()}
-        onPrimary={submit}
-        onClose={onCancel}
-      />
+      <FieldInput label={label} placeholder={placeholder} value={value} onChangeText={setValue}
+        onSubmitEditing={submit} autoFocus returnKeyType="done" placeholderTextColor={undefined} />
+      <DialogActions primaryLabel={confirmLabel} primaryDisabled={busy || !value.trim()}
+        onPrimary={submit} onClose={onCancel} />
     </DialogShell>
   );
 }
@@ -229,53 +158,27 @@ export function MoveDialog({
   const canMoveToRoot = currentParent !== "";
 
   return (
-    <DialogShell
-      open={node !== null}
-      onOpenChange={(open) => {
-        if (!open) onCancel();
-      }}
-    >
+    <DialogShell open={node !== null} onClose={onCancel}>
       {node ? (
         <>
           <DialogTitle>Move “{node.type === "folder" ? node.name : node.name.replace(/\.md$/i, "")}”</DialogTitle>
           <DialogError message={error} />
           <View className="mb-1 max-h-[300px]">
-            <Text className="mb-1.5 font-ui-medium text-[12px] text-muted-foreground">
-              Choose a destination folder
-            </Text>
+            <Text className="mb-1.5 font-ui-medium text-[12px] text-muted-foreground">Choose a destination folder</Text>
             {canMoveToRoot ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Move to vault root"
-                disabled={busy}
-                onPress={() => onMove("")}
-                className="h-11 flex-row items-center gap-2.5 rounded-lg px-2"
-                style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-              >
-                <FolderIcon color={theme["muted-foreground"]} size={17} />
-                <Text className="font-ui-medium text-[14px] text-foreground">
-                  Vault root <Text className="font-ui text-[12px] text-muted-foreground">/</Text>
-                </Text>
-              </Pressable>
+              <Button
+                label={<>Vault root <Text className="font-ui text-[12px] text-muted-foreground">/</Text></>}
+                accessibilityLabel="Move to vault root" variant="ghost" pressed="accent"
+                icon={<FolderIcon color={theme["muted-foreground"]} size={17} />} disabled={busy}
+                disabledOpacity="" onPress={() => onMove("")} className="h-11 justify-start gap-2.5 px-2"
+                textClassName="font-ui-medium text-[14px]" />
             ) : null}
             {destinations.map((folder) => (
-              <Pressable
-                key={folder}
-                accessibilityRole="button"
-                accessibilityLabel={`Move to ${folder}`}
-                disabled={busy}
-                onPress={() => onMove(folder)}
-                className="h-11 flex-row items-center gap-2.5 rounded-lg px-2"
-                style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-              >
-                <FolderIcon color={theme["muted-foreground"]} size={17} />
-                <Text
-                  className="min-w-0 flex-1 font-ui-medium text-[14px] text-foreground"
-                  numberOfLines={1}
-                >
-                  {folder}
-                </Text>
-              </Pressable>
+              <Button key={folder} label={folder} accessibilityLabel={`Move to ${folder}`}
+                variant="ghost" pressed="accent" disabled={busy} disabledOpacity=""
+                icon={<FolderIcon color={theme["muted-foreground"]} size={17} />}
+                onPress={() => onMove(folder)} className="h-11 justify-start gap-2.5 px-2"
+                textClassName="min-w-0 flex-1 font-ui-medium text-[14px]" numberOfLines={1} />
             ))}
             {!canMoveToRoot && destinations.length === 0 ? (
               <Text className="px-2 py-3 font-ui text-[13px] leading-5 text-muted-foreground">
@@ -283,14 +186,9 @@ export function MoveDialog({
               </Text>
             ) : null}
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Cancel move"
-            onPress={onCancel}
-            className="mt-3 h-11 items-center justify-center rounded-lg border border-border"
-          >
-            <Text className="font-ui-medium text-[14px] text-muted-foreground">Cancel</Text>
-          </Pressable>
+          <Button label="Cancel" accessibilityLabel="Cancel move" variant="ghost" onPress={onCancel}
+            className="mt-3 h-11 justify-center border border-border"
+            textClassName="font-ui-medium text-[14px]" toneClass="text-muted-foreground" />
         </>
       ) : null}
     </DialogShell>
@@ -351,12 +249,7 @@ export function TagEditorDialog({
   };
 
   return (
-    <DialogShell
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onCancel();
-      }}
-    >
+    <DialogShell open={open} onClose={onCancel}>
       <DialogTitle>Tags</DialogTitle>
       <Text className="mb-3 font-code text-[11px] text-muted-foreground" numberOfLines={1}>
         {noteTitle}
@@ -369,42 +262,24 @@ export function TagEditorDialog({
       ) : (
         <View className="mb-3 gap-1.5">
           {tags.map((tag) => (
-            <View
-              key={tag}
-              className="h-10 flex-row items-center justify-between rounded-lg border border-border bg-background pl-3 pr-1"
-            >
+            <View key={tag}
+              className="h-10 flex-row items-center justify-between rounded-lg border border-border bg-background pl-3 pr-1">
               <Text className="min-w-0 flex-1 font-code text-[13px] text-foreground" numberOfLines={1}>
                 #{tag}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Remove tag ${tag}`}
-                disabled={busy}
-                accessibilityState={{ disabled: busy }}
-                onPress={() => void remove(tag)}
-                className="h-9 w-9 items-center justify-center rounded-lg"
-                style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-              >
+              <IconButton label={`Remove tag ${tag}`} disabled={busy}
+                accessibilityState={{ disabled: busy }} onPress={() => void remove(tag)}
+                className="h-9 w-9 items-center justify-center rounded-lg">
                 <CloseIcon color={theme["muted-foreground"]} size={17} />
-              </Pressable>
+              </IconButton>
             </View>
           ))}
         </View>
       )}
       <DialogLabel>add tag</DialogLabel>
-      <TextInput
-        value={value}
-        onChangeText={setValue}
-        onSubmitEditing={() => void submit()}
-        editable={!busy}
-        placeholder="ideas or project/alpha"
-        accessibilityLabel="New tag"
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoFocus
-        returnKeyType="done"
-        className={dialogInputClass}
-      />
+      <FieldInput label="New tag" placeholder="ideas or project/alpha" value={value}
+        onChangeText={setValue} onSubmitEditing={() => void submit()} editable={!busy}
+        autoFocus returnKeyType="done" placeholderTextColor={undefined} />
       <Text className="font-ui text-[12px] leading-5 text-muted-foreground">
         Tags are saved as #tag at the end of the note, so they travel with your Markdown files.
       </Text>

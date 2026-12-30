@@ -1,7 +1,6 @@
-import type { CredentialStore, DeviceCodeResponse } from './auth';
-import type { PollOptions } from './auth';
-import { pollGitHubDeviceToken, startGitHubDeviceAuth } from './auth';
+import type { CredentialStore } from './port';
 import { createGitHubRepo, verifyGitHubToken, type GitHubRepo, type GitHubUser } from './github-api';
+import { validateRemoteUrl } from './remote-url';
 
 export interface OnboardingNativeActions {
   cloneRepo(remoteUrl: string, targetPath: string, token: string): Promise<void>;
@@ -32,46 +31,24 @@ export const WELCOME_NOTE = [
 ].join('\n');
 
 /**
- * Shared onboarding state machine: GitHub device-flow login for cloning an
- * existing vault, or an immediate local-first vault with no account at all.
- * Rendered by the platform shells; all logic lives here.
+ * Shared onboarding state machine: create a local-first vault, clone one with
+ * a personal access token, or connect a GitHub account (token verified against
+ * the GitHub API) and create the repository + vault + first push in one step.
  */
 export class VaultOnboardingController {
   constructor(
-    private readonly githubClientId: string,
     private readonly credentials: CredentialStore,
     private readonly actions: OnboardingNativeActions
   ) {}
-
-  requestDeviceCode(): Promise<DeviceCodeResponse> {
-    return startGitHubDeviceAuth(this.githubClientId);
-  }
-
-  async waitAndCloneGitHubRepo(
-    deviceCode: string,
-    intervalSec: number,
-    repoUrl: string,
-    targetPath: string,
-    options: PollOptions = {}
-  ): Promise<void> {
-    const token = await pollGitHubDeviceToken(
-      this.githubClientId,
-      deviceCode,
-      intervalSec,
-      options
-    );
-    await this.credentials.saveToken(token);
-    await this.actions.cloneRepo(repoUrl.trim(), targetPath, token);
-  }
 
   /**
    * Clones with a pasted personal access token (or none for public repos).
    * The token is saved to the credential store only after the clone succeeds.
    */
   async cloneRepository(repoUrl: string, targetPath: string, token: string): Promise<void> {
-    const trimmedUrl = repoUrl.trim();
     const trimmedToken = token.trim();
-    await this.actions.cloneRepo(trimmedUrl, targetPath, trimmedToken);
+    const url = validateRemoteUrl(repoUrl, { token: trimmedToken });
+    await this.actions.cloneRepo(url, targetPath, trimmedToken);
     if (trimmedToken) await this.credentials.saveToken(trimmedToken);
   }
 
@@ -84,27 +61,6 @@ export class VaultOnboardingController {
       DEFAULT_GITATTRIBUTES
     );
     await this.actions.writeInitialFile(targetPath, 'Welcome.md', WELCOME_NOTE);
-  }
-
-  /**
-   * Device-flow sign-in for the "Connect GitHub account" dialog: polls until
-   * approved, verifies the account and stores the token. Returns the token
-   * too so the dialog can list or create repositories right away.
-   */
-  async waitForGitHubAccount(
-    deviceCode: string,
-    intervalSec: number,
-    options: PollOptions = {}
-  ): Promise<{ user: GitHubUser; token: string }> {
-    const token = await pollGitHubDeviceToken(
-      this.githubClientId,
-      deviceCode,
-      intervalSec,
-      options
-    );
-    const user = await verifyGitHubToken(token);
-    await this.credentials.saveToken(token);
-    return { user, token };
   }
 
   /**
@@ -131,8 +87,9 @@ export class VaultOnboardingController {
   ): Promise<GitHubRepo> {
     const trimmed = token.trim();
     const repo = await createGitHubRepo(trimmed, { name: repoName, private: true });
+    const cloneUrl = validateRemoteUrl(repo.cloneUrl, { token: trimmed });
     await this.createLocalVault(targetPath);
-    await this.actions.setRemoteAndPush(targetPath, repo.cloneUrl, trimmed);
+    await this.actions.setRemoteAndPush(targetPath, cloneUrl, trimmed);
     await this.credentials.saveToken(trimmed);
     return repo;
   }

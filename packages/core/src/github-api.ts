@@ -185,9 +185,6 @@ export function sanitizeRepoName(input: string): string {
   return cleaned || 'md-notes';
 }
 
-export function isValidRepoName(name: string): boolean {
-  return /^[A-Za-z0-9._-]{1,100}$/.test(name) && name !== '.' && name !== '..';
-}
 
 /** Plain-language explanation for failures from the helpers above. */
 export function friendlyGitHubError(err: unknown): string {

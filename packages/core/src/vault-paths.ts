@@ -1,9 +1,7 @@
 /**
- * Vault-relative path helpers shared by mobile and desktop. All paths use `/`
- * regardless of platform, never start with `/`, and never contain `..`.
+ * Vault-relative path helpers. All paths use `/`, never start with `/`, and
+ * never contain `..`.
  */
-
-export type EntryKind = 'note' | 'folder' | 'any';
 
 export function parentOf(path: string): string {
   const index = path.lastIndexOf('/');
@@ -95,17 +93,6 @@ export function nextUntitledNotePath(folder: string, existing: string[]): string
   }
 }
 
-/** Picks `New folder`, `New folder 2`, … inside `folder` ('' for root). */
-export function nextFolderPath(folder: string, existing: string[]): string {
-  const taken = new Set(existing.map((path) => path.toLowerCase()));
-  let attempt = 1;
-  for (;;) {
-    const name = attempt === 1 ? 'New folder' : `New folder ${attempt}`;
-    const candidate = joinVaultPath(folder, name);
-    if (!taken.has(candidate.toLowerCase())) return candidate;
-    attempt += 1;
-  }
-}
 
 /**
  * Folders that can receive `movingPath`: not itself or its descendants, and no

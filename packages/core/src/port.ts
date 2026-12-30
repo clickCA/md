@@ -14,11 +14,16 @@ export interface RepoState {
   hasConflicts: boolean;
 }
 
+/** Keychain/Keystore-backed storage for the GitHub token. */
+export interface CredentialStore {
+  getToken(): Promise<string | null>;
+  saveToken(token: string): Promise<void>;
+  clearToken(): Promise<void>;
+}
+
 /**
- * The one contract every host implements: filesystem access plus git
- * operations. Desktop fulfils it through Tauri + git2, mobile through
- * Expo Modules + JGit/SwiftGit2, and the browser dev build through an
- * in-memory mock.
+ * The contract the Android host implements: filesystem access plus git
+ * operations, fulfilled by Expo Modules + JGit.
  */
 export interface NativeGitPort {
   // Filesystem

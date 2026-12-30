@@ -1,9 +1,9 @@
 name: Release
 
 # Cutting a release is two commands:
-#   git tag v0.1.0-alpha.4 && git push origin v0.1.0-alpha.4
-# The workflow tests the tagged commit, builds the release APK, writes its
-# SHA-256 file and publishes the GitHub pre-release from the template in
+#   git tag -a v0.1.0-alpha.5 -m "md v0.1.0-alpha.5" && git push origin v0.1.0-alpha.5
+# The workflow tests the tagged commit, builds and signs the release APK,
+# writes its SHA-256 file and publishes the GitHub pre-release from
 # .github/release-notes.md. workflow_dispatch re-runs it for an existing tag.
 on:
   push:
@@ -11,41 +11,71 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build and publish (for example v0.1.0-alpha.4)"
+        description: "Existing tag to build and publish (for example v0.1.0-alpha.5)"
         required: true
         type: string
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   android-release:
     name: Android release APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    permissions:
+      contents: write
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Validate release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "::error::Release tag '$TAG' must look like vX.Y.Z or vX.Y.Z-alpha.N / -beta.N / -rc.N."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null
+
+      - name: Compute version from tag
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          core="${version%%-*}"
+          IFS=. read -r major minor patch <<< "$core"
+          pre=99
+          if [[ "$version" == *-alpha.* ]]; then
+            pre="${version##*-alpha.}"
+          elif [[ "$version" == *-* ]]; then
+            pre=50
+          fi
+          code=$((10#$major * 1000000 + 10#$minor * 10000 + 10#$patch * 100 + 10#$pre))
+          echo "MD_VERSION_NAME=$version" >> "$GITHUB_ENV"
+          echo "MD_VERSION_CODE=$code" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ env.TAG }}
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
-        # version comes from packageManager in package.json
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
+
+      - uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
 
       - run: pnpm install --frozen-lockfile
 
@@ -54,53 +84,59 @@ jobs:
           pnpm test
           pnpm typecheck
 
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing repository secret $name; release builds need a private signing key."
+              exit 1
+            fi
+          done
+          keystore="$RUNNER_TEMP/md-release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          {
+            echo "ANDROID_KEYSTORE_FILE=$keystore"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
       - name: Expo prebuild (Android)
         working-directory: apps/mobile
         run: pnpm exec expo prebuild --platform android --clean --no-install
 
       - name: Build release APK
         working-directory: apps/mobile/android
-        run: >-
-          ./gradlew assembleRelease
-          -PreactNativeArchitectures=arm64-v8a,x86_64
-          --no-daemon --stacktrace
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --stacktrace
 
       - name: Package APK, checksum and notes
-        run: |
-          set -euo pipefail
-          version="${TAG#v}"
-          apk="md-${version}-android.apk"
-          mkdir -p dist
-          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "dist/$apk"
-          (cd dist && sha256sum "$apk" > "$apk.sha256")
-          echo "APK_NAME=$apk" >> "$GITHUB_ENV"
-          cat "dist/$apk.sha256"
-          sha="$(cut -d' ' -f1 "dist/$apk.sha256")"
-          sed \
-            -e "s/__TAG__/$TAG/g" \
-            -e "s/__APK__/$apk/g" \
-            -e "s/__SHA256__/$sha/g" \
-            .github/release-notes.md > dist/release-notes.md
+        run: ./scripts/package-release.sh "$TAG"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: md-android-release
+          name: md-release-metadata
           path: |
-            dist/*.apk
             dist/*.sha256
             dist/release-notes.md
-          retention-days: 14
+          retention-days: 3
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          apk="md-${TAG#v}-android.apk"
           title="md ${TAG} — Android"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "dist/$APK_NAME" "dist/$APK_NAME.sha256" --clobber
+            gh release upload "$TAG" "dist/$apk" "dist/$apk.sha256" --clobber
             gh release edit "$TAG" --title "$title" --notes-file dist/release-notes.md --prerelease
           else
-            gh release create "$TAG" "dist/$APK_NAME" "dist/$APK_NAME.sha256" \
+            gh release create "$TAG" "dist/$apk" "dist/$apk.sha256" \
               --title "$title" --notes-file dist/release-notes.md --prerelease --verify-tag
           fi

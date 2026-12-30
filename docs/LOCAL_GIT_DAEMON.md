@@ -161,105 +161,16 @@ Stop-Process -Id <pid>   # replace <pid> with the OwningProcess shown above
 The bare repo and commits pushed from md are test data under your temp folder.
 Stop the daemon and delete the test folders when done.
 
-## 8. Corporate networks, `10.x.x.x`, and enterprise hosting
 
-Policies vary by organization and network. Confirm with your network/security
-team before opening ports, changing firewall/VPN settings, or using tokens.
+## Security note
 
-### 8.1 Private addressing and the emulator's virtual network
-
-`10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16` are the RFC 1918 private
-ranges. `10.x.x.x` is common in corporate LANs, VPN pools, and cloud VPCs, so it is
-not inherently "the host". The emulator's `10.0.2.0/24` is a virtual NAT network
-local to the emulator process: `10.0.2.1` = virtual router/gateway, `10.0.2.2` =
-host loopback alias (`127.0.0.1`), `10.0.2.3` = DNS, `10.0.2.15` = emulator NIC by default.
-A `10.x` emulator address is not the corporate `10.x` network; a host daemon bound
-to `127.0.0.1` is unreachable from other machines (`10.0.2.2` means the PC only inside the emulator).
-
-**Alternative: `adb reverse`.** It forwards a device-local port to the host's
-loopback over adb (emulator or physical USB device), with no inbound firewall rule or LAN exposure:
-
-```powershell
-adb -e reverse tcp:9418 tcp:9418   # emulator
-adb -d reverse tcp:9418 tcp:9418   # physical USB device (or use -s <serial>)
-adb -e reverse --list
-```
-
-On the device, clone `git://127.0.0.1:9418/md-test-remote.git` (use `127.0.0.1`,
-not `10.0.2.2` or the PC's IP). Re-run `adb reverse` after reconnect; mappings do
-not survive reconnect or adb restart. If 9418 is busy on the device, map another
-port (`adb reverse tcp:19418 tcp:9418`) and clone `git://127.0.0.1:19418/md-test-remote.git`.
-
-**VPN and routing overlap.** The emulator's `10.0.2.0/24` and corporate `10.x`
-networks are separate namespaces, so `10.0.2.2` inside the emulator still means the
-PC. On the PC, full-tunnel VPNs or split DNS can affect host-side access to internal
-Git hosts (e.g. GitHub Enterprise Server). Do not change VPN/routes for a demo; ask IT.
-
-### 8.2 Why plain `git://` is not enterprise-appropriate
-
-- `git daemon` speaks plaintext, unauthenticated `git://` on TCP 9418: no TLS, no
-  user authentication, no audit identity, no repository-level authorization. With
-  `--enable=receive-pack`, anyone with TCP reachability can write; `--export-all`
-  exposes everything under the base path.
-- Corporate networks often block inbound ports and non-standard egress; 9418 is
-  frequently filtered. An inbound rule on a corporate laptop can violate endpoint
-  policy and may be blocked, reverted, or flagged by managed firewalls or EDR.
-- Never put real or company notes on a `git://` daemon. Keep it bound to
-  `127.0.0.1` for emulator-only testing, use a temporary directory, stop it
-  afterwards, and never enable it on public Wi-Fi or untrusted networks.
-
-### 8.3 Enterprise-grade alternatives (preferred)
-
-Use the organization's managed Git host over HTTPS (TLS) or SSH: GitHub Enterprise
-Cloud/Server, GitLab (SaaS/self-managed), Bitbucket Data Center/Cloud, or Azure
-DevOps Server/Repos. md on Android supports HTTPS with a PAT via **Clone from URL**
-and **Connect GitHub remote**. For non-GitHub hosts, use the HTTPS clone URL with
-that host's token/password convention (GitLab PAT, Azure DevOps PAT); basic-auth
-and token rules differ by host. Prefer short-lived, least-privilege, repo-scoped
-tokens and never commit them. md's current Android JGit adapter lacks SSH support;
-if only SSH is allowed, ask IT about an approved HTTPS remote or managed Git bridge.
-
-Where IT permits only managed devices and identity, enroll the phone in
-MDM/Intune/Jamf, use SSO + conditional access, require device compliance, and
-keep the repo in a private project/group with branch protection and required
-reviews. For automation, use a dedicated service/bot account or a fine-grained
-PAT scoped to that one repo (or host equivalent). Emulators may fail compliance
-or attestation checks; ask IT for an approved test setup.
-
-Corporate TLS interception: on modern Android (API 24+), apps do not trust
-user-added CAs by default; trusting an org CA needs a network security config or an
-approved test profile. The emulator does not inherit the Windows certificate store
-or host proxy settings, so host-side TLS inspection does not automatically apply
-inside it. If the network transparently intercepts TLS, the emulator sees an
-org-signed cert and fails unless it trusts that CA; never disable certificate validation.
-
-### 8.4 Segmentation, firewall, and zero-trust checklist
-
-- Prefer loopback + `10.0.2.2` or `adb reverse`: no inbound rule, no LAN
-  exposure. If LAN testing is approved, isolate devices on a lab VLAN/guest SSID
-  (client isolation off only there), apply inbound default-deny, and allow TCP 9418
-  only from the test device IP to the test host IP on Private/domain profiles.
-- Corporate Wi-Fi may enforce 802.1X and use client/AP isolation, captive portals,
-  DNS filtering, or peer-to-peer blocking, so a phone may not reach a laptop even
-  on the "same Wi-Fi"; USB `adb reverse` or a lab SSID avoids this. Zero-trust/
-  ZTNA agents and host firewalls may also block unsolicited inbound or NAT
-  traversal: don't bypass; get a security exception or use a lab/managed Git server.
-- Egress: reaching `github.com` or an enterprise Git host needs HTTPS 443 to the
-  approved host, via the corporate proxy if required. Configure Git's proxy with
-  IT's values, e.g. `git config --global http.proxy "http://proxy.example.com:8080"`;
-  plain `git://` does not traverse typical HTTP proxies.
-- Audit: a local daemon has no audit trail (`--verbose` logs only to a console);
-  managed hosts give audit logs, access reviews, and DLP. Use a dedicated private
-  test repo, remove it afterwards, and rotate tokens. Keep Git patched, run the
-  daemon as a standard user (not Administrator), restrict the dedicated temp directory, and stop daemons when done.
-
-### 8.5 Quick decision table
-
-| Situation | Recommended path | Network / firewall | Credentials |
-| --- | --- | --- | --- |
-| Emulator on the same PC | Loopback daemon + `git://10.0.2.2:9418/md-test-remote.git`, or `adb reverse` + `git://127.0.0.1:9418/md-test-remote.git` | Easiest: no inbound rule, no LAN exposure | None; test data only |
-| Physical phone on an approved isolated lab network | Daemon on the lab IP/VLAN + `git://<lab-IP>:9418/md-test-remote.git` | Lab VLAN/SSID; ACL allows TCP 9418 from phone IP to host IP only | None; test data only |
-| Real work at an organization | Managed Git host over HTTPS for md (SSH only where supported); private repo, SSO, MDM/compliance, least-privilege tokens; never `git://` | Approved corporate network/VPN/proxy | SSO/conditional access; repo-scoped token |
+`git://` is unauthenticated and unencrypted — md accepts it only with an empty
+access token, purely for local test remotes like the one above. Never use it
+for real notes or on untrusted networks. Real sync should use an `https://`
+GitHub repository with a personal access token (stored in the Android Keystore,
+never written into the URL or `.git/config`). On managed or corporate networks,
+use the organisation's HTTPS Git host with a repo-scoped token instead of a
+local daemon.
 
 ## Windows notes
 

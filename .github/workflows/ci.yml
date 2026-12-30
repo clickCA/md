@@ -4,24 +4,39 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/release-notes.md'
+      - '.opencode/**'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/release-notes.md'
+      - '.opencode/**'
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Fast shared checks: unit tests, TypeScript, production UI build.
+  # Fast shared checks: unit tests and TypeScript (core + mobile).
   test:
-    name: Core tests, typecheck & desktop build
-    runs-on: ubuntu-latest
+    name: Tests & typecheck
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
-        # version comes from packageManager in package.json
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -29,28 +44,34 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm typecheck
-      - run: pnpm --filter @md/desktop build
 
-  # Compiles the Expo app and the NativeGit JGit module for real.
-  # This is the check that cannot run on a machine without an Android SDK.
+  # Compiles the shipping Android path (release variant, arm64) including the
+  # native-git JGit module. Signing here is a throwaway debug key because this
+  # job only checks that the release build compiles; real releases are signed
+  # by the Release workflow with the repository's keystore secrets.
   android-build:
-    name: Android native build
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    name: Android release build (compile check)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
 
-      - uses: actions/setup-node@v7
+      # No pnpm cache here: the test job owns the cache key, and a second saver
+      # only fails after the build.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: pnpm
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
+
+      - uses: gradle/actions/setup-gradle@d9d69bd53b82c40a04b07db222e699e178d0a04e # v6.5.0
 
       - run: pnpm install --frozen-lockfile
 
@@ -58,74 +79,8 @@ jobs:
         working-directory: apps/mobile
         run: pnpm exec expo prebuild --platform android --clean --no-install
 
-      - name: Build debug APK
+      - name: Build release APK (compile check)
         working-directory: apps/mobile/android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: android-debug-apk
-          path: apps/mobile/android/app/build/outputs/apk/debug/*.apk
-          retention-days: 7
-
-  # Compiles the Expo app and the NativeGit SwiftGit2 module on the only
-  # platform that can build iOS. workflow_dispatch first (like epic #121's
-  # plan): path-filtered/nightly once the job is proven.
-  ios-build:
-    name: iOS simulator build
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Expo prebuild (iOS)
-        working-directory: apps/mobile
-        run: pnpm exec expo prebuild --platform ios --clean --no-install
-
-      - name: Install CocoaPods dependencies
-        working-directory: apps/mobile/ios
-        run: pod install
-
-      - name: Build simulator app
-        working-directory: apps/mobile/ios
-        run: |
-          xcodebuild -workspace md.xcworkspace \
-            -scheme md -configuration Debug \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build
-
-  # The Rust pack-consolidation crate builds without the Tauri GUI stack, so
-  # its crash-barrier tests can run on a plain runner.
-  rust:
-    name: Rust (fmt · clippy · test)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - uses: Swatinem/rust-cache@v2.9.3
-        with:
-          workspaces: apps/desktop/odb-maintenance
-
-      - name: Format check
-        run: cargo fmt --manifest-path apps/desktop/odb-maintenance/Cargo.toml --check
-
-      - name: Clippy (warnings are errors)
-        run: cargo clippy --manifest-path apps/desktop/odb-maintenance/Cargo.toml --all-targets -- -D warnings
-
-      - name: Tests
-        run: cargo test --manifest-path apps/desktop/odb-maintenance/Cargo.toml
+        env:
+          MD_ALLOW_DEBUG_SIGNING: '1'
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --stacktrace

@@ -1,10 +1,11 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
 import { CheckIcon } from "@solar-icons/react-native/linear/check";
 import { DangerTriangleIcon } from "@solar-icons/react-native/linear/danger-triangle";
 import type { DocumentSegment } from "@md/core";
 
 import { useTheme } from "../theme/ThemeProvider";
+import { Button } from "./ui";
 
 export type ConflictChoice = "local" | "remote" | "both";
 
@@ -90,26 +91,16 @@ export function ConflictResolver({
 
             <View className="mt-1 flex-row flex-wrap gap-2">
               {CHOICES.map(({ choice, label }) => (
-                <Pressable
+                <Button
                   key={choice}
-                  accessibilityRole="button"
+                  label={label}
                   accessibilityLabel={`${label} for this section`}
+                  variant={choice === "local" ? "primary" : "card"}
+                  pressed={choice === "local" ? "none" : "accent"}
                   onPress={() => onResolve(segment.id, choice)}
-                  className={`h-10 items-center justify-center rounded-lg px-4 ${
-                    choice === "local" ? "bg-action" : "border border-border bg-card"
-                  }`}
-                  style={({ pressed }) => [
-                    choice !== "local" && pressed && { backgroundColor: theme.accent },
-                  ]}
-                >
-                  <Text
-                    className={`font-ui-medium text-[13px] ${
-                      choice === "local" ? "text-action-foreground" : "text-foreground"
-                    }`}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
+                  className="h-10 justify-center px-4"
+                  textClassName="font-ui-medium text-[13px]"
+                />
               ))}
             </View>
           </View>

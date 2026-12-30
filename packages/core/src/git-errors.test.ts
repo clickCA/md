@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { friendlyGitError } from './git-errors';
-import { isGithubOAuthConfigured } from './github';
 
 describe('friendlyGitError', () => {
   it('maps JGit authentication failures', () => {
@@ -131,18 +130,5 @@ describe('friendlyGitError', () => {
   it('uses the right fallback for the operation context', () => {
     expect(friendlyGitError('???', 'pull')).toMatch(/pull the latest changes/i);
     expect(friendlyGitError(null, 'connect')).toMatch(/connect this vault/i);
-  });
-});
-
-describe('isGithubOAuthConfigured', () => {
-  it('treats placeholders and empty values as not configured', () => {
-    expect(isGithubOAuthConfigured('YOUR_GITHUB_OAUTH_APP_CLIENT_ID')).toBe(false);
-    expect(isGithubOAuthConfigured('')).toBe(false);
-    expect(isGithubOAuthConfigured(undefined)).toBe(false);
-    expect(isGithubOAuthConfigured('client-id')).toBe(false);
-  });
-
-  it('accepts real-looking client ids', () => {
-    expect(isGithubOAuthConfigured('Ov23liAbCdEf12345678')).toBe(true);
   });
 });

@@ -154,9 +154,13 @@ Also stop any Metro/dev server and remove temporary files you created.
 - **`adb shell input text` is ASCII only.** Spaces become `%s`; `Type-Text`
   escapes shell metacharacters. Non-ASCII/IME text needs a different injection
   method. Tap the field first.
-- **Release builds are not debuggable.** `run-as` fails on the release APK (and
-  md's release is signed with the template debug keystore). Use a debug build
-  for reading app-private files, or seed state through the UI.
+- **Release builds are not debuggable.** `run-as` fails on the release APK.
+  Published md releases are signed with md's private release key (kept in
+  GitHub Actions secrets), while local `Build-AndroidApk -Mode Release` test
+  builds use the public debug key unless `ANDROID_KEYSTORE_FILE` is set. A
+  local release APK therefore cannot update-install over a pipeline APK — use
+  `Install-Apk -Fresh` when switching between them. Use a debug build for
+  reading app-private files, or seed state through the UI.
 - **Check native crashes, not only JS logs:** `Get-CrashLog`.
 - **Test the pipeline-generated release at least once.** CI environments differ
   from local builds; a local green build does not prove the published asset.

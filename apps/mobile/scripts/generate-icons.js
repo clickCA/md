@@ -1,6 +1,6 @@
 // Renders the md app icon assets from plugins/iconArtwork.js.
 //
-//   node scripts/generate-icons.js                 # refresh committed icons (default blue accent)
+//   node scripts/generate-icons.js                 # refresh committed icons (default orange accent)
 //   node scripts/generate-icons.js --preview DIR   # also write every accent variant to DIR for review
 //
 // The Android prebuild plugin (plugins/withAndroidIconVariants.js) uses the
@@ -37,8 +37,7 @@ function main() {
   render(buildForegroundSvg(DEFAULT_ACCENT), 1024, path.join(mobileRoot, 'assets', 'adaptive-icon.png'));
   render(buildMonochromeSvg(), 1024, path.join(mobileRoot, 'assets', 'monochrome-icon.png'));
   render(buildIconSvg(DEFAULT_ACCENT), 512, path.join(repoRoot, 'docs', 'screenshots', 'icon.png'));
-  render(buildIconSvg(DEFAULT_ACCENT), 512, path.join(repoRoot, 'apps', 'desktop', 'src-tauri', 'icons', 'icon.png'));
-  console.log('Updated mobile assets, docs/screenshots/icon.png and the desktop icon.');
+  console.log('Updated mobile assets and docs/screenshots/icon.png.');
 
   if (previewDir) {
     for (const accent of ACCENTS) {

@@ -1,11 +1,12 @@
 import { useMemo } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 
 import { ArrowLeftIcon } from "@solar-icons/react-native/linear/arrow-left";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { diffLines, type ChangeStatus } from "@md/core";
 
 import { useTheme } from "../theme/ThemeProvider";
+import { Button } from "./ui";
 
 export interface GitDiffData {
   /** File content at HEAD, or null when the file is not committed yet. */
@@ -73,29 +74,31 @@ export function DiffViewer({
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
       <View className="h-12 flex-row items-center border-b border-border pl-1 pr-2">
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          label="Changes"
           accessibilityLabel="Back to changed notes"
+          variant="ghost"
+          pill
+          icon={<ArrowLeftIcon color={theme.foreground} size={20} />}
           onPress={onBack}
-          className="h-11 flex-row items-center gap-0.5 rounded-full pl-1 pr-3"
-        >
-          <ArrowLeftIcon color={theme.foreground} size={20} />
-          <Text className="font-ui text-[15px] text-foreground">Changes</Text>
-        </Pressable>
+          className="h-11 gap-0.5 pl-1 pr-3"
+          textClassName="font-ui text-[15px]"
+        />
         <Text
           className="flex-1 text-center font-ui-semibold text-[16px] text-heading"
           numberOfLines={1}
         >
           Diff
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open note"
+        <Button
+          label="Open note"
+          variant="ghost"
+          pill
           onPress={onOpenNote}
-          className="h-10 items-center justify-center rounded-full px-2.5"
-        >
-          <Text className="font-ui-medium text-[13px] text-primary">Open note</Text>
-        </Pressable>
+          className="h-10 justify-center px-2.5"
+          textClassName="font-ui-medium text-[13px]"
+          toneClass="text-primary"
+        />
       </View>
 
       <ScrollView
@@ -139,14 +142,14 @@ export function DiffViewer({
         ) : error ? (
           <View className="mx-4 mt-4 rounded-xl border border-destructive-line bg-destructive-soft p-4">
             <Text className="font-ui text-[13px] leading-5 text-destructive">{error}</Text>
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              label="Try again"
               accessibilityLabel="Retry loading diff"
+              variant="card"
               onPress={onRetry}
-              className="mt-3 h-9 items-center justify-center self-start rounded-lg border border-border bg-card px-4"
-            >
-              <Text className="font-ui-medium text-[13px] text-foreground">Try again</Text>
-            </Pressable>
+              className="mt-3 h-9 justify-center self-start px-4"
+              textClassName="font-ui-medium text-[13px]"
+            />
           </View>
         ) : diff && diff.lines.length === 0 ? (
           <View className="items-center px-6 py-12">

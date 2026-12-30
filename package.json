@@ -3,10 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.26.1",
   "scripts": {
-    "dev": "pnpm dev:desktop",
-    "dev:desktop": "pnpm --filter @md/desktop dev",
-    "dev:mobile": "pnpm --filter @md/mobile start",
-    "build": "pnpm -r build",
+    "dev": "pnpm --filter @md/mobile start",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   }

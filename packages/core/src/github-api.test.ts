@@ -3,7 +3,6 @@ import {
   GitHubApiError,
   createGitHubRepo,
   friendlyGitHubError,
-  isValidRepoName,
   listGitHubRepos,
   sanitizeRepoName,
   verifyGitHubToken,
@@ -145,10 +144,6 @@ describe('github-api', () => {
     expect(sanitizeRepoName('...')).toBe('md-notes');
     expect(sanitizeRepoName('')).toBe('md-notes');
     expect(sanitizeRepoName('a'.repeat(120))).toHaveLength(100);
-    expect(isValidRepoName('md-notes')).toBe(true);
-    expect(isValidRepoName('notes_2.0')).toBe(true);
-    expect(isValidRepoName('..')).toBe(false);
-    expect(isValidRepoName('has space')).toBe(false);
   });
 });
 

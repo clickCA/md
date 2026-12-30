@@ -4,6 +4,47 @@ md changelog
 Plain-text log of delivered changes. Newest entry first. One block per version;
 never rewrite an older block.
 
+0.1.0-alpha.5 - 2026-12-31
+--------------------------
+- Scope: removed the unshipped browser/Tauri desktop demo and the degraded iOS
+  template (vendored SwiftGit2), plus the unreachable GitHub OAuth device-flow
+  path and placeholder GITHUB_CLIENT_ID. md is now one focused Android app;
+  roughly half the source lines are gone.
+- Cleanups: deleted dead core modules (asset-gc, wikilinks, backlink index,
+  unused exports), merged the two Android prebuild workarounds into
+  withAndroidGradleTuning.js (validated CMake pin, Gradle build cache, no dead
+  ProGuard rules), deleted stale desktop CSS, added scripts/package-release.sh
+  and trimmed docs.
+- Security: release APK is signed with a private keystore from GitHub Actions
+  secrets (public debug key only via explicit MD_ALLOW_DEBUG_SIGNING=1 for
+  local/CI compile checks); remote URLs validated in core and Kotlin (https
+  without embedded credentials, anonymous git:// test remotes only) with
+  redacted display; reader links limited to http(s)/mailto and images to
+  vault/http(s); JGit 6.10.1; allowBackup off and SYSTEM_ALERT_WINDOW blocked;
+  vault path validation in markResolved/readFileAtHead; versionName/versionCode
+  derived from the release tag.
+- Fixed: the chosen vault folder name now persists across launches (previously
+  only my-vault reopened).
+- Performance/readability: VaultIndexer caches per-note tags and lowercase
+  fields, coalesces autosave cache writes behind a 1.5 s debounce with flush()
+  (also called when the app backgrounds), and reads notes with bounded
+  parallelism; indexer tests expanded. Mobile UI consolidated onto shared
+  primitives (ui.tsx), removing ~740 lines, and the dead devWarnings module
+  was deleted. Added SECURITY.md and docs/PRODUCTION.md (storage/backup plan,
+  risk register, staged rollout).
+- Upgrades: TypeScript 7.1.2 and tailwindcss 3.4.19 in the mobile app (React
+  19.3.0, Babel 7 and Tailwind 3 lines held at the versions Expo/NativeWind
+  require).
+- Pipeline: all GitHub Actions pinned to commit SHAs, least-privilege
+  permissions and persist-credentials off, Gradle caching via
+  gradle/actions/setup-gradle, CI builds the arm64 release variant as a compile
+  check and skips docs-only pushes, Release validates the tag, scopes the write
+  token to the publish step and uploads only checksum/notes metadata.
+- Docs/tests: readerContent link/image scheme tests, remote URL policy tests,
+  rewritten README/ARCHITECTURE/release notes.
+- Replaces v0.1.0-alpha.4 as the single maintained alpha release. Because the
+  signing key changed, install fresh over alpha.4 or earlier.
+
 0.1.0-alpha.4 - 2026-12-30
 --------------------------
 - App icon: a cartoon-friendly note-sheet character with a friendly face, a

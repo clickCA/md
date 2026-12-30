@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { AltArrowRightIcon } from "@solar-icons/react-native/linear/alt-arrow-right";
 import { QuestionCircleIcon } from "@solar-icons/react-native/linear/question-circle";
-import { SquareTopUpIcon } from "@solar-icons/react-native/linear/square-top-up";
 import { GITHUB_URLS } from "@md/core";
 
 import { useTheme } from "../theme/ThemeProvider";
+import { ExternalLink } from "./ui";
 
 export type GitHelpMode = "clone" | "connect";
 
@@ -107,10 +107,6 @@ export function GitHelp({
   const [openSection, setOpenSection] = useState<string | null>(null);
   const sections = helpSections(mode);
 
-  const openLink = (url: string) => {
-    void Linking.openURL(url).catch(() => undefined);
-  };
-
   return (
     <View className="w-full overflow-hidden rounded-xl border border-border bg-card">
       <Pressable
@@ -177,21 +173,14 @@ export function GitHelp({
                       </View>
                     ))}
                     {section.links?.map((link) => (
-                      <Pressable
+                      <ExternalLink
                         key={link.url}
-                        accessibilityRole="button"
+                        label={link.label}
                         accessibilityLabel={`Open ${link.label}`}
-                        onPress={() => openLink(link.url)}
+                        url={link.url}
                         className="h-8 flex-row items-center gap-1.5"
-                      >
-                        <Text
-                          className="font-ui-medium text-[12.5px] text-primary"
-                          style={{ textDecorationLine: "underline" }}
-                        >
-                          {link.label}
-                        </Text>
-                        <SquareTopUpIcon color={theme.primary} size={13} />
-                      </Pressable>
+                        textClassName="font-ui-medium text-[12.5px]"
+                      />
                     ))}
                   </View>
                 ) : null}

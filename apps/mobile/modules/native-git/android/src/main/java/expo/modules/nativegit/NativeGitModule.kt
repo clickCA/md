@@ -30,6 +30,7 @@ class NativeGitModule : Module() {
     // Last committed version of one file, used by the mobile diff viewer.
     // Returns null for untracked files or a repository with no commits yet.
     AsyncFunction("readFileAtHead") { vaultPath: String, relPath: String ->
+      requireVaultRelativePath(relPath)
       withGit(vaultPath) { git ->
         val repo = git.repository
         val headId = repo.resolve(Constants.HEAD) ?: return@withGit null
@@ -138,7 +139,8 @@ class NativeGitModule : Module() {
     }
 
     AsyncFunction("markResolved") { vaultPath: String, relPath: String, content: String ->
-      val file = File(vaultPath, relPath)
+      requireVaultRelativePath(relPath)
+      val file = safeVaultFile(vaultPath, relPath)
       file.parentFile?.mkdirs()
       file.writeText(content)
 
@@ -181,13 +183,14 @@ class NativeGitModule : Module() {
     }
 
     AsyncFunction("setRemoteUrl") { vaultPath: String, remoteUrl: String, token: String, initialPush: Boolean ->
+      val safeUrl = validateRemoteUrl(remoteUrl, token)
       withGit(vaultPath) { git ->
         val repo = git.repository
         val remoteExists = git.remoteList().call().any { it.name == "origin" }
         if (remoteExists) {
-          git.remoteSetUrl().setRemoteName("origin").setRemoteUri(URIish(remoteUrl)).call()
+          git.remoteSetUrl().setRemoteName("origin").setRemoteUri(URIish(safeUrl)).call()
         } else {
-          git.remoteAdd().setName("origin").setUri(URIish(remoteUrl)).call()
+          git.remoteAdd().setName("origin").setUri(URIish(safeUrl)).call()
         }
 
         if (initialPush) {
@@ -225,6 +228,7 @@ class NativeGitModule : Module() {
     }
 
     AsyncFunction("cloneRepo") { url: String, targetPath: String, token: String ->
+      val safeUrl = validateRemoteUrl(url, token)
       val target = File(targetPath)
       if (File(target, ".git").exists()) {
         withGit(targetPath) { git -> repoState(git) }
@@ -234,7 +238,7 @@ class NativeGitModule : Module() {
           "Target folder is not empty: $targetPath"
         }
         Git.cloneRepository()
-          .setURI(url)
+          .setURI(safeUrl)
           .setDirectory(target)
           .setCredentialsProvider(credentials(token))
           .call()
@@ -259,6 +263,50 @@ class NativeGitModule : Module() {
 
   private fun credentials(token: String): UsernamePasswordCredentialsProvider? =
     if (token.isBlank()) null else UsernamePasswordCredentialsProvider("git", token)
+
+  /**
+   * Mirrors packages/core/src/remote-url.ts: HTTPS without embedded credentials,
+   * plus anonymous git:// for local test remotes. A token never travels over
+   * plaintext or gets written into the remote URL.
+   */
+  private fun validateRemoteUrl(remoteUrl: String, token: String): String {
+    val url = remoteUrl.trim()
+    val scheme = url.substringBefore("://", "").lowercase()
+    require(scheme == "https" || scheme == "git") {
+      "Use an https:// repository URL. md only sends your GitHub token over HTTPS."
+    }
+    val rest = url.substringAfter("://", "")
+    val authority = rest.split('/', '?', '#').first()
+    require(authority.isNotEmpty() && !rest.any { it.isWhitespace() }) {
+      "That doesn’t look like a repository URL. Copy the HTTPS URL from GitHub, like https://github.com/you/notes.git."
+    }
+    require(!authority.contains("@")) {
+      "Remove the username or token from the URL — md sends your token separately."
+    }
+    require(scheme != "git" || token.isBlank()) {
+      "Tokens are only sent over HTTPS. Leave the token blank for a git:// test remote."
+    }
+    return url
+  }
+
+  private fun requireVaultRelativePath(relPath: String) {
+    require(relPath.isNotEmpty() && !relPath.startsWith("/") && !relPath.contains('\\')) {
+      "Invalid vault path: $relPath"
+    }
+    require(relPath.split('/').none { it == ".." || it == "." || it.isEmpty() }) {
+      "Invalid vault path: $relPath"
+    }
+  }
+
+  /** Resolves a vault-relative path and rejects symlink/.. escapes out of the vault. */
+  private fun safeVaultFile(vaultPath: String, relPath: String): File {
+    val root = File(vaultPath).canonicalFile
+    val target = File(root, relPath).canonicalFile
+    require(target.path.startsWith(root.path + File.separator)) {
+      "Path escapes the vault: $relPath"
+    }
+    return target
+  }
 
   private fun identity() = PersonIdent("md", "md@local")
 

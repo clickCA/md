@@ -1,5 +1,3 @@
-import './src/lib/devWarnings';
-
 import { registerRootComponent } from 'expo';
 
 import App from './App';

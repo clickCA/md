@@ -1,10 +1,7 @@
 export * from './tree';
 export * from './conflict';
 export * from './port';
-export * from './auth';
-export * from './wikilinks';
 export * from './indexer';
-export * from './asset-gc';
 export * from './onboarding';
 export * from './tags';
 export * from './diff';
@@ -12,3 +9,4 @@ export * from './git-errors';
 export * from './github';
 export * from './vault-paths';
 export * from './github-api';
+export * from './remote-url';

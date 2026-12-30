@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  AppState,
   BackHandler,
   Pressable,
   ScrollView,
@@ -78,6 +79,7 @@ import {
   TagEditorDialog,
   type EntryAction,
 } from "./VaultDialogs";
+import { Button, FieldInput, IconButton } from "./ui";
 
 const errorMessage = (err: unknown): string => friendlyGitError(err, "generic");
 
@@ -102,7 +104,7 @@ type DialogState =
 interface MobileWorkspaceProps {
   git: NativeGitPort;
   credentials: CredentialStore;
-  vaultName?: string;
+  vaultName: string;
   /** Applies a theme colour everywhere, saves it and recolours the Android launcher icon. */
   onAccentChange: (accent: AccentId) => Promise<boolean>;
 }
@@ -110,7 +112,7 @@ interface MobileWorkspaceProps {
 export function MobileWorkspace({
   git,
   credentials,
-  vaultName = "my-vault",
+  vaultName,
   onAccentChange,
 }: MobileWorkspaceProps) {
   const { theme } = useTheme();
@@ -157,6 +159,14 @@ export function MobileWorkspace({
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const indexer = useMemo(() => new VaultIndexer(git), [git]);
+  // Persist the derived search cache when the app leaves the foreground; if the
+  // process dies before this runs, the next sync rebuilds it from the notes.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") void indexer.flush().catch(() => {});
+    });
+    return () => subscription.remove();
+  }, [indexer]);
   // `file://` URI of the vault folder, so the reader can resolve local images.
   const vaultUri = useMemo(
     () => new Directory(Paths.document, vaultName).uri.replace(/\/+$/, ""),
@@ -566,6 +576,27 @@ export function MobileWorkspace({
     }
   };
 
+  const applyRename = async (oldPath: string, newPath: string, expand?: string) => {
+    setDialogBusy(true);
+    try {
+      await flushActiveSave();
+      await git.renamePath(oldPath, newPath);
+      applyPathChange(oldPath, newPath);
+      if (expand) {
+        setExpanded((previous) => ({ ...previous, [expand]: true }));
+      }
+      await indexer.syncIndex();
+      setTagVersion((value) => value + 1);
+      await loadVault();
+      closeDialog();
+    } catch (err) {
+      setDialogError(errorMessage(err));
+      await refresh();
+    } finally {
+      setDialogBusy(false);
+    }
+  };
+
   const submitRename = async (rawName: string) => {
     if (dialog?.kind !== "rename") return;
     const oldPath = dialog.path;
@@ -585,21 +616,7 @@ export function MobileWorkspace({
       setDialogError(`Something named “${finalName}” already exists here.`);
       return;
     }
-    setDialogBusy(true);
-    try {
-      await flushActiveSave();
-      await git.renamePath(oldPath, newPath);
-      applyPathChange(oldPath, newPath);
-      await indexer.syncIndex();
-      setTagVersion((value) => value + 1);
-      await loadVault();
-      closeDialog();
-    } catch (err) {
-      setDialogError(errorMessage(err));
-      await refresh();
-    } finally {
-      setDialogBusy(false);
-    }
+    await applyRename(oldPath, newPath);
   };
 
   const submitMove = async (destination: string) => {
@@ -618,24 +635,7 @@ export function MobileWorkspace({
       );
       return;
     }
-    setDialogBusy(true);
-    try {
-      await flushActiveSave();
-      await git.renamePath(oldPath, newPath);
-      applyPathChange(oldPath, newPath);
-      if (destination) {
-        setExpanded((previous) => ({ ...previous, [destination]: true }));
-      }
-      await indexer.syncIndex();
-      setTagVersion((value) => value + 1);
-      await loadVault();
-      closeDialog();
-    } catch (err) {
-      setDialogError(errorMessage(err));
-      await refresh();
-    } finally {
-      setDialogBusy(false);
-    }
+    await applyRename(oldPath, newPath, destination || undefined);
   };
 
   const deleteEntry = async (target: string) => {
@@ -936,6 +936,9 @@ export function MobileWorkspace({
   const conflict = Boolean(repoState?.hasConflicts);
   const unsynced = repoState?.changes.length ?? 0;
   const pillLabel = conflict ? "Conflict" : unsynced > 0 ? `${unsynced} unsynced` : "Synced";
+  const newFolderDialog = dialog?.kind === "new-folder" ? dialog : null;
+  const renameDialog = dialog?.kind === "rename" ? dialog : null;
+  const moveDialog = dialog?.kind === "move" ? dialog : null;
 
   return (
     <View
@@ -949,16 +952,10 @@ export function MobileWorkspace({
           and the sync state is an icon with a count badge instead of a text
           pill, so the bar keeps room to breathe. */}
       <View className="h-16 flex-row items-center border-b border-border bg-background pl-1.5 pr-1.5">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open drawer"
-          android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
-          onPress={() => setDrawerOpen(true)}
-          className="h-11 w-11 items-center justify-center rounded-[7px]"
-          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-        >
+        <IconButton label="Open drawer" ripple onPress={() => setDrawerOpen(true)}
+          className="h-11 w-11 items-center justify-center rounded-[7px]">
           <HamburgerMenuIcon color={theme["muted-foreground"]} size={21} />
-        </Pressable>
+        </IconButton>
         <Text
           className="min-w-0 flex-1 px-2 font-ui-semibold text-[17px] text-foreground"
           numberOfLines={1}
@@ -966,13 +963,8 @@ export function MobileWorkspace({
           {noteTitle}
         </Text>
         <View className="flex-row items-center gap-1">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Source control: ${pillLabel}`}
-            onPress={() => setGitOpen(true)}
-            className="h-11 w-11 items-center justify-center rounded-[7px]"
-            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-          >
+          <IconButton label={`Source control: ${pillLabel}`} onPress={() => setGitOpen(true)}
+            className="h-11 w-11 items-center justify-center rounded-[7px]">
             {conflict ? (
               <CloudCrossIcon color={theme.destructive} size={21} />
             ) : unsynced > 0 ? (
@@ -987,44 +979,29 @@ export function MobileWorkspace({
                 </Text>
               </View>
             ) : null}
-          </Pressable>
+          </IconButton>
           {activePath !== "" && !hasConflictHunks ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={mode === "read" ? "Edit note" : "Reading view"}
-              accessibilityState={{ selected: mode === "edit" }}
-              android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
+            <IconButton label={mode === "read" ? "Edit note" : "Reading view"}
+              accessibilityState={{ selected: mode === "edit" }} ripple
               onPress={() => setMode((value) => (value === "read" ? "edit" : "read"))}
-              className="h-11 w-11 items-center justify-center rounded-[7px]"
-              style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-            >
+              className="h-11 w-11 items-center justify-center rounded-[7px]">
               {mode === "read" ? (
                 <PenIcon color={theme["muted-foreground"]} size={20} />
               ) : (
                 <BookIcon color={theme["muted-foreground"]} size={20} />
               )}
-            </Pressable>
+            </IconButton>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="New note"
-            android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
-            onPress={() => void createNote()}
-            className="h-11 w-11 items-center justify-center rounded-[7px]"
-            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-          >
+          <IconButton label="New note" ripple onPress={() => void createNote()}
+            className="h-11 w-11 items-center justify-center rounded-[7px]">
             <AddIcon color={theme["muted-foreground"]} size={22} />
-          </Pressable>
+          </IconButton>
         </View>
       </View>
 
       {error ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss error"
-          onPress={() => setError(null)}
-          className="bg-destructive-soft px-4 py-2"
-        >
+        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss error"
+          onPress={() => setError(null)} className="bg-destructive-soft px-4 py-2">
           <Text className="font-ui text-[13px] leading-5 text-destructive">{error}</Text>
         </Pressable>
       ) : null}
@@ -1044,27 +1021,15 @@ export function MobileWorkspace({
             <Text className="font-ui text-[12px] text-muted-foreground">
               {paths.length} file{paths.length === 1 ? "" : "s"} in this vault
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="New note"
-              onPress={() => void createNote()}
-              className="mt-2 h-11 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card px-5"
-              style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-            >
-              <FilePlusIcon color={theme.foreground} size={17} />
-              <Text className="font-ui-medium text-[14px] text-foreground">New note</Text>
-            </Pressable>
+            <Button label="New note" variant="card" pressed="accent" onPress={() => void createNote()}
+              icon={<FilePlusIcon color={theme.foreground} size={17} />}
+              className="mt-2 h-11 justify-center gap-2 px-5" textClassName="font-ui-medium text-[14px]" />
           </View>
         ) : hasConflictHunks ? (
           <ConflictResolver segments={segments} onResolve={(id, choice) => void resolveHunk(id, choice)} />
         ) : mode === "read" ? (
-          <NoteReader
-            path={activePath}
-            content={content}
-            notes={paths}
-            vaultUri={vaultUri}
-            onOpenNote={(path) => void openFile(path)}
-            tags={activeTags}
+          <NoteReader path={activePath} content={content} notes={paths} vaultUri={vaultUri}
+            onOpenNote={(path) => void openFile(path)} tags={activeTags}
             onTagPress={(tag) => {
               setTagFilter(tag);
               setDrawerOpen(true);
@@ -1072,8 +1037,7 @@ export function MobileWorkspace({
             onManageTags={() => {
               setDialogError(null);
               setDialog({ kind: "tags" });
-            }}
-          />
+            }} />
         ) : (
           <View className="flex-1">
             <TextInput
@@ -1110,51 +1074,32 @@ export function MobileWorkspace({
               <Text className="font-ui-semibold text-[15px] tracking-wide text-sidebar-foreground">
                 md
               </Text>
-              <Text
-                className="mt-0.5 font-ui text-[11px] text-muted-foreground"
-                numberOfLines={1}
-              >
+              <Text className="mt-0.5 font-ui text-[11px] text-muted-foreground" numberOfLines={1}>
                 Local-first vault
               </Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open settings"
+            <IconButton label="Open settings" pressedBg="sidebar-accent"
               onPress={() => {
                 setDrawerOpen(false);
                 setSettingsOpen(true);
               }}
-              className="h-9 w-9 items-center justify-center rounded-[9px]"
-              style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
-            >
+              className="h-9 w-9 items-center justify-center rounded-[9px]">
               <SettingsIcon color={theme["muted-foreground"]} size={19} />
-            </Pressable>
+            </IconButton>
           </View>
 
           {/* Search field: groundwork input metrics (radius 8, 8px vertical). */}
           <View className="mx-3.5 mb-2 h-10 flex-row items-center gap-2 rounded-lg border border-input bg-background px-2.5">
             <MagnifierIcon color={theme["muted-foreground"]} size={16} />
-            <TextInput
-              accessibilityLabel="Search notes"
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search notes"
-              placeholderTextColor={theme["muted-foreground"]}
-              returnKeyType="search"
-              autoCapitalize="none"
-              autoCorrect={false}
+            <FieldInput label="Search notes" value={query} onChangeText={setQuery}
+              placeholder="Search notes" returnKeyType="search"
               className="h-10 flex-1 py-0 font-ui text-[14px] text-foreground"
-              style={{ includeFontPadding: false }}
-            />
+              style={{ includeFontPadding: false }} />
             {query ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear search"
-                onPress={() => setQuery("")}
-                className="h-8 w-8 items-center justify-center rounded-full"
-              >
+              <IconButton label="Clear search" pressedBg="none" onPress={() => setQuery("")}
+                className="h-8 w-8 items-center justify-center rounded-full">
                 <CloseCircleIcon color={theme["muted-foreground"]} size={18} />
-              </Pressable>
+              </IconButton>
             ) : null}
           </View>
 
@@ -1164,59 +1109,29 @@ export function MobileWorkspace({
                 <Text className="flex-1 font-ui-semibold text-[11px] uppercase tracking-wider text-muted-foreground">
                   Tags
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Toggle tags list"
-                  accessibilityState={{ expanded: tagsOpen }}
-                  onPress={() => setTagsOpen((value) => !value)}
-                  className="h-8 w-8 items-center justify-center rounded-[7px]"
-                  style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
-                >
-                  <AltArrowRightIcon
-                    color={theme["muted-foreground"]}
-                    size={16}
-                    style={{ transform: [{ rotate: tagsOpen ? "90deg" : "0deg" }] }}
-                  />
-                </Pressable>
+                <IconButton label="Toggle tags list" accessibilityState={{ expanded: tagsOpen }}
+                  pressedBg="sidebar-accent" onPress={() => setTagsOpen((value) => !value)}
+                  className="h-8 w-8 items-center justify-center rounded-[7px]">
+                  <AltArrowRightIcon color={theme["muted-foreground"]} size={16}
+                    style={{ transform: [{ rotate: tagsOpen ? "90deg" : "0deg" }] }} />
+                </IconButton>
               </View>
               {tagsOpen ? (
-                <ScrollView
-                  style={{ maxHeight: 104 }}
-                  nestedScrollEnabled
-                  showsVerticalScrollIndicator={false}
-                >
+                <ScrollView style={{ maxHeight: 104 }} nestedScrollEnabled showsVerticalScrollIndicator={false}>
                   <View className="flex-row flex-wrap gap-1.5 px-1 pb-1">
                     {allTags.map((entry) => {
                       const selected = activeTagFilter === entry.tag;
                       return (
-                        <Pressable
-                          key={entry.tag}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Filter by tag #${entry.tag}`}
-                          accessibilityState={{ selected }}
-                          onPress={() =>
-                            setTagFilter((previous) =>
-                              previous === entry.tag ? null : entry.tag,
-                            )
-                          }
+                        <Pressable key={entry.tag} accessibilityRole="button"
+                          accessibilityLabel={`Filter by tag #${entry.tag}`} accessibilityState={{ selected }}
+                          onPress={() => setTagFilter((previous) => (previous === entry.tag ? null : entry.tag))}
                           className={`h-7 flex-row items-center gap-1 rounded-full border px-2.5 ${
-                            selected
-                              ? "border-primary-line bg-primary-soft"
-                              : "border-border bg-card"
-                          }`}
-                        >
-                          <Text
-                            className={`font-ui-medium text-[12px] ${
-                              selected ? "text-primary" : "text-sidebar-foreground"
-                            }`}
-                          >
+                            selected ? "border-primary-line bg-primary-soft" : "border-border bg-card"
+                          }`}>
+                          <Text className={`font-ui-medium text-[12px] ${selected ? "text-primary" : "text-sidebar-foreground"}`}>
                             #{entry.tag}
                           </Text>
-                          <Text
-                            className={`font-code text-[10px] ${
-                              selected ? "text-primary" : "text-muted-foreground"
-                            }`}
-                          >
+                          <Text className={`font-code text-[10px] ${selected ? "text-primary" : "text-muted-foreground"}`}>
                             {entry.count}
                           </Text>
                         </Pressable>
@@ -1235,68 +1150,41 @@ export function MobileWorkspace({
               <Text className="flex-1 font-ui-semibold text-[11px] uppercase tracking-wider text-muted-foreground">
                 Files
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="New folder"
+              <IconButton label="New folder" pressedBg="sidebar-accent"
                 onPress={() => {
                   setDialogError(null);
                   setDialog({ kind: "new-folder", parent: "" });
                 }}
-                className="h-8 w-8 items-center justify-center rounded-[7px]"
-                style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
-              >
+                className="h-8 w-8 items-center justify-center rounded-[7px]">
                 <AddFolderIcon color={theme["muted-foreground"]} size={18} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="New note"
+              </IconButton>
+              <Button label="Note" accessibilityLabel="New note" pill pressed="dim"
+                icon={<AddIcon color={theme["action-foreground"]} size={14} />}
                 onPress={() => {
                   setDrawerOpen(false);
                   void createNote();
                 }}
-                className="h-8 flex-row items-center gap-1 rounded-full bg-action pl-2 pr-2.5"
-                style={({ pressed }) => [pressed && { opacity: 0.85 }]}
-              >
-                <AddIcon color={theme["action-foreground"]} size={14} />
-                <Text className="font-ui-semibold text-[12px] text-action-foreground">
-                  Note
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Collapse folders"
-                onPress={() => setExpanded({})}
-                className="h-8 w-8 items-center justify-center rounded-[7px]"
-                style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
-              >
+                className="h-8 gap-1 pl-2 pr-2.5" textClassName="font-ui-semibold text-[12px]" />
+              <IconButton label="Collapse folders" pressedBg="sidebar-accent" onPress={() => setExpanded({})}
+                className="h-8 w-8 items-center justify-center rounded-[7px]">
                 <DoubleAltArrowUpIcon color={theme["muted-foreground"]} size={18} />
-              </Pressable>
+              </IconButton>
             </View>
 
             {activeTagFilter ? (
               <View className="mx-1 mb-1 h-9 flex-row items-center justify-between rounded-lg bg-primary-soft px-2.5">
-                <Text
-                  className="min-w-0 flex-1 font-ui-medium text-[12px] text-primary"
-                  numberOfLines={1}
-                >
-                  Tagged #{activeTagFilter} · {visibleNoteCount} note
-                  {visibleNoteCount === 1 ? "" : "s"}
+                <Text className="min-w-0 flex-1 font-ui-medium text-[12px] text-primary" numberOfLines={1}>
+                  Tagged #{activeTagFilter} · {visibleNoteCount} note{visibleNoteCount === 1 ? "" : "s"}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear tag filter"
-                  onPress={() => setTagFilter(null)}
-                  className="h-8 w-8 items-center justify-center rounded-full"
-                >
+                <IconButton label="Clear tag filter" pressedBg="none" onPress={() => setTagFilter(null)}
+                  className="h-8 w-8 items-center justify-center rounded-full">
                   <CloseIcon color={theme.primary} size={16} />
-                </Pressable>
+                </IconButton>
               </View>
             ) : null}
 
             {searching ? (
-              <SearchHits
-                query={query}
-                hits={hits}
+              <SearchHits query={query} hits={hits}
                 onOpen={(path) => {
                   setQuery("");
                   setDrawerOpen(false);
@@ -1306,17 +1194,11 @@ export function MobileWorkspace({
                   setQuery("");
                   setDrawerOpen(false);
                   void createNoteFromTitle(title);
-                }}
-              />
+                }} />
             ) : activeTagFilter && tree.length === 0 ? (
-              <Text className="px-2 py-6 text-center font-ui text-[13px] text-muted-foreground">
-                No notes with this tag.
-              </Text>
+              <Text className="px-2 py-6 text-center font-ui text-[13px] text-muted-foreground">No notes with this tag.</Text>
             ) : (
-              <NoteTree
-                tree={tree}
-                activePath={activePath}
-                expanded={expanded}
+              <NoteTree tree={tree} activePath={activePath} expanded={expanded}
                 onToggleFolder={(path) =>
                   setExpanded((previous) => ({ ...previous, [path]: !previous[path] }))
                 }
@@ -1327,35 +1209,26 @@ export function MobileWorkspace({
                 onEntryActions={(node) => {
                   setDialogError(null);
                   setSelectedNode(node);
-                }}
-              />
+                }} />
             )}
           </View>
 
           {/* Footer profile block, as in the groundwork sidebar: avatar tile,
               vault name + sync status line, opens Source control. */}
-          <View
-            className="border-t border-sidebar-border px-3.5 pt-3.5"
-            style={{ paddingBottom: insets.bottom + 14 }}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Sync: ${pillLabel}`}
+          <View className="border-t border-sidebar-border px-3.5 pt-3.5"
+            style={{ paddingBottom: insets.bottom + 14 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Sync: ${pillLabel}`}
               onPress={() => {
                 setDrawerOpen(false);
                 setGitOpen(true);
               }}
               className="flex-row items-center gap-2.5 rounded-[9px] px-2 py-1"
-              style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
-            >
+              style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}>
               <View className="h-[31px] w-[31px] items-center justify-center rounded-[9px] bg-accent">
                 <GitBranchIcon color={theme["accent-foreground"]} size={16} />
               </View>
               <View className="min-w-0 flex-1">
-                <Text
-                  className="font-ui-semibold text-[12px] text-sidebar-foreground"
-                  numberOfLines={1}
-                >
+                <Text className="font-ui-semibold text-[12px] text-sidebar-foreground" numberOfLines={1}>
                   {vaultName}
                 </Text>
                 <View className="mt-0.5 flex-row items-center gap-1.5">
@@ -1406,77 +1279,44 @@ export function MobileWorkspace({
         onConnectRemote={connectRemote}
       />
 
-      <EntryActionsDialog
-        node={selectedNode}
-        onClose={() => setSelectedNode(null)}
-        onAction={openEntryAction}
-      />
-      <SettingsPanel
-        visible={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        onAccentChange={onAccentChange}
-      />
-      <NameDialog
-        open={dialog?.kind === "new-folder"}
-        title={
-          dialog?.kind === "new-folder" && dialog.parent
-            ? `New folder in “${dialog.parent}”`
-            : "New folder"
-        }
-        label="Folder name"
-        initialValue=""
-        placeholder="Projects"
-        confirmLabel="Create folder"
-        error={dialogError}
-        busy={dialogBusy}
-        onCancel={closeDialog}
-        onSubmit={(value) => void submitNewFolder(value)}
-      />
-      <NameDialog
-        open={dialog?.kind === "rename"}
-        title={dialog?.kind === "rename" && dialog.isFolder ? "Rename folder" : "Rename note"}
-        label={dialog?.kind === "rename" && dialog.isFolder ? "Folder name" : "Note name"}
+      <EntryActionsDialog node={selectedNode} onClose={() => setSelectedNode(null)}
+        onAction={openEntryAction} />
+      <SettingsPanel visible={settingsOpen} onClose={() => setSettingsOpen(false)}
+        onAccentChange={onAccentChange} />
+      <NameDialog open={newFolderDialog !== null} label="Folder name" initialValue=""
+        title={newFolderDialog?.parent ? `New folder in “${newFolderDialog.parent}”` : "New folder"}
+        placeholder="Projects" confirmLabel="Create folder" error={dialogError} busy={dialogBusy}
+        onCancel={closeDialog} onSubmit={(value) => void submitNewFolder(value)} />
+      <NameDialog open={renameDialog !== null}
+        title={renameDialog?.isFolder ? "Rename folder" : "Rename note"}
+        label={renameDialog?.isFolder ? "Folder name" : "Note name"}
         initialValue={
-          dialog?.kind === "rename"
-            ? dialog.isFolder
-              ? nameOf(dialog.path)
-              : nameOf(dialog.path).replace(/\.md$/i, "")
+          renameDialog
+            ? renameDialog.isFolder
+              ? nameOf(renameDialog.path)
+              : nameOf(renameDialog.path).replace(/\.md$/i, "")
             : ""
         }
-        placeholder="Name"
-        confirmLabel="Rename"
-        error={dialogError}
-        busy={dialogBusy}
-        onCancel={closeDialog}
-        onSubmit={(value) => void submitRename(value)}
-      />
+        placeholder="Name" confirmLabel="Rename" error={dialogError} busy={dialogBusy}
+        onCancel={closeDialog} onSubmit={(value) => void submitRename(value)} />
       <MoveDialog
         node={
-          dialog?.kind === "move"
+          moveDialog
             ? {
-                id: dialog.path,
-                name: nameOf(dialog.path),
-                path: dialog.path,
-                type: dialog.isFolder ? "folder" : "file",
+                id: moveDialog.path,
+                name: nameOf(moveDialog.path),
+                path: moveDialog.path,
+                type: moveDialog.isFolder ? "folder" : "file",
               }
             : null
         }
-        currentParent={dialog?.kind === "move" ? parentOf(dialog.path) : ""}
-        targets={moveTargets}
-        error={dialogError}
-        busy={dialogBusy}
-        onCancel={closeDialog}
-        onMove={(destination) => void submitMove(destination)}
-      />
-      <TagEditorDialog
-        open={dialog?.kind === "tags"}
-        noteTitle={activePath ? (nameOf(activePath).replace(/\.md$/i, "")) : ""}
-        tags={activeTags}
-        error={dialogError}
-        onCancel={closeDialog}
-        onAdd={addTagToActive}
-        onRemove={(tag) => void removeTagFromActive(tag)}
-      />
+        currentParent={moveDialog ? parentOf(moveDialog.path) : ""}
+        targets={moveTargets} error={dialogError} busy={dialogBusy}
+        onCancel={closeDialog} onMove={(destination) => void submitMove(destination)} />
+      <TagEditorDialog open={dialog?.kind === "tags"}
+        noteTitle={activePath ? nameOf(activePath).replace(/\.md$/i, "") : ""} tags={activeTags}
+        error={dialogError} onCancel={closeDialog} onAdd={addTagToActive}
+        onRemove={(tag) => void removeTagFromActive(tag)} />
     </View>
   );
 }

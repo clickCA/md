@@ -6,7 +6,6 @@ import {
   isSameOrDescendant,
   joinVaultPath,
   nameOf,
-  nextFolderPath,
   nextUntitledNotePath,
   parentOf,
   replacePathPrefix,
@@ -80,8 +79,6 @@ describe('vault path helpers', () => {
     expect(nextUntitledNotePath('Projects', ['Projects/Untitled.md'])).toBe(
       'Projects/Untitled 2.md'
     );
-    expect(nextFolderPath('', ['New folder'])).toBe('New folder 2');
-    expect(nextFolderPath('Projects', ['Projects/New folder'])).toBe('Projects/New folder 2');
   });
 
   it('lists valid move targets without the folder itself or name collisions', () => {

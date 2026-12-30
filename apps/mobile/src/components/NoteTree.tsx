@@ -7,6 +7,7 @@ import { MenuDotsIcon } from "@solar-icons/react-native/linear/menu-dots";
 import type { ChangeStatus, FileNode, SearchHit } from "@md/core";
 
 import { useTheme } from "../theme/ThemeProvider";
+import { IconButton } from "./ui";
 
 const STATUS_DOT: Record<ChangeStatus, string> = {
   M: "bg-modified",
@@ -88,16 +89,15 @@ export function NoteTree({
               ) : null}
             </Pressable>
             {onEntryActions ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`More actions for ${node.path}`}
+              <IconButton
+                label={`More actions for ${node.path}`}
+                pressedBg="sidebar-accent"
                 onPress={() => onEntryActions(node)}
                 hitSlop={4}
                 className="h-9 w-8 items-center justify-center rounded-[7px]"
-                style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
               >
                 <MenuDotsIcon color={theme["muted-foreground"]} size={17} />
-              </Pressable>
+              </IconButton>
             ) : null}
           </View>
           {isFolder && isOpen && node.children
@@ -110,12 +110,12 @@ export function NoteTree({
   return <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>{renderNodes(tree)}</ScrollView>;
 }
 
-export interface SnippetSegment {
+interface SnippetSegment {
   text: string;
   highlighted: boolean;
 }
 
-export function highlightSegments(text: string, query: string): SnippetSegment[] {
+function highlightSegments(text: string, query: string): SnippetSegment[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [{ text, highlighted: false }];
   const haystack = text.toLowerCase();

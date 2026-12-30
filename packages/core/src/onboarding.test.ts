@@ -5,6 +5,7 @@ import {
   VaultOnboardingController,
   WELCOME_NOTE,
 } from './onboarding';
+import { REMOTE_URL_MESSAGES } from './remote-url';
 
 const makeCredentials = () => ({
   getToken: vi.fn(async () => null),
@@ -30,11 +31,7 @@ afterEach(() => {
 describe('VaultOnboardingController', () => {
   it('creates a local vault with default dotfiles and a welcome note', async () => {
     const actions = makeActions();
-    const controller = new VaultOnboardingController(
-      'client-id',
-      makeCredentials(),
-      actions
-    );
+    const controller = new VaultOnboardingController(makeCredentials(), actions);
 
     await controller.createLocalVault('/vault');
 
@@ -59,7 +56,7 @@ describe('VaultOnboardingController', () => {
   it('clones with a pasted token and saves it only after the clone succeeds', async () => {
     const credentials = makeCredentials();
     const actions = makeActions();
-    const controller = new VaultOnboardingController('client-id', credentials, actions);
+    const controller = new VaultOnboardingController(credentials, actions);
 
     await controller.cloneRepository(' https://github.com/me/notes.git ', '/vault', ' ghp_abc ');
 
@@ -71,10 +68,38 @@ describe('VaultOnboardingController', () => {
     expect(credentials.saveToken).toHaveBeenCalledWith('ghp_abc');
   });
 
+  it('rejects insecure or credential-bearing remote URLs before cloning', async () => {
+    const credentials = makeCredentials();
+    const actions = makeActions();
+    const controller = new VaultOnboardingController(credentials, actions);
+
+    await expect(
+      controller.cloneRepository('http://github.com/me/notes.git', '/vault', 'ghp_abc')
+    ).rejects.toThrow(REMOTE_URL_MESSAGES.insecureScheme);
+    await expect(
+      controller.cloneRepository('https://me:ghp_abc@github.com/me/notes.git', '/vault', 'ghp_abc')
+    ).rejects.toThrow(REMOTE_URL_MESSAGES.embeddedCredentials);
+    await expect(
+      controller.cloneRepository('git://10.0.2.2:9418/notes.git', '/vault', 'ghp_abc')
+    ).rejects.toThrow(REMOTE_URL_MESSAGES.tokenWithGitProtocol);
+
+    expect(actions.cloneRepo).not.toHaveBeenCalled();
+    expect(credentials.saveToken).not.toHaveBeenCalled();
+  });
+
+  it('allows anonymous git:// test remotes', async () => {
+    const actions = makeActions();
+    const controller = new VaultOnboardingController(makeCredentials(), actions);
+
+    await controller.cloneRepository('git://10.0.2.2:9418/notes.git', '/vault', '');
+
+    expect(actions.cloneRepo).toHaveBeenCalledWith('git://10.0.2.2:9418/notes.git', '/vault', '');
+  });
+
   it('does not save a token when the clone fails or no token was given', async () => {
     const credentials = makeCredentials();
     const actions = makeActions();
-    const controller = new VaultOnboardingController('client-id', credentials, actions);
+    const controller = new VaultOnboardingController(credentials, actions);
 
     await controller.cloneRepository('https://github.com/me/public.git', '/vault', '');
     expect(actions.cloneRepo).toHaveBeenCalledWith(
@@ -91,45 +116,10 @@ describe('VaultOnboardingController', () => {
     expect(credentials.saveToken).not.toHaveBeenCalled();
   });
 
-  it('saves the device-flow token and clones the repo', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ access_token: 'gho_123' }), {
-            headers: { 'Content-Type': 'application/json' },
-          })
-      )
-    );
-
-    const credentials = makeCredentials();
-    const actions = makeActions();
-    const controller = new VaultOnboardingController(
-      'client-id',
-      credentials,
-      actions
-    );
-
-    await controller.waitAndCloneGitHubRepo(
-      'device-code',
-      0,
-      ' https://github.com/me/notes.git ',
-      '/vault',
-      { sleep: async () => {} }
-    );
-
-    expect(credentials.saveToken).toHaveBeenCalledWith('gho_123');
-    expect(actions.cloneRepo).toHaveBeenCalledWith(
-      'https://github.com/me/notes.git',
-      '/vault',
-      'gho_123'
-    );
-  });
-
   it('connects a GitHub account with a token only after GitHub accepts it', async () => {
     const credentials = makeCredentials();
     const actions = makeActions();
-    const controller = new VaultOnboardingController('client-id', credentials, actions);
+    const controller = new VaultOnboardingController(credentials, actions);
 
     const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
       if (String(url) === 'https://api.github.com/user') {
@@ -144,7 +134,9 @@ describe('VaultOnboardingController', () => {
     expect(credentials.saveToken).toHaveBeenCalledWith('ghp_good');
 
     credentials.saveToken.mockClear();
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Bad credentials' }), { status: 401 }));
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Bad credentials' }), { status: 401 })
+    );
     await expect(controller.connectGitHubAccount('ghp_bad')).rejects.toMatchObject({ status: 401 });
     expect(credentials.saveToken).not.toHaveBeenCalled();
   });
@@ -152,7 +144,7 @@ describe('VaultOnboardingController', () => {
   it('creates a private repo, local vault and first push in one step', async () => {
     const credentials = makeCredentials();
     const actions = makeActions();
-    const controller = new VaultOnboardingController('client-id', credentials, actions);
+    const controller = new VaultOnboardingController(credentials, actions);
     const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       expect(String(url)).toBe('https://api.github.com/user/repos');
       expect(init?.method).toBe('POST');

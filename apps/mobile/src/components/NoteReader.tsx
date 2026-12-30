@@ -19,13 +19,14 @@ import { CloseIcon } from "@solar-icons/react-native/linear/close";
 import { GalleryOffIcon } from "@solar-icons/react-native/linear/gallery-off";
 import { TagIcon } from "@solar-icons/react-native/linear/tag";
 
+import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/ThemeProvider";
 import {
   chunkReaderContent,
   classifyReaderHref,
   decodeSafe,
-  normalizeVaultPath,
   prepareReaderContent,
+  resolveImageUri,
   resolveNoteTarget,
 } from "../lib/readerContent";
 
@@ -36,17 +37,95 @@ function SelectableText(props: TextProps) {
   return <Text {...props} selectable />;
 }
 
+/** Markdown style table for the reading view: serif prose with monospace code. */
+function makeMarkdownStyles(theme: Theme, isDark: boolean): MarkdownStyleMap {
+  const mono = "JetBrainsMono_400Regular";
+  const size = 17;
+  const codeSize = 13;
+  const lineHeight = Math.round(size * 1.7);
+  const codeLineHeight = Math.round(codeSize * 1.65);
+  const heading = (
+    fontSize: number, headingLineHeight: number, fontWeight: "600" | "700",
+    marginTop: number, marginBottom: number, color = theme.heading,
+  ) => ({ color, fontFamily: SERIF, fontSize, fontWeight, lineHeight: headingLineHeight, marginTop, marginBottom });
+  const listIcon = { color: theme.foreground, fontFamily: SERIF, fontSize: size, marginRight: 8 };
+  const tableCell = {
+    flex: 1, paddingHorizontal: 12, paddingVertical: 6, fontSize: 14, lineHeight: 20,
+    textAlign: "left" as const,
+  };
+  const codeText = { fontFamily: mono, fontSize: codeSize, lineHeight: codeLineHeight, color: theme.foreground };
+  return {
+    body: { color: theme.foreground, fontFamily: SERIF, fontSize: size, lineHeight },
+    heading1: heading(27, 34, "700", 24, 16),
+    heading2: heading(24, 31, "600", 32, 12),
+    heading3: heading(20, 27, "600", 24, 8),
+    heading4: heading(18, 25, "600", 20, 8),
+    heading5: heading(18, 25, "600", 20, 8),
+    heading6: heading(17, 25, "600", 20, 8, theme["muted-foreground"]),
+    paragraph: { marginTop: 12, marginBottom: 12 },
+    text: { color: theme.foreground, fontFamily: SERIF, fontSize: size, lineHeight },
+    textgroup: { color: theme.foreground },
+    strong: { fontWeight: "600", color: theme.foreground },
+    em: { fontStyle: "italic" },
+    s: { textDecorationLine: "line-through" },
+    link: { color: theme.primary, textDecorationLine: "underline", textDecorationColor: `${theme.primary}66` },
+    blocklink: { borderColor: theme.border },
+    blockquote: {
+      borderLeftWidth: 2, borderLeftColor: theme.border, paddingLeft: 16, marginVertical: 16, opacity: 0.75,
+    },
+    bullet_list: { marginVertical: 12, paddingLeft: 20 },
+    ordered_list: { marginVertical: 12, paddingLeft: 20 },
+    list_item: { marginVertical: 2 },
+    bullet_list_icon: { ...listIcon },
+    ordered_list_icon: { ...listIcon },
+    bullet_list_content: { flex: 1 },
+    ordered_list_content: { flex: 1 },
+    code_inline: {
+      ...codeText, lineHeight: Math.round(codeSize * 1.4), color: theme.primary, backgroundColor: theme.muted,
+      borderWidth: 1, borderColor: theme.border, borderRadius: 5, paddingHorizontal: 4, paddingVertical: 1,
+    },
+    code_block: { ...codeText, backgroundColor: theme.panel, padding: 16 },
+    fence: { borderWidth: 1, borderColor: theme.border, borderRadius: 9, overflow: "hidden", marginVertical: 20 },
+    fence_header: {
+      backgroundColor: theme.muted, paddingHorizontal: 16, paddingVertical: 6,
+      flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    },
+    fence_language_label: { fontFamily: mono, fontSize: 11, color: theme["muted-foreground"] },
+    fence_copy_text: { fontSize: 11, color: theme["muted-foreground"] },
+    fence_code: { backgroundColor: isDark ? theme.card : theme.panel, paddingHorizontal: 18, paddingVertical: 16 },
+    fence_token: { ...codeText },
+    table: { borderWidth: 1, borderColor: theme.border, borderRadius: 4, marginVertical: 16, fontSize: 14 },
+    th: { ...tableCell, backgroundColor: theme.muted },
+    td: { ...tableCell },
+    tr: { borderBottomWidth: 1, borderColor: theme.border, flexDirection: "row" },
+    hr: { backgroundColor: theme.border, height: 1, marginVertical: 8 },
+    image: { borderRadius: 6 },
+  };
+}
+
 /**
  * Image that keeps its intrinsic aspect ratio once its size is known, and
  * shows a labelled placeholder when the file is missing instead of leaving
  * an empty hole in the note.
  */
-function VaultImage({ uri, alt }: { uri: string; alt: string }) {
+function VaultImage({
+  uri,
+  alt,
+  fallbackName,
+}: {
+  uri: string | null;
+  alt: string;
+  fallbackName?: string;
+}) {
   const { theme } = useTheme();
   const [ratio, setRatio] = useState(16 / 9);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(uri === null);
 
   useEffect(() => {
+    if (!uri) {
+      setFailed(true);
+      return;
+    }
     let cancelled = false;
     setFailed(false);
     Image.getSize(
@@ -63,8 +142,8 @@ function VaultImage({ uri, alt }: { uri: string; alt: string }) {
     };
   }, [uri]);
 
-  if (failed) {
-    const label = alt || decodeSafe(uri.split("/").pop() ?? "");
+  if (failed || !uri) {
+    const label = alt || decodeSafe((uri ?? fallbackName ?? "").split("/").pop() ?? "");
     return (
       <View className="my-2 flex-row items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2.5">
         <GalleryOffIcon color={theme["muted-foreground"]} size={16} />
@@ -85,35 +164,6 @@ function VaultImage({ uri, alt }: { uri: string; alt: string }) {
       accessibilityLabel={alt || undefined}
     />
   );
-}
-
-/**
- * Turns an image src into a loadable URI: remote/data URIs pass through,
- * vault paths (known to the file list) resolve from the vault root, and
- * anything else resolves relative to the note's folder.
- */
-function resolveImageUri(
-  src: string,
-  notePath: string,
-  vaultUri: string,
-  notes: string[],
-): string | null {
-  const raw = src.trim().replace(/^<|>$/g, "");
-  if (!raw) return null;
-  if (/^(https?:|data:|file:)/i.test(raw)) return raw;
-  const decoded = decodeSafe(raw).replace(/^\.\//, "");
-  const known = new Set(notes);
-  let resolved: string | null = null;
-  const direct = normalizeVaultPath(decoded);
-  if (direct && known.has(direct)) {
-    resolved = direct;
-  } else {
-    const base = notePath.includes("/") ? notePath.slice(0, notePath.lastIndexOf("/")) : "";
-    const relative = normalizeVaultPath(base ? `${base}/${decoded}` : decoded);
-    resolved = relative && known.has(relative) ? relative : (relative ?? direct);
-  }
-  if (!resolved) return null;
-  return `${vaultUri}/${resolved.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 /**
@@ -145,195 +195,10 @@ export function NoteReader({
   const fileName = path.split("/").pop() ?? path;
   const title = fileName.replace(/\.md$/i, "");
 
-  const styles = useMemo<MarkdownStyleMap>(() => {
-    const mono = "JetBrainsMono_400Regular";
-    const size = 17;
-    const codeSize = 13;
-    const lineHeight = Math.round(size * 1.7);
-    const codeLineHeight = Math.round(codeSize * 1.65);
-    return {
-      body: {
-        color: theme.foreground,
-        fontFamily: SERIF,
-        fontSize: size,
-        lineHeight,
-      },
-      heading1: {
-        color: theme.heading,
-        fontFamily: SERIF,
-        fontSize: 27,
-        fontWeight: "700",
-        lineHeight: 34,
-        marginTop: 24,
-        marginBottom: 16,
-      },
-      heading2: {
-        color: theme.heading,
-        fontFamily: SERIF,
-        fontSize: 24,
-        fontWeight: "600",
-        lineHeight: 31,
-        marginTop: 32,
-        marginBottom: 12,
-      },
-      heading3: {
-        color: theme.heading,
-        fontFamily: SERIF,
-        fontSize: 20,
-        fontWeight: "600",
-        lineHeight: 27,
-        marginTop: 24,
-        marginBottom: 8,
-      },
-      heading4: {
-        color: theme.heading,
-        fontFamily: SERIF,
-        fontSize: 18,
-        fontWeight: "600",
-        lineHeight: 25,
-        marginTop: 20,
-        marginBottom: 8,
-      },
-      heading5: {
-        color: theme.heading,
-        fontFamily: SERIF,
-        fontSize: 18,
-        fontWeight: "600",
-        lineHeight: 25,
-        marginTop: 20,
-        marginBottom: 8,
-      },
-      heading6: {
-        color: theme["muted-foreground"],
-        fontFamily: SERIF,
-        fontSize: 17,
-        fontWeight: "600",
-        lineHeight: 25,
-        marginTop: 20,
-        marginBottom: 8,
-      },
-      paragraph: { marginTop: 12, marginBottom: 12 },
-      text: {
-        color: theme.foreground,
-        fontFamily: SERIF,
-        fontSize: size,
-        lineHeight,
-      },
-      textgroup: { color: theme.foreground },
-      strong: { fontWeight: "600", color: theme.foreground },
-      em: { fontStyle: "italic" },
-      s: { textDecorationLine: "line-through" },
-      link: {
-        color: theme.primary,
-        textDecorationLine: "underline",
-        textDecorationColor: `${theme.primary}66`,
-      },
-      blocklink: { borderColor: theme.border },
-      blockquote: {
-        borderLeftWidth: 2,
-        borderLeftColor: theme.border,
-        paddingLeft: 16,
-        marginVertical: 16,
-        opacity: 0.75,
-      },
-      bullet_list: { marginVertical: 12, paddingLeft: 20 },
-      ordered_list: { marginVertical: 12, paddingLeft: 20 },
-      list_item: { marginVertical: 2 },
-      bullet_list_icon: {
-        color: theme.foreground,
-        fontFamily: SERIF,
-        fontSize: size,
-        marginRight: 8,
-      },
-      ordered_list_icon: {
-        color: theme.foreground,
-        fontFamily: SERIF,
-        fontSize: size,
-        marginRight: 8,
-      },
-      bullet_list_content: { flex: 1 },
-      ordered_list_content: { flex: 1 },
-      code_inline: {
-        fontFamily: mono,
-        fontSize: codeSize,
-        lineHeight: Math.round(codeSize * 1.4),
-        color: theme.primary,
-        backgroundColor: theme.muted,
-        borderWidth: 1,
-        borderColor: theme.border,
-        borderRadius: 5,
-        paddingHorizontal: 4,
-        paddingVertical: 1,
-      },
-      code_block: {
-        fontFamily: mono,
-        fontSize: codeSize,
-        lineHeight: codeLineHeight,
-        color: theme.foreground,
-        backgroundColor: theme.panel,
-        padding: 16,
-      },
-      fence: {
-        borderWidth: 1,
-        borderColor: theme.border,
-        borderRadius: 9,
-        overflow: "hidden",
-        marginVertical: 20,
-      },
-      fence_header: {
-        backgroundColor: theme.muted,
-        paddingHorizontal: 16,
-        paddingVertical: 6,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-      },
-      fence_language_label: {
-        fontFamily: mono,
-        fontSize: 11,
-        color: theme["muted-foreground"],
-      },
-      fence_copy_text: { fontSize: 11, color: theme["muted-foreground"] },
-      fence_code: {
-        backgroundColor: isDark ? theme.card : theme.panel,
-        paddingHorizontal: 18,
-        paddingVertical: 16,
-      },
-      fence_token: {
-        fontFamily: mono,
-        fontSize: codeSize,
-        lineHeight: codeLineHeight,
-        color: theme.foreground,
-      },
-      table: {
-        borderWidth: 1,
-        borderColor: theme.border,
-        borderRadius: 4,
-        marginVertical: 16,
-        fontSize: 14,
-      },
-      th: {
-        flex: 1,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        backgroundColor: theme.muted,
-        fontSize: 14,
-        lineHeight: 20,
-        textAlign: "left",
-      },
-      td: {
-        flex: 1,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        fontSize: 14,
-        lineHeight: 20,
-        textAlign: "left",
-      },
-      tr: { borderBottomWidth: 1, borderColor: theme.border, flexDirection: "row" },
-      hr: { backgroundColor: theme.border, height: 1, marginVertical: 8 },
-      image: { borderRadius: 6 },
-    };
-  }, [isDark, theme]);
+  const styles = useMemo<MarkdownStyleMap>(
+    () => makeMarkdownStyles(theme, isDark),
+    [isDark, theme],
+  );
 
   const onLinkPress = useCallback(
     (href: string): boolean => {
@@ -354,9 +219,21 @@ export function NoteReader({
   const rules = useMemo<RenderRules>(
     () => ({
       image: (node) => {
-        const uri = resolveImageUri(node.attributes.src ?? "", path, vaultUri, notes);
-        if (!uri) return null;
-        return <VaultImage key={node.key} uri={uri} alt={node.attributes.alt ?? ""} />;
+        const src = node.attributes.src ?? "";
+        const alt = node.attributes.alt ?? "";
+        const uri = resolveImageUri(src, path, vaultUri, notes);
+        if (!uri) {
+          const trimmed = src.trim();
+          if (!trimmed) return null;
+          const raw = trimmed.replace(/^<|>$/g, "");
+          const fallbackName = /^[a-z][a-z0-9+.-]*:/i.test(raw)
+            ? ""
+            : (raw.split("/").pop() ?? "");
+          return (
+            <VaultImage key={node.key} uri={null} alt={alt} fallbackName={fallbackName} />
+          );
+        }
+        return <VaultImage key={node.key} uri={uri} alt={alt} />;
       },
     }),
     [notes, path, vaultUri],
