@@ -15,7 +15,8 @@ import Markdown, {
   type MarkdownStyleMap,
   type RenderRules,
 } from "@ronradtke/react-native-markdown-display";
-import { ImageOff, X } from "lucide-react-native";
+import { CloseIcon } from "@solar-icons/react-native/linear/close";
+import { GalleryOffIcon } from "@solar-icons/react-native/linear/gallery-off";
 
 import { useTheme } from "../theme/ThemeProvider";
 import {
@@ -65,7 +66,7 @@ function VaultImage({ uri, alt }: { uri: string; alt: string }) {
     const label = alt || decodeSafe(uri.split("/").pop() ?? "");
     return (
       <View className="my-2 flex-row items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2.5">
-        <ImageOff color={theme["muted-foreground"]} size={16} />
+        <GalleryOffIcon color={theme["muted-foreground"]} size={16} />
         <Text className="min-w-0 flex-1 font-ui text-[12px] text-muted-foreground" numberOfLines={1}>
           Image not found{label ? ` · ${label}` : ""}
         </Text>
@@ -379,7 +380,7 @@ export function NoteReader({
             onPress={() => setNotice(null)}
             className="p-0.5"
           >
-            <X color={theme.destructive} size={15} />
+            <CloseIcon color={theme.destructive} size={16} />
           </Pressable>
         </View>
       ) : null}

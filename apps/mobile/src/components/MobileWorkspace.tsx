@@ -1,27 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   BackHandler,
   Pressable,
   Text,
   TextInput,
   View,
+  type TextInputInstance,
 } from "react-native";
 
 import { Directory, Paths } from "expo-file-system";
-import {
-  BookOpen,
-  ChevronRight,
-  ChevronsDownUp,
-  FilePlus,
-  GitBranch,
-  Menu,
-  NotebookText,
-  Pencil,
-  Plus,
-  Search,
-  X,
-} from "lucide-react-native";
+// Solar Icons (Linear), the same set and weight the groundwork shell uses.
+import { AddIcon } from "@solar-icons/react-native/linear/add";
+import { AltArrowRightIcon } from "@solar-icons/react-native/linear/alt-arrow-right";
+import { BookIcon } from "@solar-icons/react-native/linear/book";
+import { CloseCircleIcon } from "@solar-icons/react-native/linear/close-circle";
+import { CloudCheckIcon } from "@solar-icons/react-native/linear/cloud-check";
+import { CloudCrossIcon } from "@solar-icons/react-native/linear/cloud-cross";
+import { CloudUploadIcon } from "@solar-icons/react-native/linear/cloud-upload";
+import { DoubleAltArrowUpIcon } from "@solar-icons/react-native/linear/double-alt-arrow-up";
+import { FilePlusIcon } from "@solar-icons/react-native/linear/file-plus";
+import { GitBranchIcon } from "@solar-icons/react-native/linear/git-branch";
+import { HamburgerMenuIcon } from "@solar-icons/react-native/linear/hamburger-menu";
+import { MagnifierIcon } from "@solar-icons/react-native/linear/magnifier";
+import { Notebook2Icon } from "@solar-icons/react-native/linear/notebook-2";
+import { PenIcon } from "@solar-icons/react-native/linear/pen";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   buildObsidianTree,
@@ -37,7 +41,7 @@ import {
 } from "@md/core";
 
 import { useTheme } from "../theme/ThemeProvider";
-import { AppDrawer } from "./AppDrawer";
+import { AppDrawer, useDrawerGesture } from "./AppDrawer";
 import { ConflictResolver, type ConflictChoice } from "./ConflictResolver";
 import { GitPanel } from "./GitPanel";
 import { NoteReader } from "./NoteReader";
@@ -71,6 +75,14 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
   const [mode, setMode] = useState<"read" | "edit">("read");
 
   const savedContent = useRef("");
+  const editorRef = useRef<TextInputInstance>(null);
+  // 0 = sidebar closed, 1 = open; shared by the drawer and the edge-swipe gesture.
+  const drawerProgress = useRef(new Animated.Value(0)).current;
+  const { edgeHandlers: drawerEdgeHandlers } = useDrawerGesture({
+    open: drawerOpen,
+    progress: drawerProgress,
+    onOpenChange: setDrawerOpen,
+  });
   const indexer = useMemo(() => new VaultIndexer(git), [git]);
   // `file://` URI of the vault folder, so the reader can resolve local images.
   const vaultUri = useMemo(
@@ -154,6 +166,13 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
     }, 500);
     return () => clearTimeout(timer);
   }, [content, activePath, git, indexer]);
+
+  // Opening an overlay while the editor is focused leaves the keyboard (and its
+  // native cursor handle popup, which draws above the drawer) on screen. Blur
+  // the editor so overlays open clean.
+  useEffect(() => {
+    if (drawerOpen || gitOpen) editorRef.current?.blur();
+  }, [drawerOpen, gitOpen]);
 
   // System back closes the drawer before it can leave the app.
   useEffect(() => {
@@ -303,16 +322,23 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
 
   const noteTitle = activePath
     ? activePath.split("/").pop()?.replace(/\.md$/i, "") || "No note"
-    : "md";
+    : vaultName;
   const conflict = Boolean(repoState?.hasConflicts);
   const unsynced = repoState?.changes.length ?? 0;
   const pillLabel = conflict ? "Conflict" : unsynced > 0 ? `${unsynced} unsynced` : "Synced";
 
   return (
-    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
-      {/* Topbar aligned with the groundwork shell: 56px bar with a hairline,
-          breadcrumbs on the left (vault / note), status and actions right. */}
-      <View className="h-14 flex-row items-center gap-1 border-b border-border bg-background pl-1.5 pr-1.5">
+    <View
+      className="flex-1 bg-background"
+      style={{ paddingTop: insets.top }}
+      {...drawerEdgeHandlers}
+    >
+      {/* Topbar: the groundwork phone shell — 64px bar with a hairline, page
+          name on the left and icon actions on the right. The vault name lives
+          in the drawer (groundwork hides the workspace crumb on phones too),
+          and the sync state is an icon with a count badge instead of a text
+          pill, so the bar keeps room to breathe. */}
+      <View className="h-16 flex-row items-center border-b border-border bg-background pl-1.5 pr-1.5">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open drawer"
@@ -321,72 +347,65 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
           className="h-11 w-11 items-center justify-center rounded-[7px]"
           style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
         >
-          <Menu color={theme["muted-foreground"]} size={22} />
+          <HamburgerMenuIcon color={theme["muted-foreground"]} size={21} />
         </Pressable>
-        <View className="min-w-0 flex-1 flex-row items-center gap-2 pl-1">
-          <Text
-            className="max-w-[38%] font-ui text-[12px] text-muted-foreground"
-            numberOfLines={1}
-          >
-            {vaultName}
-          </Text>
-          <Text className="font-ui text-[12px] text-muted-foreground">/</Text>
-          <Text
-            className="min-w-0 shrink font-ui-semibold text-[15px] text-foreground"
-            numberOfLines={1}
-          >
-            {noteTitle}
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Source control: ${pillLabel}`}
-          onPress={() => setGitOpen(true)}
-          className={`h-8 flex-row items-center gap-1.5 rounded-[8px] border bg-card px-2.5 ${
-            conflict ? "border-destructive-line" : "border-border"
-          }`}
-          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+        <Text
+          className="min-w-0 flex-1 px-2 font-ui-semibold text-[17px] text-foreground"
+          numberOfLines={1}
         >
-          <View
-            className={`size-2 rounded-full ${
-              conflict ? "bg-destructive" : unsynced > 0 ? "bg-modified" : "bg-added"
-            }`}
-          />
-          <Text
-            className={`font-ui-medium text-[12px] ${
-              conflict ? "text-destructive" : "text-muted-foreground"
-            }`}
-          >
-            {pillLabel}
-          </Text>
-        </Pressable>
-        {activePath !== "" && !hasConflictHunks ? (
+          {noteTitle}
+        </Text>
+        <View className="flex-row items-center gap-1">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={mode === "read" ? "Edit note" : "Reading view"}
-            accessibilityState={{ selected: mode === "edit" }}
-            android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
-            onPress={() => setMode((value) => (value === "read" ? "edit" : "read"))}
+            accessibilityLabel={`Source control: ${pillLabel}`}
+            onPress={() => setGitOpen(true)}
             className="h-11 w-11 items-center justify-center rounded-[7px]"
             style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
           >
-            {mode === "read" ? (
-              <Pencil color={theme["muted-foreground"]} size={19} />
+            {conflict ? (
+              <CloudCrossIcon color={theme.destructive} size={21} />
+            ) : unsynced > 0 ? (
+              <CloudUploadIcon color={theme.modified} size={21} />
             ) : (
-              <BookOpen color={theme["muted-foreground"]} size={20} />
+              <CloudCheckIcon color={theme.added} size={21} />
             )}
+            {!conflict && unsynced > 0 ? (
+              <View className="absolute right-0 top-0.5 h-4 min-w-[16px] items-center justify-center rounded-full bg-modified px-[3px]">
+                <Text className="font-ui-semibold text-[10px] leading-[13px] text-background">
+                  {unsynced > 99 ? "99+" : unsynced}
+                </Text>
+              </View>
+            ) : null}
           </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="New note"
-          android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
-          onPress={() => void createNote()}
-          className="h-11 w-11 items-center justify-center rounded-[7px]"
-          style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
-        >
-          <Plus color={theme["muted-foreground"]} size={24} />
-        </Pressable>
+          {activePath !== "" && !hasConflictHunks ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={mode === "read" ? "Edit note" : "Reading view"}
+              accessibilityState={{ selected: mode === "edit" }}
+              android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
+              onPress={() => setMode((value) => (value === "read" ? "edit" : "read"))}
+              className="h-11 w-11 items-center justify-center rounded-[7px]"
+              style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+            >
+              {mode === "read" ? (
+                <PenIcon color={theme["muted-foreground"]} size={20} />
+              ) : (
+                <BookIcon color={theme["muted-foreground"]} size={20} />
+              )}
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New note"
+            android_ripple={{ color: theme.border, borderless: true, radius: 24 }}
+            onPress={() => void createNote()}
+            className="h-11 w-11 items-center justify-center rounded-[7px]"
+            style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
+          >
+            <AddIcon color={theme["muted-foreground"]} size={22} />
+          </Pressable>
+        </View>
       </View>
 
       {error ? (
@@ -407,7 +426,7 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
             style={{ paddingBottom: insets.bottom + 32 }}
           >
             <View className="mb-1 h-12 w-12 items-center justify-center rounded-xl bg-muted">
-              <FilePlus color={theme["muted-foreground"]} size={22} />
+              <FilePlusIcon color={theme["muted-foreground"]} size={22} />
             </View>
             <Text className="max-w-[280px] text-center font-ui text-[15px] leading-6 text-muted-foreground">
               No note open. Every note is a plain markdown file in your vault.
@@ -422,7 +441,7 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
               className="mt-2 h-11 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card px-5"
               style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
             >
-              <FilePlus color={theme.foreground} size={16} />
+              <FilePlusIcon color={theme.foreground} size={17} />
               <Text className="font-ui-medium text-[14px] text-foreground">New note</Text>
             </Pressable>
           </View>
@@ -439,6 +458,7 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
         ) : (
           <View className="flex-1">
             <TextInput
+              ref={editorRef}
               value={content}
               onChangeText={setContent}
               placeholder="Start writing…"
@@ -457,13 +477,13 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
         )}
       </View>
 
-      <AppDrawer open={drawerOpen} onOpenChange={setDrawerOpen}>
+      <AppDrawer open={drawerOpen} onOpenChange={setDrawerOpen} progress={drawerProgress}>
         <View className="flex-1 bg-sidebar" style={{ paddingTop: insets.top + 22 }}>
           {/* Brand block, as in the groundwork sidebar: 34px mark, name on
               top, one-line subtitle underneath. */}
           <View className="flex-row items-center gap-2.5 px-3.5 pb-[22px]">
             <View className="h-[34px] w-[34px] items-center justify-center rounded-[11px] bg-primary">
-              <NotebookText color={theme["primary-foreground"]} size={19} />
+              <Notebook2Icon color={theme["primary-foreground"]} size={19} />
             </View>
             <View className="min-w-0 flex-1">
               <Text className="font-ui-semibold text-[15px] tracking-wide text-sidebar-foreground">
@@ -480,7 +500,7 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
 
           {/* Search field: groundwork input metrics (radius 8, 8px vertical). */}
           <View className="mx-3.5 mb-2 h-10 flex-row items-center gap-2 rounded-lg border border-input bg-background px-2.5">
-            <Search color={theme["muted-foreground"]} size={16} />
+            <MagnifierIcon color={theme["muted-foreground"]} size={16} />
             <TextInput
               accessibilityLabel="Search notes"
               value={query}
@@ -500,7 +520,7 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
                 onPress={() => setQuery("")}
                 className="h-8 w-8 items-center justify-center rounded-full"
               >
-                <X color={theme["muted-foreground"]} size={16} />
+                <CloseCircleIcon color={theme["muted-foreground"]} size={18} />
               </Pressable>
             ) : null}
           </View>
@@ -520,7 +540,7 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
                 className="h-8 w-8 items-center justify-center rounded-[7px]"
                 style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
               >
-                <FilePlus color={theme["muted-foreground"]} size={17} />
+                <FilePlusIcon color={theme["muted-foreground"]} size={18} />
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -529,7 +549,7 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
                 className="h-8 w-8 items-center justify-center rounded-[7px]"
                 style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
               >
-                <ChevronsDownUp color={theme["muted-foreground"]} size={17} />
+                <DoubleAltArrowUpIcon color={theme["muted-foreground"]} size={18} />
               </Pressable>
             </View>
             {searching ? (
@@ -580,7 +600,7 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
               style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
             >
               <View className="h-[31px] w-[31px] items-center justify-center rounded-[9px] bg-accent">
-                <GitBranch color={theme["accent-foreground"]} size={15} />
+                <GitBranchIcon color={theme["accent-foreground"]} size={16} />
               </View>
               <View className="min-w-0 flex-1">
                 <Text
@@ -605,7 +625,7 @@ export function MobileWorkspace({ git, vaultName = "my-vault" }: MobileWorkspace
                   </Text>
                 </View>
               </View>
-              <ChevronRight color={theme["muted-foreground"]} size={16} />
+              <AltArrowRightIcon color={theme["muted-foreground"]} size={16} />
             </Pressable>
           </View>
         </View>

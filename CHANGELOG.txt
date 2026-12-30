@@ -4,6 +4,27 @@ md changelog
 Plain-text log of delivered changes. Newest entry first. One block per version;
 never rewrite an older block.
 
+0.1.0-alpha.2 - 2026-12-30
+--------------------------
+- Sidebar gestures: swipe in from the left edge to pull the drawer open, drag
+  the panel or scrim left to close it. A small Android module
+  (modules/native-gesture) excludes the left edge from the system back
+  gesture so the edge swipe reaches the app instead of leaving it; swipes
+  that start slightly inside the edge work at every height.
+- Top bar unpacked to match groundwork's phone shell: 64px tall, note title
+  only (vault name stays in the sidebar), icon-only sync state (cloud check,
+  cloud upload with a change-count badge, conflict cross), and roomier 44px
+  icon actions. New note, edit/read toggle and sync all stay on the bar.
+- Icons switched from Lucide to Solar Icons (Linear, 1.5 stroke) — the same
+  set and weight groundwork uses — across the top bar, sidebar, onboarding,
+  Git panel, conflict resolver and reader.
+- Upgraded the mobile stack to Expo SDK 59 (React Native 0.89.1, React 19.3,
+  expo-* 59, react-native-svg 15.16.2, config-plugins / babel-preset-expo 59).
+- Releases are now automated: pushing a v* tag (or dispatching the Release
+  workflow) tests, prebuilds Android, builds the arm64-v8a + x86_64 release
+  APK, writes its .sha256 file and publishes the GitHub pre-release.
+- Replaces v0.1.0-alpha.1 as the single maintained alpha release.
+
 0.1.0-alpha.1 - 2026-12-30
 --------------------------
 - Renamed the product back to md everywhere: workspace packages are @md/*,

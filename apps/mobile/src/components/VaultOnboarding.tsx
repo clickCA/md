@@ -4,15 +4,13 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-nativ
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { Directory, Paths } from "expo-file-system";
-import {
-  Check,
-  Copy,
-  ExternalLink,
-  FolderPlus,
-  GitFork,
-  NotebookText,
-  X,
-} from "lucide-react-native";
+import { CheckIcon } from "@solar-icons/react-native/linear/check";
+import { CloseIcon } from "@solar-icons/react-native/linear/close";
+import { CopyIcon } from "@solar-icons/react-native/linear/copy";
+import { FolderPlusIcon } from "@solar-icons/react-native/linear/folder-plus";
+import { GitForkIcon } from "@solar-icons/react-native/linear/git-fork";
+import { Notebook2Icon } from "@solar-icons/react-native/linear/notebook-2";
+import { SquareTopUpIcon } from "@solar-icons/react-native/linear/square-top-up";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DeviceCodeResponse, VaultOnboardingController } from "@md/core";
 
@@ -141,7 +139,7 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
         {/* Brand block, same anatomy as the groundwork sidebar brand. */}
         <View className="flex-row items-center gap-3">
           <View className="h-11 w-11 items-center justify-center rounded-[11px] bg-primary">
-            <NotebookText color={theme["primary-foreground"]} size={23} />
+            <Notebook2Icon color={theme["primary-foreground"]} size={23} />
           </View>
           <View>
             <Text className="font-code-bold text-[24px] tracking-tight text-heading">md</Text>
@@ -165,7 +163,7 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
             }}
             className={`h-12 flex-row items-center justify-center gap-2 rounded-lg bg-primary px-4 ${busy ? "opacity-40" : ""}`}
           >
-            <FolderPlus color={theme["primary-foreground"]} size={18} />
+            <FolderPlusIcon color={theme["primary-foreground"]} size={18} />
             <Text className="font-ui-semibold text-[15px] text-primary-foreground">
               Create new vault
             </Text>
@@ -180,7 +178,7 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
             }}
             className={`h-12 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 ${busy ? "opacity-40" : ""}`}
           >
-            <GitFork color={theme.foreground} size={18} />
+            <GitForkIcon color={theme.foreground} size={18} />
             <Text className="font-ui-medium text-[15px] text-foreground">
               Clone from URL…
             </Text>
@@ -214,7 +212,7 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
         />
         <DialogActions
           primaryLabel="Create vault"
-          primaryIcon={<FolderPlus color={theme["primary-foreground"]} size={15} />}
+          primaryIcon={<FolderPlusIcon color={theme["primary-foreground"]} size={15} />}
           primaryDisabled={busy || !vaultName.trim()}
           onPrimary={() => void createLocal()}
           onClose={closeDialog}
@@ -236,7 +234,7 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
               onPress={closeDialog}
               className="h-8 w-8 items-center justify-center rounded-full"
             >
-              <X color={theme["muted-foreground"]} size={18} />
+              <CloseIcon color={theme["muted-foreground"]} size={18} />
             </Pressable>
           ) : null}
         </View>
@@ -272,7 +270,7 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
             </Text>
             <DialogActions
               primaryLabel="Generate GitHub code"
-              primaryIcon={<GitFork color={theme["primary-foreground"]} size={15} />}
+              primaryIcon={<GitForkIcon color={theme["primary-foreground"]} size={15} />}
               primaryDisabled={busy || !repoUrl.trim()}
               onPrimary={() => void startClone()}
               onClose={closeDialog}
@@ -297,9 +295,9 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
                 className="h-9 w-9 items-center justify-center rounded-lg border border-border bg-background"
               >
                 {copied ? (
-                  <Check color={theme.added} size={16} />
+                  <CheckIcon color={theme.added} size={16} />
                 ) : (
-                  <Copy color={theme["muted-foreground"]} size={16} />
+                  <CopyIcon color={theme["muted-foreground"]} size={16} />
                 )}
               </Pressable>
             </View>
@@ -312,7 +310,7 @@ export function MobileVaultOnboarding({ controller, onReady }: MobileVaultOnboar
               <Text className="font-ui-medium text-[14px] text-primary-foreground">
                 Open GitHub verification
               </Text>
-              <ExternalLink color={theme["primary-foreground"]} size={14} />
+              <SquareTopUpIcon color={theme["primary-foreground"]} size={15} />
             </Pressable>
             <View className="flex-row items-center justify-center gap-2">
               <ActivityIndicator size="small" color={theme["muted-foreground"]} />

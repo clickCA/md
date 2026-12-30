@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
 
-import { AlertTriangle, Check } from "lucide-react-native";
+import { CheckIcon } from "@solar-icons/react-native/linear/check";
+import { DangerTriangleIcon } from "@solar-icons/react-native/linear/danger-triangle";
 import type { DocumentSegment } from "@md/core";
 
 import { useTheme } from "../theme/ThemeProvider";
@@ -30,7 +31,7 @@ export function ConflictResolver({
       keyboardShouldPersistTaps="handled"
     >
       <View className="flex-row items-center gap-2.5 rounded-xl border border-modified-line bg-modified-soft px-3 py-2.5">
-        <AlertTriangle color={theme.modified} size={15} />
+        <DangerTriangleIcon color={theme.modified} size={16} />
         <Text className="flex-1 font-ui text-[13px] leading-5 text-modified">
           Two versions of this note conflict. Choose which version to keep for each
           section.
@@ -56,7 +57,7 @@ export function ConflictResolver({
               className="gap-1.5 rounded-xl border border-added-line bg-added-soft p-3"
             >
               <View className="flex-row items-center gap-1.5">
-                <Check color={theme.added} size={14} />
+                <CheckIcon color={theme.added} size={15} />
                 <Text className="font-ui-medium text-[12px] text-added">
                   Resolved — {segment.resolution}
                 </Text>

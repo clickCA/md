@@ -63,7 +63,8 @@ in the OS keychain and select the vault through a native dialog.
 
 ## Mobile app
 
-`apps/mobile` is an Expo SDK 58 app built around the local `native-git` module:
+`apps/mobile` is an Expo SDK 59 app (React Native 0.89) built around the local
+`native-git` module:
 
 - `App.tsx` - boots into the workspace if a vault exists, otherwise onboarding;
   loads the fonts and wraps the app in the theme provider
@@ -72,11 +73,17 @@ in the OS keychain and select the vault through a native dialog.
   JetBrains Mono font setup
 - `src/components/VaultOnboarding.tsx` - welcome screen with create-vault and
   clone (GitHub device flow) dialogs
-- `src/components/MobileWorkspace.tsx` - 44px header with sync pill, slide-in
-  drawer (`AppDrawer`) with note tree and inline search (`NoteTree`), editor,
-  3-way resolver (`ConflictResolver`)
+- `src/components/MobileWorkspace.tsx` - 64px top bar with the note title, a
+  sync-state icon (cloud check / upload with change count / conflict cross)
+  and note actions; reading view (`NoteReader`) with inline images and
+  Obsidian-style embeds; editor; 3-way resolver (`ConflictResolver`)
+- `src/components/AppDrawer.tsx` - slide-in sidebar and its drag gestures:
+  swipe in from the left edge (`useDrawerGesture`), drag the panel or the
+  scrim left to close. Note tree and inline search live in `NoteTree`
 - `src/components/GitPanel.tsx` - Source control panel: branch card, branch
   list/create/switch, fetch, pull, commit & push, changed notes, abort
+- Icons are Solar Icons (`@solar-icons/react-native`, Linear style), the same
+  set and weight the groundwork shell uses
 - Styling is NativeWind (Tailwind) over the same `--color-*` tokens as the
   desktop theme; `tailwind.config.js` maps the palette and fonts, `global.css`
   is the Tailwind entry
@@ -84,6 +91,9 @@ in the OS keychain and select the vault through a native dialog.
 - `src/lib/mobileCredentials.ts` - token in the OS keychain (SecureStore)
 - `modules/native-git` - JGit (Android) / SwiftGit2 (iOS, vendored Swift
   package; see its README)
+- `modules/native-gesture` - Android system-gesture exclusion so the left-edge
+  sidebar swipe reaches the app instead of triggering the back gesture (no-op
+  elsewhere)
 
 Because the module contains native code, **Expo Go cannot load it**. Build a
 development client instead:
@@ -93,6 +103,22 @@ cd apps/mobile
 pnpm exec expo run:android   # or run:ios on macOS
 pnpm exec expo start --dev-client  # after the first build
 ```
+
+### Releases
+
+Releases are built by the `Release` GitHub Actions workflow
+(`.github/workflows/release.yml`), never uploaded from a workstation. Pushing
+a version tag runs the tests and typecheck, prebuilds Android, builds the
+release APK for `arm64-v8a` + `x86_64`, writes its `.sha256` file and
+publishes the GitHub pre-release from `.github/release-notes.md`:
+
+```bash
+git tag v0.1.0-alpha.2 && git push origin v0.1.0-alpha.2
+```
+
+`workflow_dispatch` re-runs the same pipeline for an existing tag. The release
+APK is signed with the template's development key (fine for alpha sideloads,
+not for a store upload).
 
 **Windows** needs two things for the native build:
 

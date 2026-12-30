@@ -10,15 +10,13 @@ import {
   View,
 } from "react-native";
 
-import {
-  ChevronLeft,
-  Download,
-  GitBranch,
-  Plus,
-  RefreshCw,
-  Upload,
-  X,
-} from "lucide-react-native";
+import { AddIcon } from "@solar-icons/react-native/linear/add";
+import { ArrowLeftIcon } from "@solar-icons/react-native/linear/arrow-left";
+import { CloseIcon } from "@solar-icons/react-native/linear/close";
+import { DownloadIcon } from "@solar-icons/react-native/linear/download";
+import { GitBranchIcon } from "@solar-icons/react-native/linear/git-branch";
+import { RefreshIcon } from "@solar-icons/react-native/linear/refresh";
+import { UploadIcon } from "@solar-icons/react-native/linear/upload";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ChangeStatus, RepoState } from "@md/core";
 
@@ -130,7 +128,7 @@ export function GitPanel({
             className="h-11 flex-row items-center gap-0.5 rounded-full pr-3"
             style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
           >
-            <ChevronLeft color={theme.foreground} size={24} />
+            <ArrowLeftIcon color={theme.foreground} size={20} />
             <Text className="font-ui text-[15px] text-foreground">Back</Text>
           </Pressable>
           <Text className="flex-1 font-ui-semibold text-[17px] text-heading" numberOfLines={1}>
@@ -147,7 +145,7 @@ export function GitPanel({
             {busy ? (
               <ActivityIndicator size="small" color={theme["muted-foreground"]} />
             ) : (
-              <RefreshCw color={theme.foreground} size={19} />
+              <RefreshIcon color={theme.foreground} size={20} />
             )}
           </Pressable>
         </View>
@@ -161,7 +159,7 @@ export function GitPanel({
           <View className="mx-4 mt-4 rounded-xl border border-border bg-card p-4">
             <View className="flex-row items-center justify-between gap-2">
               <View className="min-w-0 flex-1 flex-row items-center gap-2">
-                <GitBranch color={theme.primary} size={16} />
+                <GitBranchIcon color={theme.primary} size={17} />
                 <Text className="font-code-medium text-[15px] text-foreground" numberOfLines={1}>
                   {branch}
                 </Text>
@@ -214,9 +212,9 @@ export function GitPanel({
                 style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
               >
                 {creating ? (
-                  <X color={theme["muted-foreground"]} size={18} />
+                  <CloseIcon color={theme["muted-foreground"]} size={18} />
                 ) : (
-                  <Plus color={theme["muted-foreground"]} size={18} />
+                  <AddIcon color={theme["muted-foreground"]} size={18} />
                 )}
               </Pressable>
             </View>
@@ -295,7 +293,7 @@ export function GitPanel({
               className={`h-11 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card ${busy ? "opacity-40" : ""}`}
               style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
             >
-              <RefreshCw color={theme.foreground} size={15} />
+              <RefreshIcon color={theme.foreground} size={16} />
               <Text className="font-ui-medium text-[14px] text-foreground">Fetch</Text>
             </Pressable>
             <Pressable
@@ -306,7 +304,7 @@ export function GitPanel({
               className={`h-11 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-border bg-card ${busy ? "opacity-40" : ""}`}
               style={({ pressed }) => [pressed && { backgroundColor: theme.accent }]}
             >
-              <Download color={theme.foreground} size={15} />
+              <DownloadIcon color={theme.foreground} size={16} />
               <Text className="font-ui-medium text-[14px] text-foreground">
                 Pull ({repoState?.behind ?? 0})
               </Text>
@@ -334,7 +332,7 @@ export function GitPanel({
                 busy || repoState?.hasConflicts ? "opacity-40" : ""
               }`}
             >
-              <Upload color={theme["primary-foreground"]} size={16} />
+              <UploadIcon color={theme["primary-foreground"]} size={17} />
               <Text className="font-ui-semibold text-[15px] text-primary-foreground">
                 Commit &amp; Push ({changes.length})
               </Text>

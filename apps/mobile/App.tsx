@@ -24,14 +24,26 @@ const toDirectory = (targetPath: string): Directory =>
     : new Directory(`file://${targetPath}`);
 
 export default function App() {
-  // Fonts load in the background; text paints with the platform fallback first.
-  useAppFonts();
+  const fontsLoaded = useAppFonts();
+  // Mount the UI only once the Inter / JetBrains Mono faces are registered:
+  // text measured with the platform fallback is laid out narrower than the
+  // custom face renders on Android, which clips centred onboarding labels.
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <Root />
+        {fontsLoaded ? <Root /> : <FontLoadingScreen />}
       </ThemeProvider>
     </SafeAreaProvider>
+  );
+}
+
+function FontLoadingScreen() {
+  const { theme, isDark } = useTheme();
+  return (
+    <>
+      <StatusBar style={isDark ? "light" : "dark"} />
+      <View style={{ flex: 1, backgroundColor: theme.background }} />
+    </>
   );
 }
 

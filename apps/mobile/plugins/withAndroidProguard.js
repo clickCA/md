@@ -4,10 +4,15 @@ const fs = require('fs');
 const path = require('path');
 
 /**
- * Release builds must not run R8: JGit loads parts of itself reflectively and
- * the shrunk/obfuscated jar throws NoSuchMethodException at runtime
- * (getRepoState is the first call to fail). Keep minification off through
- * gradle.properties so every prebuild stays reproducible.
+ * Android build tuning applied on every prebuild:
+ *
+ * - Release builds must not run R8: JGit loads parts of itself reflectively
+ *   and the shrunk/obfuscated jar throws NoSuchMethodException at runtime
+ *   (getRepoState is the first call to fail). Keep minification off through
+ *   gradle.properties so every prebuild stays reproducible.
+ * - D8 dexes in-process on AGP 9 / Gradle 9 and needs more than the
+ *   template's 512m Metaspace (`D8: java.lang.OutOfMemoryError: Metaspace`),
+ *   so raise the Gradle JVM's heap and Metaspace.
  *
  * The template still sets android.enableMinifyInReleaseBuilds=true, so the
  * generated ProGuard file gets the `-dontwarn` rules AGP reports for JGit's
@@ -36,22 +41,28 @@ const RULES = [
   '-dontwarn org.slf4j.impl.StaticLoggerBinder',
 ].join('\n');
 
-const withReleaseMinifyOff = (config) =>
+const GRADLE_PROPERTIES = {
+  'android.enableMinifyInReleaseBuilds': 'false',
+  'org.gradle.jvmargs': '-Xmx4g -XX:MaxMetaspaceSize=1g',
+};
+
+const withGradleTuning = (config) =>
   withGradleProperties(config, (cfg) => {
-    const key = 'android.enableMinifyInReleaseBuilds';
-    const existing = cfg.modResults.find(
-      (item) => item.type === 'property' && item.key === key
-    );
-    if (existing) {
-      existing.value = 'false';
-    } else {
-      cfg.modResults.push({ type: 'property', key, value: 'false' });
+    for (const [key, value] of Object.entries(GRADLE_PROPERTIES)) {
+      const existing = cfg.modResults.find(
+        (item) => item.type === 'property' && item.key === key
+      );
+      if (existing) {
+        existing.value = value;
+      } else {
+        cfg.modResults.push({ type: 'property', key, value });
+      }
     }
     return cfg;
   });
 
 const withAndroidProguard = (config) =>
-  withReleaseMinifyOff(
+  withGradleTuning(
     withDangerousMod(config, [
       'android',
       (cfg) => {

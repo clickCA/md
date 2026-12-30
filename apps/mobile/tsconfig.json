@@ -4,7 +4,16 @@
     "strict": true,
     "jsx": "react-jsx",
     "jsxImportSource": "nativewind",
-    "types": ["react", "react-native", "nativewind/types"]
+    "types": [
+      "react",
+      "react-native",
+      "nativewind/types"
+    ]
   },
-  "include": ["index.ts", "App.tsx", "src"]
+  "include": [
+    "index.ts",
+    "App.tsx",
+    "src",
+    "nativewind-env.d.ts"
+  ]
 }

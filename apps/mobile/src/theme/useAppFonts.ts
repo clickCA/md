@@ -12,9 +12,9 @@ import {
 } from "@expo-google-fonts/jetbrains-mono";
 
 /**
- * Loads the design-system fonts once at the app root. Text keeps rendering
- * with the platform fallback until the files are ready, so there is no blank
- * frame while they load.
+ * Loads the design-system fonts once at the app root. The UI waits for
+ * `loaded` before mounting (see App.tsx): measuring text with the fallback
+ * face and then rendering it with Inter clips labels on Android.
  */
 export function useAppFonts(): boolean {
   const [loaded] = useFonts({

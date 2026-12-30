@@ -22,7 +22,7 @@ export const WELCOME_NOTE = [
   'Your notes live as plain Markdown files on your device.',
   '- Type `[[` to link notes together',
   '- Attach images and keep them in `assets/`',
-  '- Open the sync pill to connect a Git remote or switch branches',
+  '- Open Source control to connect a Git remote or switch branches',
   '',
 ].join('\n');
 

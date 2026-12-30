@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
-import { ChevronRight, FilePlus } from "lucide-react-native";
+import { AltArrowRightIcon } from "@solar-icons/react-native/linear/alt-arrow-right";
+import { FilePlusIcon } from "@solar-icons/react-native/linear/file-plus";
 import type { ChangeStatus, FileNode, SearchHit } from "@md/core";
 
 import { useTheme } from "../theme/ThemeProvider";
@@ -59,9 +60,9 @@ export function NoteTree({
               />
             ))}
             {isFolder ? (
-              <ChevronRight
+              <AltArrowRightIcon
                 color={theme["muted-foreground"]}
-                size={15}
+                size={16}
                 style={{ transform: [{ rotate: isOpen ? "90deg" : "0deg" }] }}
               />
             ) : null}
@@ -181,7 +182,7 @@ export function SearchHits({
           className="mt-1 h-10 flex-row items-center gap-2 rounded-[9px] px-2.5"
           style={({ pressed }) => [pressed && { backgroundColor: theme["sidebar-accent"] }]}
         >
-          <FilePlus color={theme.primary} size={16} />
+          <FilePlusIcon color={theme.primary} size={16} />
           <Text className="min-w-0 flex-1 font-ui-medium text-[14px] text-primary" numberOfLines={1}>
             Create “{trimmed}”
           </Text>
