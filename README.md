@@ -138,6 +138,27 @@ pinned SwiftGit2 exposes no rebase API, so `pullRebase` there only fetches, and
 continue/abort throw until a libgit2 shim is added. Android (JGit) implements
 the full port.
 
+### Testing on Android
+
+`.opencode/skills/android-emulator/` is a reusable OpenCode skill for testing
+the real app on an Android emulator. It carries the general scenario method
+(`references/testing-playbook.md`), the md screen map, accessible labels,
+coordinates, gestures and release checklist (`references/md-scenarios.md`) and
+a PowerShell helper library (`scripts/android-emulator.ps1`) for
+build → install → input → UI assertions → screenshots → logcat. In an OpenCode
+session rooted at this repo it is discovered as `android-emulator`; anywhere
+else, dot-source the script directly:
+
+```powershell
+. .\.opencode\skills\android-emulator\scripts\android-emulator.ps1
+$apk = Build-AndroidApk
+Start-Emulator
+Install-Apk -Path $apk -Fresh
+Start-App -ClearLogs
+Wait-Text 'Open drawer'
+Shot '01-workspace'
+```
+
 ## How conflict resolution flows
 
 1. `pullRebase` fetches and rebases; on a conflict it leaves the markers in the
