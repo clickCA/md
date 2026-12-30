@@ -63,6 +63,12 @@ export function DiffViewer({
     () => (data ? diffLines(data.oldText ?? "", data.newText) : null),
     [data]
   );
+  // A deleted note still has Git status "M" (modified), so prefer the loaded
+  // state for the badge to match the "Deleted note" description and red rows.
+  const badgeLabel = data?.deleted ? "Deleted" : STATUS_LABEL[status];
+  const badgeClass = data?.deleted
+    ? "border-destructive-line bg-destructive-soft text-destructive"
+    : STATUS_BADGE[status];
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
@@ -104,8 +110,8 @@ export function DiffViewer({
             >
               {path}
             </Text>
-            <View className={`rounded-full border px-2 py-0.5 ${STATUS_BADGE[status]}`}>
-              <Text className="font-ui-semibold text-[10px]">{STATUS_LABEL[status]}</Text>
+            <View className={`rounded-full border px-2 py-0.5 ${badgeClass}`}>
+              <Text className="font-ui-semibold text-[10px]">{badgeLabel}</Text>
             </View>
           </View>
           {data ? (

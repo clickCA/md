@@ -2,11 +2,15 @@
 
 Product-specific facts for testing **md** on the Android emulator. General method: `testing-playbook.md`. Helpers: `../scripts/android-emulator.ps1`.
 
-Target build: `v0.1.0-alpha.3` (work in progress on top of `f397cd3`; labels read from source). Last full release baseline: `37259a4` / `v0.1.0-alpha.2` on
-2026-12-30. Partial alpha.3 device checks already passed: GitHelp sections, friendly clone error for a missing `git://` repo, fresh vault `1 unsynced`,
-root + nested folder creation, new note in a folder, autosave flush on immediate New note, invalid (`NUL`) and valid rename, move via MoveDialog, and opening
-the tag dialog. Tag add/remove/filter, diff viewer, remote connect/push, delete confirmation and relaunch persistence still need a full device pass — re-check
-labels/coordinates with `Show-Ui`.
+Target build: `v0.1.0-alpha.3` (on top of `f397cd3`; labels read from source). Last full release baseline: `37259a4` / `v0.1.0-alpha.2` on
+2026-12-30. Alpha.3 device pass (2026-12-30, release APK, `Medium_Phone_API_36` 1080×2400, dedicated emulator; labels same as Pixel_9) verified:
+GitHelp accordion sections; friendly clone error for a missing `git://` repo (no Java class names); fresh vault `Source control: 1 unsynced` with `#ideas`
+and `#project/alpha`; root + nested folder creation; new note in a folder; autosave flush when New note is tapped immediately after typing; invalid `NUL`
+and valid rename; move note via MoveDialog; tag add (duplicate error included), remove, reader chips and drawer tag filter/clear; reopen persistence of vault
+folders/notes; local-only commit; Connect GitHub remote URL validation, `git://` connect + initial push to an empty bare repo with existing commits plus an
+uncommitted edit; diff viewer New / Modified / Deleted (including `Deleted` badge), Open note; delete note and empty-folder confirmation (Cancel + Delete);
+invalid branch name friendly error; commit & push after deletion; dark mode drawer + Source control. Not exercised on device: conflict resolver E2E, real
+GitHub OAuth device flow, real HTTPS GitHub remote errors (covered by unit tests), iOS. Re-check labels/coordinates with `Show-Ui` on a new AVD.
 
 ## Identity
 
@@ -181,8 +185,9 @@ Selectors are `accessibilityLabel` values (shown as `[label]` in `Show-Ui`) unle
 
 ## Coordinates (Pixel_9, 1080×2424, px)
 
-Prefer labels; use these when a label is ambiguous (multiple `New note`) or a tap gets dropped during an animation. Measured on alpha.2 — re-measure with
-`Show-Ui` after alpha.3 layout changes.
+Prefer labels; use these when a label is ambiguous (multiple `New note`) or a tap gets dropped during an animation. Measured on alpha.2 - re-measure with
+`Show-Ui` after alpha.3 layout changes. On `Medium_Phone_API_36` (1080x2400) the alpha.3 top bar sits higher (bounds `[14,85][115,186]` for the menu, so
+hamburger/sync/edit/new centers are y≈135) and onboarding is slightly shorter (Create new vault y≈1172) - labels are unchanged, so use `Tap-Text` there.
 
 | Control | x, y | Notes |
 |---|---|---|
